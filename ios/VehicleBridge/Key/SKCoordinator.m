@@ -39,7 +39,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     _automationStatus=@"阈值预览默认关闭；静止、六门盖、真实锁态与命令关联尚未验证，自动发送关闭";
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
     _beaconStatus=@"未配置（不假定车辆自带 iBeacon）";
-    __weak typeof(self) weakSelf=self;
+    __weak __typeof__(self) weakSelf=self;
     _link.onChange=^{ [weakSelf linkChanged]; };
     _link.onRSSI=^(int rssi){ [weakSelf receivedRSSI:rssi]; };
     _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(__unused NSTimer *t){
@@ -99,7 +99,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 - (void)manualControl:(uint8_t)command completion:(void (^)(BOOL,NSString *))completion {
     // Transport validates its own fresh session and durable transaction. It closes
     // the connection after one command, so a later auth flag must not erase an ACK.
-    __weak typeof(self) w=self;
+    __weak __typeof__(self) w=self;
     [_link sendControl:command completion:^(BOOL ok,NSString *message){
         SKCoordinator *s=w;if(s)[s changed];
         if(completion)completion(ok,message);

@@ -132,7 +132,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     self.busy = self.scanning || _scanRequested || _rssiPending || _retiring.count != 0 || (_phase != SKIdle && _phase != SKReady);
     if (_changeQueued) return;
     _changeQueued = YES;
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof__(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         SKBLEManager *s = weakSelf;
         if (!s) return;
@@ -156,7 +156,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     _phase = phase;
     if (seconds > 0) {
         NSUInteger generation = _generation, serial = _timerSerial;
-        __weak typeof(self) weakSelf = self;
+        __weak __typeof__(self) weakSelf = self;
         _phaseTimer = [NSTimer timerWithTimeInterval:seconds repeats:NO block:^(NSTimer *timer) {
             (void)timer;
             SKBLEManager *s = weakSelf;
@@ -355,7 +355,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
             self.status = @"等待系统蓝牙权限和可用状态；就绪后扫描 15 秒";
             self->_central = [[CBCentralManager alloc] initWithDelegate:self queue:dispatch_get_main_queue()
                 options:@{CBCentralManagerOptionShowPowerAlertKey:@NO}];
-            __weak typeof(self) weakSelf = self;
+            __weak __typeof__(self) weakSelf = self;
             self->_scanTimer = [NSTimer scheduledTimerWithTimeInterval:20 repeats:NO block:^(__unused NSTimer *timer) { [weakSelf stopScan]; }];
             [self note:@"SCAN_PREPARING"]; return;
         }
@@ -370,7 +370,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         self.status = @"前台只读扫描中：不会连接或发送控制";
         [self->_central scanForPeripheralsWithServices:nil
             options:@{CBCentralManagerScanOptionAllowDuplicatesKey:@YES}];
-        __weak typeof(self) weakSelf = self;
+        __weak __typeof__(self) weakSelf = self;
         self->_scanTimer = [NSTimer timerWithTimeInterval:15 repeats:NO block:^(NSTimer *timer) {
             (void)timer;
             [weakSelf stopScan];
@@ -1028,7 +1028,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
             || ![self activePeer:self->_peer] || ![self foreground]) return;
         self->_rssiPending = YES;
         NSUInteger generation = self->_generation, serial = ++self->_rssiSerial;
-        __weak typeof(self) weakSelf = self;
+        __weak __typeof__(self) weakSelf = self;
         self->_rssiTimer = [NSTimer timerWithTimeInterval:2 repeats:NO block:^(NSTimer *timer) {
             (void)timer;
             SKBLEManager *s = weakSelf;
@@ -1050,7 +1050,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     }
     self.RSSI = RSSI; [self changed];
     NSUInteger generation = _generation;
-    __weak typeof(self) weakSelf = self;
+    __weak __typeof__(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         SKBLEManager *s = weakSelf;
         if (!s || s->_generation != generation || ![s activePeer:peripheral] || !s.authenticated) return;
