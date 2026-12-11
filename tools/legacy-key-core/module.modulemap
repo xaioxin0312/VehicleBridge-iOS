@@ -1,0 +1,4 @@
+module LegacyKeyC {
+    header "../../ios/VehicleBridge/LegacyKeyProtocol.h"
+    export *
+}

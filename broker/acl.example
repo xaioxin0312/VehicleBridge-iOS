@@ -1,0 +1,6 @@
+# Match these users to the password file and the clients' exact topic.
+user car-BYD-001
+topic write vehiclebridge/BYD-001/state
+
+user viewer-BYD-001
+topic read vehiclebridge/BYD-001/state

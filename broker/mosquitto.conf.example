@@ -1,0 +1,21 @@
+# Mosquitto 2.x example. Copy into your actual broker configuration.
+# Replace every certificate path and confirm the service account can read it.
+per_listener_settings false
+allow_anonymous false
+password_file /etc/mosquitto/vehiclebridge.passwd
+acl_file /etc/mosquitto/vehiclebridge.acl
+
+persistence true
+persistence_location /var/lib/mosquitto/
+
+listener 8883
+protocol mqtt
+certfile /etc/mosquitto/certs/fullchain.pem
+keyfile /etc/mosquitto/certs/privkey.pem
+tls_version tlsv1.2
+
+listener 8084
+protocol websockets
+certfile /etc/mosquitto/certs/fullchain.pem
+keyfile /etc/mosquitto/certs/privkey.pem
+tls_version tlsv1.2

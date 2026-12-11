@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.vehiclebridge.collector'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.vehiclebridge.collector'
+        minSdk 21
+        targetSdk 29
+        versionCode 2
+        versionName '1.1.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../vehiclebridge-release.jks')
+            storePassword 'vehiclebridge'
+            keyAlias 'vehiclebridge'
+            keyPassword 'vehiclebridge'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug { minifyEnabled false }
+    }
+
+    lint {
+        // This is a sideloaded head-unit collector, not a Google Play artifact.
+        disable 'ExpiredTargetSdkVersion'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation files('../tools/headunit-pairing/deps/core-3.5.3.jar')
+}
+

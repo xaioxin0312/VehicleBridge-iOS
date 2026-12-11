@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.vehiclebridge.diagnostics'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.vehiclebridge.diagnostics'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+    signingConfigs {
+        release {
+            storeFile file('../vehiclebridge-release.jks')
+            storePassword 'vehiclebridge'
+            keyAlias 'vehiclebridge'
+            keyPassword 'vehiclebridge'
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+    // Compile the reviewed Java byte cores directly; do not copy or mutate their sources.
+    sourceSets {
+        main.java.srcDirs += ['../protocol-lab/java/src/main/java', '../protocol-lab/dk-wire/src/main/java', '../protocol-lab/proximity-java/src/main/java']
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

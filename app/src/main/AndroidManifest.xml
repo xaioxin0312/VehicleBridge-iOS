@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- OEM permissions used by the original collector; declaration alone does not grant signature access. -->
+    <uses-permission android:name="android.permission.BYDAUTO_VEHICLE_DATA_GET" />
+    <uses-permission android:name="android.permission.BYDAUTO_MULTIMEDIA_GET" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Vehicle Bridge"
+        android:theme="@style/AppTheme"
+        android:supportsRtl="true">
+        <activity android:name=".DashboardActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".MainActivity" android:exported="false" />
+        <service
+            android:name=".CollectorService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

@@ -1,0 +1,52 @@
+﻿[
+    {
+        "Path":  "app/src/main/java/com/vehiclebridge/collector/LocalHeadUnitLink.java",
+        "Bytes":  17424,
+        "SHA256":  "37517c44f3f554119c896d24b15233078e25a66b5acaa50e38457ab5dcd37fba"
+    },
+    {
+        "Path":  "app/src/main/java/com/vehiclebridge/collector/LocalTcpFrames.java",
+        "Bytes":  20183,
+        "SHA256":  "300b7c686dc59339ea46079ee0761d235d6ec23393b69d8bf70da3b5abf178b5"
+    },
+    {
+        "Path":  "ios/VehicleBridge/LocalHeadUnitLink.swift",
+        "Bytes":  23727,
+        "SHA256":  "87811b265180a8a473aeaa42bd0bf46764b8fbfddd948b22aa5006c6d18fef7a"
+    },
+    {
+        "Path":  "ios/VehicleBridge/LocalTCPFrames.swift",
+        "Bytes":  9156,
+        "SHA256":  "464b83246d1c4a6bde6c3bd7cef37fbcd02380afbeb9cb925eefa10762d01a44"
+    },
+    {
+        "Path":  "tools/local-headunit-link/LocalHeadUnitLinkSocketTest.java",
+        "Bytes":  28006,
+        "SHA256":  "4f72390a3c34df265c4a4333b2d8f42b1540683c585926f99f4639575ae086bf"
+    },
+    {
+        "Path":  "tools/LocalHeadUnitLinkTest.swift",
+        "Bytes":  10781,
+        "SHA256":  "8557841c7287f4e63ed3862a641186a47ffc555b12b69d3f6381b65d4dc04717"
+    },
+    {
+        "Path":  "tools/local-headunit-link/run-tests.ps1",
+        "Bytes":  944,
+        "SHA256":  "048e4fcb52ed2377d27b6a859e05f3f25890450892bcd6a7ddbb7cff8302be89"
+    },
+    {
+        "Path":  "tools/local-headunit-link/README.md",
+        "Bytes":  11490,
+        "SHA256":  "5cd2fc9ee93d44c2cc85269fdb1749961ba2ca90fd885fefa0aae646951b4b23"
+    },
+    {
+        "Path":  "tools/local-headunit-link/API.md",
+        "Bytes":  16597,
+        "SHA256":  "5c7e9c0e2d38333268eae40bf7b8f7b604070c876ccf87f9c55a89392c83e592"
+    },
+    {
+        "Path":  "tools/local-headunit-link/jvm-test-output.txt",
+        "Bytes":  1251,
+        "SHA256":  "b0710bc177a71afbdfc6d6c104d3c1fdd1db22ecc73157cd6bdb6484b113cc17"
+    }
+]

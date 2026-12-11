@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Vehicle Bridge</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <header><h1>Vehicle Bridge</h1><span class="readonly">只读查看</span></header>
+    <p class="hint">浏览器仅通过 WSS 订阅 MQTT 状态，不发送车辆控制。</p>
+
+    <section class="card settings">
+      <h2>连接</h2>
+      <label>Broker WSS URL<input id="broker" inputmode="url" placeholder="wss://BROKER_HOST/mqtt" autocomplete="off"></label>
+      <div class="two"><label>车辆 ID<input id="vehicleId" placeholder="VEHICLE_ID" autocomplete="off"></label><label>用户名<input id="username" autocomplete="username"></label></div>
+      <label>密码<input id="password" type="password" autocomplete="current-password"></label>
+      <label>Topic<input id="topic" placeholder="vehiclebridge/VEHICLE_ID/state" autocomplete="off"></label>
+      <div class="actions"><button id="connect">连接并订阅</button><button id="disconnect" class="secondary">断开</button><button id="demo" class="demo">加载本地演示</button></div>
+      <div id="status" class="status idle">未连接</div>
+      <div id="error" class="error" role="alert"></div>
+    </section>
+
+    <section class="card summary">
+      <div class="summary-row"><span>数据来源</span><strong id="source">—</strong></div>
+      <div class="summary-row"><span>最后更新时间</span><strong id="updated">—</strong></div>
+      <div class="summary-row"><span>序号</span><strong id="sequence">—</strong></div>
+    </section>
+
+    <section class="metrics" id="metrics" aria-live="polite"><div class="empty">连接后等待车辆状态，或点击“加载本地演示”。</div></section>
+    <details class="card diagnostics"><summary>诊断与原始字段</summary><pre id="details">—</pre></details>
+    <p class="foot">请使用 HTTPS 页面和自有 WSS broker；不向公共 broker 发送真实车辆数据。</p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# Build outputs
+build/
+app/build/
+phone-diagnostics/build/
+dist/
+*.apk
+*.ipa
+*.aab
+
+# Gradle
+.gradle/
+local.properties
+
+# Signing material — NEVER commit
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+signing.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+xcuserdata/
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# Swift toolchain downloads (large)
+tools/swift-portable-check/downloads/
+tools/swift-portable-check/toolchain/
+tools/swift-portable-check/bin/
+tools/swift-portable-check/generated/
+tools/swift-portable-check/logs/

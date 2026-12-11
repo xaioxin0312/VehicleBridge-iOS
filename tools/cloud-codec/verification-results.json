@@ -1,0 +1,143 @@
+{
+  "result": "PASS",
+  "utc": "2026-12-11T12:03:55.510343+00:00",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "commands": [
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+        "-O2",
+        "-shared",
+        "-fPIC",
+        "-o",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/libwatchcloud.so",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/ios/VehicleBridge/WatchCloudCodec.c"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+        "-O2",
+        "-o",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_contract",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_contract.c",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/ios/VehicleBridge/WatchCloudCodec.c"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_contract"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/python3",
+        "-B",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_codec.py",
+        "--library",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/libwatchcloud.so"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/gcc",
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+        "-O1",
+        "-g",
+        "-fsanitize=address,undefined",
+        "-fno-omit-frame-pointer",
+        "-o",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_contract_sanitize",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_contract.c",
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/ios/VehicleBridge/WatchCloudCodec.c"
+      ],
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "/mnt/d/RJ/AI/AIII/vehicle-bridge/tools/cloud-codec/test_contract_sanitize"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "source_hashes": {
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\core-recovery\\README.md": {
+      "sha256": "c594cef54c739b5038d867ca5d73bef43808faa231ed7731f6c81c36b5a8e318",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\core-recovery\\arm64_model.py": {
+      "sha256": "67e062fea1826f7c27787df9c920416d959616f13c78815337876a9ca678ab94",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\core-recovery\\run_static_wrapper.py": {
+      "sha256": "deb44db6fef51d29436735604126b4e666eaa2a5431873a88d1bf804480b4e8d",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\offline_wbsk.py": {
+      "sha256": "fd485a028d8fb95eaeed670b7159e26002e272f3b7b15cfd6c34c30329fb31bc",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\arm64-relocations.json": {
+      "sha256": "10c59aeed4eb166253ff58068df062a8f7fb582dceb3237df3e23cc0cd7a679d",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\lib\\arm64-v8a\\libwbsk_crypto_tool.so": {
+      "sha256": "7b81bdc7ab6a1e7163a2378a7e6ae170dc9f71ecfc3bcc7b7bd375074acf6cd9",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\assets\\byd\\wb_keys.json": {
+      "sha256": "be69e2c0e67e280057dce1b93e67880a580b46788a2efbea2633d6ddf518b2cc",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\assets\\byd\\predata_tables.json": {
+      "sha256": "6b75efae10af8df7756ec0292c409b1d32398b9d35db8e0a126d1808a9ba4438",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\phone-methods.jsonl": {
+      "sha256": "9dc2841eb2a5b5cdd65328b4f856dd7d6670cfcb441da615bb157d0e62f9b29e",
+      "unchanged": true
+    },
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\baiduprotect1.jar.phone.dex": {
+      "sha256": "1b6ca1fc76743b372c357d5d2c45ed05637214ccc8648bbc753e9354a98d4d51",
+      "unchanged": true
+    }
+  },
+  "generated_hashes": {
+    "ios\\VehicleBridge\\WatchCloudTables.inc": {
+      "sha256": "aaf32ccb2de79f3ba2bf0b0d88ba5039bd07a96872ce31e83fafe23561654de3",
+      "matches_manifest": true
+    },
+    "ios\\VehicleBridge\\WatchCloudProgram.inc": {
+      "sha256": "e5d8f79a839e0a9ddd69aba784d5f12bf4790446201c7dede11e11e09c2baf7c",
+      "matches_manifest": true
+    }
+  },
+  "model_assertions": 1108,
+  "embedded_encode_matches": 2,
+  "embedded_decode_matches": 2,
+  "sanitizer_passed": true,
+  "c_source_sha256": "dda795f1dc2382e58f73a66202a16787033ccc2f6ba69959d5c38554065e801b",
+  "c_header_sha256": "add421db4fc79a76e70192cf5be852369ad92580ab87e16fe9b24f7a17486bb7",
+  "standalone_test_sha256": "e0effc1532f88b8d8b8b5419de75f768ad6ccbf68c37fac0e0b040c9e512f8d0",
+  "model_result_sha256": "40a8785ec3d00f99aec7f1850b5e3fe8b088349c0881de8e284c0dc4fccc6a34",
+  "network_requests": 0,
+  "native_android_or_ios_execution": false
+}

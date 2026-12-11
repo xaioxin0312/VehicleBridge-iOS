@@ -1,0 +1,26 @@
+﻿PASS Unicode vehicle ID preserves identity and checks single-level boundaries
+PASS Unicode query uses exact untrimmed and unnormalized UTF8 bytes
+PASS CRC vector and canonical control bytes
+PASS socket fragment/coalesced frames and matching duplicates
+PASS CRC corruption NACK then correct retry
+PASS conflicting duplicate NACK/abort
+PASS non-contiguous chunk NACK/abort
+PASS strict magic closes stream
+PASS huge UInt32 length rejected before allocation
+PASS bad control CRC rejected
+PASS wrong END sequence NACK/abort
+PASS empty END NACK/abort
+PASS message size upper bound and overflow
+PASS chunk count bound
+PASS ACK waits all chunks and writes END
+PASS NACK fails immediately without END
+PASS disconnect never reports success
+PASS missing ACK exactly three writes then timeout
+PASS lost ACK retry preserves bytes and sequence
+PASS single outbound transfer and stop wakes waiter
+PASS partial frame and incomplete message deadlines
+PASS idle deadline closes TCP and no payload
+PASS UDP exact vehicle/explicit destination/UTF8/limit/stale request
+PASS TCP client phone host and full snapshot round trip
+PASS stop/restart immediately releases UDP port
+PASS 25/25 local-headunit-link contract tests (real loopback sockets)

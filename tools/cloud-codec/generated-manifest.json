@@ -1,0 +1,46 @@
+{
+  "kind": "portable_c_restricted_ir_generation",
+  "native_execution": false,
+  "sources": {
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\core-recovery\\README.md": "c594cef54c739b5038d867ca5d73bef43808faa231ed7731f6c81c36b5a8e318",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\core-recovery\\arm64_model.py": "67e062fea1826f7c27787df9c920416d959616f13c78815337876a9ca678ab94",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\core-recovery\\run_static_wrapper.py": "deb44db6fef51d29436735604126b4e666eaa2a5431873a88d1bf804480b4e8d",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\offline_wbsk.py": "fd485a028d8fb95eaeed670b7159e26002e272f3b7b15cfd6c34c30329fb31bc",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\whitebox-offline\\arm64-relocations.json": "10c59aeed4eb166253ff58068df062a8f7fb582dceb3237df3e23cc0cd7a679d",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\lib\\arm64-v8a\\libwbsk_crypto_tool.so": "7b81bdc7ab6a1e7163a2378a7e6ae170dc9f71ecfc3bcc7b7bd375074acf6cd9",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\assets\\byd\\wb_keys.json": "be69e2c0e67e280057dce1b93e67880a580b46788a2efbea2633d6ddf518b2cc",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\assets\\byd\\predata_tables.json": "6b75efae10af8df7756ec0292c409b1d32398b9d35db8e0a126d1808a9ba4438",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\phone-methods.jsonl": "9dc2841eb2a5b5cdd65328b4f856dd7d6670cfcb441da615bb157d0e62f9b29e",
+    "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\baiduprotect1.jar.phone.dex": "1b6ca1fc76743b372c357d5d2c45ed05637214ccc8648bbc753e9354a98d4d51"
+  },
+  "generated": {
+    "ios\\VehicleBridge\\WatchCloudTables.inc": "aaf32ccb2de79f3ba2bf0b0d88ba5039bd07a96872ce31e83fafe23561654de3",
+    "ios\\VehicleBridge\\WatchCloudProgram.inc": "e5d8f79a839e0a9ddd69aba784d5f12bf4790446201c7dede11e11e09c2baf7c"
+  },
+  "cores": {
+    "enc": {
+      "entry": "0x1a00",
+      "end": "0x5744",
+      "instructions": 3921
+    },
+    "dec": {
+      "entry": "0x5744",
+      "end": "0x942c",
+      "instructions": 3898
+    }
+  },
+  "data_spans": [
+    {
+      "base": "0xb014",
+      "end": "0x6d350",
+      "bytes": 402236,
+      "sha256": "6b148fed03821bd425053f48e7a493e03e5b2ffe0025652b0785d26ff4239c88"
+    },
+    {
+      "base": "0x7df80",
+      "end": "0x7e000",
+      "bytes": 128,
+      "sha256": "f48f1e5c60e93f62d0c2102cd6d6f3874c573a190b0c551d9c879d8a44df74ce"
+    }
+  ]
+}

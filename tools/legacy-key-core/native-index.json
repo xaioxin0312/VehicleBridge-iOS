@@ -1,0 +1,1010 @@
+{
+  "inputs": [
+    {
+      "path": "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\unpacked\\apk\\lib\\arm64-v8a\\libJniBtLib.so",
+      "bytes": 680160,
+      "sha256": "8323b692f20ca88dd62e8d3ac9e4d03dec9debb9b0f04890e53584bd13bf79d9"
+    },
+    {
+      "path": "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\native-ble\\arm64-v8a-static-restored.bin",
+      "bytes": 680160,
+      "sha256": "c7981bef5f06de3b09880641a0a01a96ff934e92936eec005ddc12e01dbf253c"
+    },
+    {
+      "path": "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\native-ble\\arm64-v8a-symbols.json",
+      "bytes": 266443,
+      "sha256": "87e2d364d5cfabe8d42b36d7a3644d9833a01d9111cc02d02eb12e892a5d492f"
+    },
+    {
+      "path": "D:\\RJ\\AI\\AIII\\vehicle-app-review-20261208\\phone-key-recovery\\native-ble\\arm64-v8a-relocations.json",
+      "bytes": 215179,
+      "sha256": "21f9cb0d6ed2082f19afdfc94be8b1e073400c6fe045e69088e12990f08a99d0"
+    }
+  ],
+  "loads": [
+    [
+      0,
+      0,
+      652100
+    ],
+    [
+      720224,
+      654688,
+      18600
+    ],
+    [
+      745592,
+      675960,
+      3524
+    ]
+  ],
+  "functions": [
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_crc32",
+      "va": "0x2688c",
+      "size": 132,
+      "first_line": 3
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createKaFrame",
+      "va": "0x26acc",
+      "size": 344,
+      "first_line": 38
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createObdKaFrame",
+      "va": "0x26c24",
+      "size": 352,
+      "first_line": 126
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseG2",
+      "va": "0x26d84",
+      "size": 164,
+      "first_line": 216
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseVerifyCode",
+      "va": "0x26e28",
+      "size": 164,
+      "first_line": 259
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_checkObdIkeyValidForRegister",
+      "va": "0x26ecc",
+      "size": 348,
+      "first_line": 302
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_checkObdIkeyValid",
+      "va": "0x27028",
+      "size": 192,
+      "first_line": 391
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_checkIkeyValid",
+      "va": "0x270e8",
+      "size": 680,
+      "first_line": 441
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_setSocG2",
+      "va": "0x27390",
+      "size": 292,
+      "first_line": 613
+    },
+    {
+      "name": "_Z13encryptBufferPa",
+      "va": "0x274b4",
+      "size": 388,
+      "first_line": 688
+    },
+    {
+      "name": "_Z13decryptBufferPa",
+      "va": "0x27638",
+      "size": 396,
+      "first_line": 787
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createUserIdFrame",
+      "va": "0x277c4",
+      "size": 304,
+      "first_line": 888
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createObdUserIdFrame",
+      "va": "0x278f4",
+      "size": 308,
+      "first_line": 966
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createObdWriteUserIdFrame",
+      "va": "0x27a28",
+      "size": 308,
+      "first_line": 1045
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createPwdFrame",
+      "va": "0x27b5c",
+      "size": 304,
+      "first_line": 1124
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createObdPwdFrame",
+      "va": "0x27c8c",
+      "size": 308,
+      "first_line": 1202
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createObdWritePwdFrame",
+      "va": "0x27dc0",
+      "size": 308,
+      "first_line": 1281
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_isUserInfoAuthPass",
+      "va": "0x27ef4",
+      "size": 168,
+      "first_line": 1360
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_isObdUserInfoAuthPass",
+      "va": "0x27f9c",
+      "size": 168,
+      "first_line": 1404
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseWriteAuthInfoResp",
+      "va": "0x28044",
+      "size": 512,
+      "first_line": 1448
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createCtrlCmdFrameApp",
+      "va": "0x28324",
+      "size": 232,
+      "first_line": 1578
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createCtrlCmdFrameAuth",
+      "va": "0x2840c",
+      "size": 224,
+      "first_line": 1638
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createCtrlCmdFrameUwbSet",
+      "va": "0x285cc",
+      "size": 224,
+      "first_line": 1696
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createCtrlCmdFrameWithDefaultUserInfo",
+      "va": "0x286ac",
+      "size": 224,
+      "first_line": 1754
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createCtrlCmdFrameWithUserInfo",
+      "va": "0x2878c",
+      "size": 492,
+      "first_line": 1812
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseCtrlCmdResult",
+      "va": "0x28a58",
+      "size": 132,
+      "first_line": 1937
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoStateUploadFrame",
+      "va": "0x29848",
+      "size": 232,
+      "first_line": 1972
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoOBDStateUploadFrame",
+      "va": "0x29930",
+      "size": 232,
+      "first_line": 2032
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createModifyPwdFrame",
+      "va": "0x29c88",
+      "size": 304,
+      "first_line": 2092
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_clearVerifyCode",
+      "va": "0x29f58",
+      "size": 32,
+      "first_line": 2170
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createModifyUserIdFrame",
+      "va": "0x29f78",
+      "size": 304,
+      "first_line": 2180
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseRespTypeCodeResult",
+      "va": "0x2a248",
+      "size": 136,
+      "first_line": 2258
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getBtResponseCodeKA",
+      "va": "0x2a498",
+      "size": 44,
+      "first_line": 2294
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getBtResponseCodeBtKeyUserInfo",
+      "va": "0x2a4c4",
+      "size": 44,
+      "first_line": 2307
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseCmdType",
+      "va": "0x2a5cc",
+      "size": 136,
+      "first_line": 2320
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createWakeUpFrame",
+      "va": "0x2a918",
+      "size": 188,
+      "first_line": 2356
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createVersionFrame",
+      "va": "0x2a9d4",
+      "size": 212,
+      "first_line": 2405
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseVersion",
+      "va": "0x2aaa8",
+      "size": 164,
+      "first_line": 2460
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_parseDataInfoFromRecvFrameWithCheckCrc",
+      "va": "0x2b350",
+      "size": 1244,
+      "first_line": 2503
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getBtResponseCodeVersion",
+      "va": "0x2cf6c",
+      "size": 44,
+      "first_line": 2816
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getBtResponseObdWriteAuthInfoCmd",
+      "va": "0x2d51c",
+      "size": 44,
+      "first_line": 2829
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createMultiFrameByteArray",
+      "va": "0x2db80",
+      "size": 752,
+      "first_line": 2842
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoRadarWarningUploadFrame",
+      "va": "0x2ea68",
+      "size": 232,
+      "first_line": 3032
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoTCPStateUploadFrame",
+      "va": "0x2eb50",
+      "size": 232,
+      "first_line": 3092
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getTcpStateActiving",
+      "va": "0x2f9c8",
+      "size": 44,
+      "first_line": 3152
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAuthKaFrame",
+      "va": "0x2fc04",
+      "size": 352,
+      "first_line": 3165
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAuthUserIdFrame",
+      "va": "0x2fd64",
+      "size": 344,
+      "first_line": 3255
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAuthPwdFrame",
+      "va": "0x2febc",
+      "size": 328,
+      "first_line": 3343
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_checkIkeyValidAuth",
+      "va": "0x30004",
+      "size": 428,
+      "first_line": 3427
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createBtSenselessMultiFrameByteArray",
+      "va": "0x30674",
+      "size": 816,
+      "first_line": 3536
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoStateUploadFrameWidget",
+      "va": "0x30a54",
+      "size": 232,
+      "first_line": 3742
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoStateUploadFrameCommon",
+      "va": "0x329e4",
+      "size": 264,
+      "first_line": 3802
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoVOTStateUploadFrame",
+      "va": "0x32f28",
+      "size": 236,
+      "first_line": 3870
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAutoVOTRadarStateUploadFrame",
+      "va": "0x34120",
+      "size": 236,
+      "first_line": 3931
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_setBluetoothVersion",
+      "va": "0x35824",
+      "size": 72,
+      "first_line": 3992
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getBleProtocol",
+      "va": "0x3586c",
+      "size": 44,
+      "first_line": 4012
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAppRndFrame",
+      "va": "0x358c4",
+      "size": 252,
+      "first_line": 4025
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_createAuthenticationFrame",
+      "va": "0x35c40",
+      "size": 2952,
+      "first_line": 4090
+    },
+    {
+      "name": "Java_com_byd_aeri_projectCore_bluetooth_btkey_codec_BtJniUtils_getBtResponseCodeExchangeRandom",
+      "va": "0x36dd4",
+      "size": 44,
+      "first_line": 4830
+    },
+    {
+      "name": "_ZN7KaUtils4crc8EPhii",
+      "va": "0x39364",
+      "size": 88,
+      "first_line": 4843
+    },
+    {
+      "name": "_ZN7KaUtils7crcCal8EPhii",
+      "va": "0x393bc",
+      "size": 72,
+      "first_line": 4867
+    },
+    {
+      "name": "_ZN7KaUtils5crc32EPhm",
+      "va": "0x39404",
+      "size": 60,
+      "first_line": 4887
+    },
+    {
+      "name": "_ZN7KaUtils10EncryptTEAEPjS0_S0_",
+      "va": "0x39440",
+      "size": 252,
+      "first_line": 4904
+    },
+    {
+      "name": "_ZN7KaUtils10DecryptTEAEPjS0_S0_",
+      "va": "0x3953c",
+      "size": 252,
+      "first_line": 4969
+    },
+    {
+      "name": "_ZN7KaUtils15createRandomNumEv",
+      "va": "0x39638",
+      "size": 56,
+      "first_line": 5034
+    },
+    {
+      "name": "_ZN7KaUtils17createRandomNum64EPhj",
+      "va": "0x39670",
+      "size": 128,
+      "first_line": 5050
+    },
+    {
+      "name": "_ZN7KaUtils7isPrimeEt",
+      "va": "0x396f0",
+      "size": 200,
+      "first_line": 5084
+    },
+    {
+      "name": "_ZN7KaUtils17createRandomPrimeEv",
+      "va": "0x397b8",
+      "size": 428,
+      "first_line": 5136
+    },
+    {
+      "name": "_ZN7KaUtils13quickPowerModEjjj",
+      "va": "0x39964",
+      "size": 52,
+      "first_line": 5245
+    },
+    {
+      "name": "_ZN7KaUtils8transFunEtPh",
+      "va": "0x39998",
+      "size": 16,
+      "first_line": 5260
+    },
+    {
+      "name": "_Z32createAutoStateUploadFrameCommonP7_JNIEnvhhihhPhm",
+      "va": "0x399a8",
+      "size": 1592,
+      "first_line": 5266
+    },
+    {
+      "name": "_Z26createAutoStateUploadFrameP7_JNIEnvhiPhm",
+      "va": "0x39fe0",
+      "size": 48,
+      "first_line": 5666
+    },
+    {
+      "name": "_Z38createAutoRadarWarningStateUploadFrameP7_JNIEnvhiPhm",
+      "va": "0x3a040",
+      "size": 48,
+      "first_line": 5680
+    },
+    {
+      "name": "_Z29createAutoTCPStateUploadFrameP7_JNIEnvhiPhm",
+      "va": "0x3a070",
+      "size": 48,
+      "first_line": 5694
+    },
+    {
+      "name": "_Z35createAutoTCPStateUploadFrameWidgetP7_JNIEnvhiPhm",
+      "va": "0x3a0a0",
+      "size": 48,
+      "first_line": 5708
+    },
+    {
+      "name": "_Z29createAutoVOTStateUploadFrameP7_JNIEnvhhiPhm",
+      "va": "0x3a1c0",
+      "size": 36,
+      "first_line": 5722
+    },
+    {
+      "name": "_Z18createCtrlCmdFrameP7_JNIEnvaPhm",
+      "va": "0x3ab34",
+      "size": 1712,
+      "first_line": 5733
+    },
+    {
+      "name": "_Z21createCtrlCmdFrameAppP7_JNIEnvaaPhm",
+      "va": "0x3b1e4",
+      "size": 1704,
+      "first_line": 6163
+    },
+    {
+      "name": "_Z22createCtrlCmdFrameAuthP7_JNIEnvaPhm",
+      "va": "0x3be30",
+      "size": 1656,
+      "first_line": 6591
+    },
+    {
+      "name": "_Z18parseCtrlCmdResultPhm",
+      "va": "0x3cb8c",
+      "size": 140,
+      "first_line": 7007
+    },
+    {
+      "name": "_Z27createCtrlCmdFrameForNewTcpP7_JNIEnvaaPhm",
+      "va": "0x3cc18",
+      "size": 1704,
+      "first_line": 7044
+    },
+    {
+      "name": "_Z27createCtrlCmdFrameForCommonP7_JNIEnvaaaaPhm",
+      "va": "0x3d2c0",
+      "size": 1720,
+      "first_line": 7472
+    },
+    {
+      "name": "_Z13createKaFrameiiiPhm",
+      "va": "0x3ec88",
+      "size": 216,
+      "first_line": 7904
+    },
+    {
+      "name": "_Z21createKaFrameWithAuthiiihPhm",
+      "va": "0x3ed60",
+      "size": 228,
+      "first_line": 7960
+    },
+    {
+      "name": "_Z16createObdKaFrameiiiPhmh",
+      "va": "0x3ee44",
+      "size": 228,
+      "first_line": 8019
+    },
+    {
+      "name": "_Z7parseG2Phm",
+      "va": "0x3ef28",
+      "size": 172,
+      "first_line": 8078
+    },
+    {
+      "name": "_Z15parseVerifyCodePhm",
+      "va": "0x3efd4",
+      "size": 184,
+      "first_line": 8123
+    },
+    {
+      "name": "_Z17createAppRndFramePhmS_h",
+      "va": "0x3f08c",
+      "size": 152,
+      "first_line": 8171
+    },
+    {
+      "name": "_Z20createModifyPwdFramePKcmPhm",
+      "va": "0x3f24c",
+      "size": 336,
+      "first_line": 8211
+    },
+    {
+      "name": "_Z14getPwdMd5ArrayPKcmPhm",
+      "va": "0x3f428",
+      "size": 620,
+      "first_line": 8297
+    },
+    {
+      "name": "_Z14createPwdFramePKcmPhm",
+      "va": "0x3f694",
+      "size": 324,
+      "first_line": 8454
+    },
+    {
+      "name": "_Z22createPwdFrameWithAuthPKcmPhm",
+      "va": "0x3f7d8",
+      "size": 324,
+      "first_line": 8537
+    },
+    {
+      "name": "_Z19parseUserAuthResultPhm",
+      "va": "0x3f91c",
+      "size": 168,
+      "first_line": 8620
+    },
+    {
+      "name": "_Z23createModifyUserIdFramePKcmPhm",
+      "va": "0x3f9c4",
+      "size": 332,
+      "first_line": 8664
+    },
+    {
+      "name": "_Z14getUserIdArrayPKcmPh",
+      "va": "0x3fb9c",
+      "size": 24,
+      "first_line": 8749
+    },
+    {
+      "name": "_Z17createUserIdFramePKcmPhm",
+      "va": "0x3fbb4",
+      "size": 428,
+      "first_line": 8757
+    },
+    {
+      "name": "_Z25createUserIdFrameWithAuthPKcmhtPhm",
+      "va": "0x3fd60",
+      "size": 348,
+      "first_line": 8866
+    },
+    {
+      "name": "_Z18createVersionFramePhm",
+      "va": "0x3febc",
+      "size": 200,
+      "first_line": 8955
+    },
+    {
+      "name": "_Z12parseVersionPhm",
+      "va": "0x3ff84",
+      "size": 108,
+      "first_line": 9007
+    },
+    {
+      "name": "_Z25createObdWriteUserIdFramePhmS_m",
+      "va": "0x40350",
+      "size": 316,
+      "first_line": 9036
+    },
+    {
+      "name": "_Z22createObdWritePwdFramePhmS_m",
+      "va": "0x404e0",
+      "size": 304,
+      "first_line": 9117
+    },
+    {
+      "name": "_Z25parseObdWriteAuthInfoRespPhm",
+      "va": "0x40610",
+      "size": 168,
+      "first_line": 9195
+    },
+    {
+      "name": "_Z17createObdPwdFramePhmS_m",
+      "va": "0x406e4",
+      "size": 292,
+      "first_line": 9239
+    },
+    {
+      "name": "_Z20createObdUserIdFramePhmS_m",
+      "va": "0x408c8",
+      "size": 404,
+      "first_line": 9314
+    }
+  ],
+  "plt": {
+    "0x24dd0": "_Z29createObdStopRegisterReqFramePhm@plt",
+    "0x24de0": "_Z14createOneFramePhiS_m@plt",
+    "0x24df0": "_Z10RogIStreamP7_JNIEnvRSt18basic_stringstreamIcSt11char_traitsIcESaIcEE@plt",
+    "0x24e00": "_Z18createCtrlCmdFrameP7_JNIEnvaPhm@plt",
+    "0x24e10": "_Z14createPwdFramePKcmPhm@plt",
+    "0x24e20": "fgetpos@plt",
+    "0x24e30": "putc@plt",
+    "0x24e40": "_Z31createVehicleStatusInquiryFrameP7_JNIEnvaPhm@plt",
+    "0x24e50": "_ZNSt5ctypeIcEC2EPKNSt10ctype_base4maskEbm@plt",
+    "0x24e60": "_ZNSt19basic_ostringstreamIcSt11char_traitsIcESaIcEED0Ev@plt",
+    "0x24e70": "__sfp_handle_exceptions@plt",
+    "0x24e80": "_ZNSt10_UnderflowIcSt11char_traitsIcEE7_M_doitEPSt13basic_filebufIcS1_E@plt",
+    "0x24e90": "_ZNSt8messagesIwEC1Em@plt",
+    "0x24ea0": "_Unwind_GetDataRelBase@plt",
+    "0x24eb0": "_ZNSt12__node_alloc13_M_deallocateEPvm@plt",
+    "0x24ec0": "pthread_mutex_destroy@plt",
+    "0x24ed0": "_ZNSt7codecvtIcc9mbstate_tED2Ev@plt",
+    "0x24ee0": "_Unwind_Find_FDE@plt",
+    "0x24ef0": "_ZNSt12_Locale_implC1EmPKc@plt",
+    "0x24f00": "_Z8doSha256P7_JNIEnvPhi@plt",
+    "0x24f10": "_ZSt24__stl_throw_length_errorPKc@plt",
+    "0x24f20": "_ZN9ByteUtils15byteToHexStringEPKhm@plt",
+    "0x24f30": "_ZN7KaUtils17createRandomNum64EPhj@plt",
+    "0x24f40": "_Z15parseVerifyCodePhm@plt",
+    "0x24f50": "_ZNSt4priv16__valid_groupingEPKcS1_S1_S1_@plt",
+    "0x24f60": "realloc@plt",
+    "0x24f70": "_Z22createCtrlCmdFrameAuthP7_JNIEnvaPhm@plt",
+    "0x24f80": "_ZNSt4priv12__get_fdigitERwPKw@plt",
+    "0x24f90": "iswcntrl@plt",
+    "0x24fa0": "_Z27createCtrlCmdFrameForNewTcpP7_JNIEnvaaPhm@plt",
+    "0x24fb0": "_ZNSt4priv9time_initIcEC2EP12_Locale_time@plt",
+    "0x24fc0": "_ZNSt12_Locale_impl17_M_throw_bad_castEv@plt",
+    "0x24fd0": "open@plt",
+    "0x24fe0": "pthread_key_create@plt",
+    "0x24ff0": "__letf2@plt",
+    "0x25000": "_ZNSt5ctypeIcEC1EPKNSt10ctype_base4maskEbm@plt",
+    "0x25010": "_ZNSt17moneypunct_bynameIcLb1EEC1EP16_Locale_monetary@plt",
+    "0x25020": "_ZNSt8ios_base13_S_initializeEv@plt",
+    "0x25030": "mktime@plt",
+    "0x25040": "_ZNSt4priv12__init_bostrIcSt11char_traitsIcEEEbRSt13basic_ostreamIT_T0_E@plt",
+    "0x25050": "_ZN7_JNIEnv9NewObjectEP7_jclassP10_jmethodIDz@plt",
+    "0x25060": "pthread_once@plt",
+    "0x25070": "__cxa_finalize@plt",
+    "0x25080": "_ZNSt13_Filebuf_base8_M_unmapEPvl@plt",
+    "0x25090": "_ZNSt4priv19__get_fdigit_or_sepERwwPKw@plt",
+    "0x250a0": "_Z9InvCipherPhS_S_hh@plt",
+    "0x250b0": "_ZNSt6localeaSERKS_@plt",
+    "0x250c0": "_ZNSt4priv11_GetFacetIdEPKSt7num_putIcSt19ostreambuf_iteratorIcSt11char_traitsIcEEE@plt",
+    "0x250d0": "_Z30createMicroSwitchResponseFramehhPhm@plt",
+    "0x250e0": "_Z13InvMixColumnsPA4_h@plt",
+    "0x250f0": "isalpha@plt",
+    "0x25100": "__deregister_frame_info@plt",
+    "0x25110": "_Z17createUserIdFramePKcmPhm@plt",
+    "0x25120": "_ZNSt6locale21_M_throw_on_null_nameEv@plt",
+    "0x25130": "_Unwind_SetGR@plt",
+    "0x25140": "_ZN7KaUtils7crcCal8EPhii@plt",
+    "0x25150": "_Z21createCtrlCmdFrameAppP7_JNIEnvaaPhm@plt",
+    "0x25160": "_ZNSt13_Filebuf_base13_S_initializeEv@plt",
+    "0x25170": "__gttf2@plt",
+    "0x25180": "iswpunct@plt",
+    "0x25190": "_Z32createReqBtSenselessSettingFramePhm@plt",
+    "0x251a0": "_ZNSt13_Filebuf_base8_M_writeEPcl@plt",
+    "0x251b0": "_ZNSt13_Filebuf_base7_M_openEPKcil@plt",
+    "0x251c0": "_Z29createAutoTCPStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x251d0": "__netf2@plt",
+    "0x251e0": "_Z14getUserIdArrayPKcmPh@plt",
+    "0x251f0": "_Z16leftshift_onebitPhS_@plt",
+    "0x25200": "_ZNSt6locale7classicEv@plt",
+    "0x25210": "_Z20parseAuthResultFramePh@plt",
+    "0x25220": "__assert2@plt",
+    "0x25230": "_Znwm@plt",
+    "0x25240": "_ZN7KaUtils10DecryptTEAEPjS0_S0_@plt",
+    "0x25250": "_Z25createObdWriteUserIdFramePhmS_m@plt",
+    "0x25260": "_ZNSt10moneypunctIwLb1EED2Ev@plt",
+    "0x25270": "read@plt",
+    "0x25280": "_Z20parseVehicleRndFramePhS_@plt",
+    "0x25290": "_Z17createObdPwdFramePhmS_m@plt",
+    "0x252a0": "fstat@plt",
+    "0x252b0": "_Unwind_GetLanguageSpecificData@plt",
+    "0x252c0": "_ZNSt13_Filebuf_base7_M_readEPcl@plt",
+    "0x252d0": "_ZNSt17__Named_exceptionC2ERKSs@plt",
+    "0x252e0": "_ZN7_JNIEnv17CallBooleanMethodEP8_jobjectP10_jmethodIDz@plt",
+    "0x252f0": "_Z26createAutoStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25300": "wcsncpy@plt",
+    "0x25310": "_ZNSt10moneypunctIwLb0EED2Ev@plt",
+    "0x25320": "_ZNSt7collateIcED2Ev@plt",
+    "0x25330": "_ZNSt4priv9time_initIcEC2Ev@plt",
+    "0x25340": "_Z13sha256_updateP10SHA256_CTXPKhm@plt",
+    "0x25350": "_ZN7_JNIEnv22CallStaticObjectMethodEP7_jclassP10_jmethodIDz@plt",
+    "0x25360": "pthread_mutex_init@plt",
+    "0x25370": "_Z21createKaFrameWithAuthiiihPhm@plt",
+    "0x25380": "_Z16sha256_transformP10SHA256_CTXPKh@plt",
+    "0x25390": "iswdigit@plt",
+    "0x253a0": "_Z36createNTAutoTCPStateHwRpaUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x253b0": "_Unwind_DeleteException@plt",
+    "0x253c0": "_Z27createFirstFrameBtSenselesshPhssS_m@plt",
+    "0x253d0": "_Z22createObdWritePwdFramePhmS_m@plt",
+    "0x253e0": "_ZNSt4priv17__digit_val_tableEj@plt",
+    "0x253f0": "abort@plt",
+    "0x25400": "__floatsitf@plt",
+    "0x25410": "_Z31createNTAutoTCPStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25420": "ungetc@plt",
+    "0x25430": "_ZNSt12_Locale_impl6insertEPNSt6locale5facetERKNS0_2idE@plt",
+    "0x25440": "_ZNSt5ctypeIcED2Ev@plt",
+    "0x25450": "_Z25createObdRegisterReqFramePKcmPhm@plt",
+    "0x25460": "_ZNSt6localeC1ERKS_@plt",
+    "0x25470": "__cxa_call_unexpected@plt",
+    "0x25480": "_Z33createNTAutoTCPStateUploadFrameV3P7_JNIEnvhiPhm@plt",
+    "0x25490": "_ZNSt6locale28_M_throw_on_creation_failureEiPKcS1_@plt",
+    "0x254a0": "_ZNKSt6locale12_M_get_facetERKNS_2idE@plt",
+    "0x254b0": "_ZNSt12_Locale_implD2Ev@plt",
+    "0x254c0": "_ZN7KaUtils4crc8EPhii@plt",
+    "0x254d0": "sqrt@plt",
+    "0x254e0": "_ZNSt7codecvtIwc9mbstate_tED2Ev@plt",
+    "0x254f0": "_ZNSt4priv22__write_formatted_timeERNS_16__basic_iostringIcEERKSt5ctypeIcEccRKNS_10_Time_InfoEPK2tm@plt",
+    "0x25500": "_Z7parseG2Phm@plt",
+    "0x25510": "_Z17createAppRndFramePhmS_h@plt",
+    "0x25520": "_ZNSt4priv14__narrow_atomsEv@plt",
+    "0x25530": "_ZNSt12_Locale_impl21insert_numeric_facetsERPKcPcP17_Locale_name_hint@plt",
+    "0x25540": "_Z29createObdAutoStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25550": "_ZNSt12_Locale_impl22insert_monetary_facetsERPKcPcP17_Locale_name_hint@plt",
+    "0x25560": "_Z28createNTAutoStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25570": "srand@plt",
+    "0x25580": "_ZNSt14__malloc_alloc8allocateEm@plt",
+    "0x25590": "_Z25createOneFrameBtSenselesshPhsS_m@plt",
+    "0x255a0": "_ZNSt8ios_baseD2Ev@plt",
+    "0x255b0": "_Z19parseUserAuthResultPhm@plt",
+    "0x255c0": "snprintf@plt",
+    "0x255d0": "__divtf3@plt",
+    "0x255e0": "_ZSt16_get_Locale_implPSt12_Locale_impl@plt",
+    "0x255f0": "_ZNSt8numpunctIwED2Ev@plt",
+    "0x25600": "_ZStlsIcSt11char_traitsIcESaIcEERSt13basic_ostreamIT_T0_ES7_RKSbIS4_S5_T1_E@plt",
+    "0x25610": "dl_iterate_phdr@plt",
+    "0x25620": "_Z21createVotCtrlCmdFrameP7_JNIEnvaPhmhaat@plt",
+    "0x25630": "_ZNSt12_Locale_impl21insert_collate_facetsERPKcPcP17_Locale_name_hint@plt",
+    "0x25640": "_ZNSt4priv9__put_numIcSt11char_traitsIcEmEERSt13basic_ostreamIT_T0_ES7_T1_@plt",
+    "0x25650": "_Z16getTotalFrameCnti@plt",
+    "0x25660": "_Z23createHwRpaCtrlCmdFrameP7_JNIEnvPhmS1_m@plt",
+    "0x25670": "_Z23parseUserIdModifyResultPhm@plt",
+    "0x25680": "_ZNSt12_Locale_impl19insert_ctype_facetsERPKcPcP17_Locale_name_hint@plt",
+    "0x25690": "islower@plt",
+    "0x256a0": "_Z26createLastFrameBtSenselesshsPhsssS_m@plt",
+    "0x256b0": "_Z20createModifyPwdFramePKcmPhm@plt",
+    "0x256c0": "isupper@plt",
+    "0x256d0": "write@plt",
+    "0x256e0": "toupper@plt",
+    "0x256f0": "_ZNSt10moneypunctIwLb0EEC1Em@plt",
+    "0x25700": "_Z13encryptBufferPa@plt",
+    "0x25710": "_ZN7KaUtils13quickPowerModEjjj@plt",
+    "0x25720": "__deregister_frame_info_bases@plt",
+    "0x25730": "_ZNSt8ios_base16_M_throw_failureEv@plt",
+    "0x25740": "_Z16createFirstFramePhiiS_m@plt",
+    "0x25750": "_Z34createYunnianCtrlStatesUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25760": "time@plt",
+    "0x25770": "_ZN7KaUtils17createRandomPrimeEv@plt",
+    "0x25780": "wmemcpy@plt",
+    "0x25790": "_Z35createAutoTCPStateUploadFrameWidgetP7_JNIEnvhiPhm@plt",
+    "0x257a0": "rand@plt",
+    "0x257b0": "_ZNSt13_Filebuf_base12_M_file_sizeEv@plt",
+    "0x257c0": "iswupper@plt",
+    "0x257d0": "_ZNSt10moneypunctIcLb0EED2Ev@plt",
+    "0x257e0": "iscntrl@plt",
+    "0x257f0": "_ZNSt12_Locale_impl19make_classic_localeEv@plt",
+    "0x25800": "_Z32createAutoStateUploadFrameCommonP7_JNIEnvhhihhPhm@plt",
+    "0x25810": "_ZNSt8messagesIcEC1Em@plt",
+    "0x25820": "_ZNSt4priv22__write_formatted_timeERNS_16__basic_iostringIwEERKSt5ctypeIwEccRKNS_11_WTime_InfoEPK2tm@plt",
+    "0x25830": "_ZNSt12_Locale_implC2ERKS_@plt",
+    "0x25840": "memcmp@plt",
+    "0x25850": "_ZNSt12_Locale_impl18insert_time_facetsERPKcPcP17_Locale_name_hint@plt",
+    "0x25860": "_ZNSo3putEc@plt",
+    "0x25870": "_ZNKSt6localeneERKS_@plt",
+    "0x25880": "lseek@plt",
+    "0x25890": "_Z22createPwdFrameWithAuthPKcmPhm@plt",
+    "0x258a0": "_ZNSt10moneypunctIcLb0EEC1Em@plt",
+    "0x258b0": "_Z12KeyExpansionPhS_hh@plt",
+    "0x258c0": "_ZN7_JNIEnv20CallStaticVoidMethodEP7_jclassP10_jmethodIDz@plt",
+    "0x258d0": "_ZNSt6localeC1EPSt12_Locale_impl@plt",
+    "0x258e0": "_ZNKSt6locale12_M_use_facetERKNS_2idE@plt",
+    "0x258f0": "_ZNSt10moneypunctIwLb1EEC2Em@plt",
+    "0x25900": "fflush@plt",
+    "0x25910": "_ZNSt4priv19__hex_char_table_hiEv@plt",
+    "0x25920": "_Z35createYunnianSceneStatesUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25930": "_ZNSt4priv17__string_to_floatERKNS_16__basic_iostringIcEERf@plt",
+    "0x25940": "_ZNSt4priv17__string_to_floatERKNS_16__basic_iostringIcEERe@plt",
+    "0x25950": "_Z19createCommonEncryptP7_JNIEnvPh@plt",
+    "0x25960": "__stack_chk_fail@plt",
+    "0x25970": "wcslen@plt",
+    "0x25980": "_ZNSt4priv17__string_to_floatERKNS_16__basic_iostringIcEERd@plt",
+    "0x25990": "getc@plt",
+    "0x259a0": "_ZN9ByteUtils22byteToHexStringNoSpaceEPKhm@plt",
+    "0x259b0": "_Z15aes_128_encryptPhS_S_@plt",
+    "0x259c0": "_ZNSt8ios_base4InitC1Ev@plt",
+    "0x259d0": "_Z21createUwbCtrlCmdFrameP7_JNIEnvaPhm@plt",
+    "0x259e0": "_ZNSt4priv9time_initIwEC2Ev@plt",
+    "0x259f0": "dlclose@plt",
+    "0x25a00": "__register_frame_info@plt",
+    "0x25a10": "_Z21createObdCtrlCmdFrameP7_JNIEnvaPhm@plt",
+    "0x25a20": "fileno@plt",
+    "0x25a30": "_ZNSt10moneypunctIcLb1EEC2Em@plt",
+    "0x25a40": "pthread_key_delete@plt",
+    "0x25a50": "_ZNSt14codecvt_bynameIcc9mbstate_tEC1EPKcm@plt",
+    "0x25a60": "pthread_cond_wait@plt",
+    "0x25a70": "_Z13initSignValidP7_JNIEnv@plt",
+    "0x25a80": "_ZNSt8numpunctIcED2Ev@plt",
+    "0x25a90": "_ZNSt13_Filebuf_base7_M_seekEli@plt",
+    "0x25aa0": "_ZNSt13_Filebuf_base7_M_openEii@plt",
+    "0x25ab0": "_Z40createNTAutoRadarWarningStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25ac0": "_Z13decryptBufferPa@plt",
+    "0x25ad0": "pthread_setspecific@plt",
+    "0x25ae0": "strncpy@plt",
+    "0x25af0": "_Z13createKaFrameiiiPhm@plt",
+    "0x25b00": "_ZNSt8ios_baseC2Ev@plt",
+    "0x25b10": "wcscmp@plt",
+    "0x25b20": "_Z16createObdKaFrameiiiPhmh@plt",
+    "0x25b30": "_ZNSt12_Locale_impl6insertEPS_RKNSt6locale2idE@plt",
+    "0x25b40": "dlsym@plt",
+    "0x25b50": "__android_log_print@plt",
+    "0x25b60": "_ZNSt17moneypunct_bynameIcLb0EEC1EP16_Locale_monetary@plt",
+    "0x25b70": "_ZNSt15messages_bynameIwED2Ev@plt",
+    "0x25b80": "__register_frame_info_table@plt",
+    "0x25b90": "_ZNSt5ctypeIwED2Ev@plt",
+    "0x25ba0": "_Z10MixColumnsPA4_h@plt",
+    "0x25bb0": "wmemmove@plt",
+    "0x25bc0": "_Z11doAes128cbcP7_JNIEnvPhiS1_iS1_i@plt",
+    "0x25bd0": "_ZNSt8ios_base5imbueERKSt6locale@plt",
+    "0x25be0": "sysconf@plt",
+    "0x25bf0": "_Z27getTotalFrameCntBtSenselesss@plt",
+    "0x25c00": "strchr@plt",
+    "0x25c10": "tolower@plt",
+    "0x25c20": "__multf3@plt",
+    "0x25c30": "_ZNSt4priv21_Initialize_get_floatERKSt5ctypeIwERwS4_S4_S4_Pw@plt",
+    "0x25c40": "fseek@plt",
+    "0x25c50": "_Z23initKeysArrayWithSha256P7_JNIEnvPKc@plt",
+    "0x25c60": "_Unwind_RaiseException@plt",
+    "0x25c70": "_Z23createModifyUserIdFramePKcmPhm@plt",
+    "0x25c80": "ispunct@plt",
+    "0x25c90": "_Z14getPwdMd5ArrayPKcmPhm@plt",
+    "0x25ca0": "memalign@plt",
+    "0x25cb0": "setvbuf@plt",
+    "0x25cc0": "strcmp@plt",
+    "0x25cd0": "_Unwind_SetIP@plt",
+    "0x25ce0": "_ZNSt17moneypunct_bynameIwLb1EEC1EP16_Locale_monetary@plt",
+    "0x25cf0": "_Z22createCommonCmacOrCrc8P7_JNIEnvPhi@plt",
+    "0x25d00": "__subtf3@plt",
+    "0x25d10": "_ZNKSt6localeeqERKS_@plt",
+    "0x25d20": "_ZNSt15messages_bynameIcEC1EP16_Locale_messages@plt",
+    "0x25d30": "_ZdaPv@plt",
+    "0x25d40": "_ZNSt6localeD1Ev@plt",
+    "0x25d50": "_ZNSt15messages_bynameIwEC1EP16_Locale_messages@plt",
+    "0x25d60": "sprintf@plt",
+    "0x25d70": "__register_frame_info_bases@plt",
+    "0x25d80": "_Z12sha256_finalP10SHA256_CTXPh@plt",
+    "0x25d90": "_ZN7KaUtils5crc32EPhm@plt",
+    "0x25da0": "_Unwind_GetRegionStart@plt",
+    "0x25db0": "_ZNSt17__Named_exceptionD2Ev@plt",
+    "0x25dc0": "_Z38createAutoRadarWarningStateUploadFrameP7_JNIEnvhiPhm@plt",
+    "0x25dd0": "pthread_mutex_lock@plt",
+    "0x25de0": "mmap@plt",
+    "0x25df0": "pthread_getspecific@plt",
+    "0x25e00": "_Z28createMiddleFrameBtSenselesshsPhsssS_m@plt",
+    "0x25e10": "_ZdlPv@plt",
+    "0x25e20": "setlocale@plt",
+    "0x25e30": "_Unwind_GetTextRelBase@plt",
+    "0x25e40": "memmove@plt",
+    "0x25e50": "_Z8AES_CMACP7_JNIEnvPhS1_iS1_@plt",
+    "0x25e60": "_Z6CipherPhS_S_hh@plt",
+    "0x25e70": "_Z20createObdUserIdFramePhmS_m@plt",
+    "0x25e80": "_Unwind_GetCFA@plt",
+    "0x25e90": "_ZNKSt12_Locale_impl4Init8_M_countEv@plt",
+    "0x25ea0": "isxdigit@plt",
+    "0x25eb0": "_Z12parseVersionPhm@plt",
+    "0x25ec0": "_ZN7KaUtils10EncryptTEAEPjS0_S0_@plt",
+    "0x25ed0": "_Z13aesCMacCommonP7_JNIEnvPhS1_iS1_@plt",
+    "0x25ee0": "_ZNSt10moneypunctIwLb0EEC2Em@plt",
+    "0x25ef0": "_Z25createVotCtrlCmdFrameAuthP7_JNIEnvaPhmhaai@plt",
+    "0x25f00": "towupper@plt",
+    "0x25f10": "_ZNSt12__node_alloc11_M_allocateERm@plt",
+    "0x25f20": "iswprint@plt",
+    "0x25f30": "_ZNSt12_Locale_implC1ERKS_@plt",
+    "0x25f40": "_ZNSt15messages_bynameIcED2Ev@plt",
+    "0x25f50": "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEE3strERKSs@plt",
+    "0x25f60": "_ZNSt18basic_stringstreamIcSt11char_traitsIcESaIcEED0Ev@plt",
+    "0x25f70": "_ZNSt6localeC1Ev@plt",
+    "0x25f80": "_ZNSt12_Locale_implD1Ev@plt",
+    "0x25f90": "_ZNSt12_Locale_implC2EPKc@plt",
+    "0x25fa0": "iswlower@plt",
+    "0x25fb0": "_ZNSt4priv9time_initIwEC2EP12_Locale_time@plt",
+    "0x25fc0": "_ZNSt4priv19__hex_char_table_loEv@plt",
+    "0x25fd0": "fsetpos@plt",
+    "0x25fe0": "strlen@plt",
+    "0x25ff0": "close@plt",
+    "0x26000": "_ZN7KaUtils15createRandomNumEv@plt",
+    "0x26010": "dlopen@plt",
+    "0x26020": "_ZNSt10moneypunctIcLb0EEC2Em@plt",
+    "0x26030": "_ZNSt8ios_base15_S_uninitializeEv@plt",
+    "0x26040": "_Z58createNTAutoTCPStateUploadFrameV3WithNotDomainControlCmd37P7_JNIEnvhiPhm@plt",
+    "0x26050": "_Z10RogEStreamP7_JNIEnvRSt18basic_stringstreamIcSt11char_traitsIcESaIcEE@plt",
+    "0x26060": "iswalpha@plt",
+    "0x26070": "_Z18createVersionFramePhm@plt",
+    "0x26080": "_ZNSt7collateIwED2Ev@plt",
+    "0x26090": "_Z17createMiddleFrameiPhiiiS_m@plt",
+    "0x260a0": "__addtf3@plt",
+    "0x260b0": "_ZNSt13_Filebuf_base8_M_closeEv@plt",
+    "0x260c0": "munmap@plt",
+    "0x260d0": "_ZN7KaUtils8transFunEtPh@plt",
+    "0x260e0": "_Z15createLastFrameiPhiiiS_m@plt",
+    "0x260f0": "_Z20parsePwdModifyResultPhm@plt",
+    "0x26100": "fprintf@plt",
+    "0x26110": "_ZNSt13_Filebuf_baseC1Ev@plt",
+    "0x26120": "_ZNSt10moneypunctIwLb1EEC1Em@plt",
+    "0x26130": "isprint@plt",
+    "0x26140": "malloc@plt",
+    "0x26150": "wmemset@plt",
+    "0x26160": "memcpy@plt",
+    "0x26170": "_Z25createUserIdFrameWithAuthPKcmhtPhm@plt",
+    "0x26180": "_Unwind_Resume@plt",
+    "0x26190": "memset@plt",
+    "0x261a0": "iswspace@plt",
+    "0x261b0": "_Z11sha256_initP10SHA256_CTX@plt",
+    "0x261c0": "_ZNSt4priv9__put_numIcSt11char_traitsIcElEERSt13basic_ostreamIT_T0_ES7_T1_@plt",
+    "0x261d0": "pthread_cond_broadcast@plt",
+    "0x261e0": "_ZNSt12_Locale_impl22insert_messages_facetsERPKcPcP17_Locale_name_hint@plt",
+    "0x261f0": "fcntl@plt",
+    "0x26200": "_Unwind_GetIP@plt",
+    "0x26210": "_Z29createAutoVOTStateUploadFrameP7_JNIEnvhhiPhm@plt",
+    "0x26220": "_Z27createCtrlCmdFrameForCommonP7_JNIEnvaaaaPhm@plt",
+    "0x26230": "_ZNSt6locale5facetD2Ev@plt",
+    "0x26240": "free@plt",
+    "0x26250": "towlower@plt",
+    "0x26260": "__register_frame_info_table_bases@plt",
+    "0x26270": "_ZNSt10moneypunctIcLb1EEC1Em@plt",
+    "0x26280": "_ZNSt12ctype_bynameIcE7_M_initEv@plt",
+    "0x26290": "_ZNSo14_M_put_nowidenEPKc@plt",
+    "0x262a0": "iswxdigit@plt",
+    "0x262b0": "_ZNSt10moneypunctIcLb1EED2Ev@plt",
+    "0x262c0": "_Z22parseObdUserAuthResultPhm@plt",
+    "0x262d0": "_ZNSt17moneypunct_bynameIwLb0EEC1EP16_Locale_monetary@plt",
+    "0x262e0": "_Z15generate_subkeyP7_JNIEnvPhS1_S1_@plt",
+    "0x262f0": "pthread_mutex_unlock@plt",
+    "0x26300": "__cxa_atexit@plt",
+    "0x26310": "isspace@plt"
+  }
+}
