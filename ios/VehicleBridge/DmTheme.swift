@@ -73,7 +73,7 @@ enum DmSpace {
     static let s3: CGFloat = 12
     static let s4: CGFloat = 16
     static let s5: CGFloat = 20
-    static let s6: CGFloat =24
+    static let s6: CGFloat = 24
     static let s8: CGFloat = 32
 }
 
