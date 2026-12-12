@@ -38,6 +38,24 @@ struct DmBleView: View {
                         Text(key.status).font(DmFont.caption()).foregroundColor(DmColor.textSecondary)
                     }
                     .dmCard()
+
+                    // 高级只读诊断入口
+                    NavigationLink {
+                        BLEDiagnosticsView(model: ble, onClose: {})
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .font(.system(size: 20)).foregroundColor(DmColor.accent)
+                                .frame(width: 36, height: 36).background(DmColor.accentSoft).clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("高级只读诊断").font(DmFont.body(.bold)).foregroundColor(DmColor.textPrimary)
+                                Text("GATT 结构与 JSON 导出").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                            }
+                            Spacer()
+                            Text("›").font(.system(size: 20)).foregroundColor(DmColor.textTertiary)
+                        }
+                        .padding(16).dmCard(padding: 0)
+                    }.buttonStyle(.plain)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
