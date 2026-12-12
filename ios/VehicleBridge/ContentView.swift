@@ -239,13 +239,14 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            VehicleOverviewView(key: key, mqtt: mqtt, local: local, openKey: { tab = 1 }, openMQTT: { mqttPresented = true })
-                .tabItem { Label("概览", systemImage: "car.side.fill") }.tag(0)
-            VehicleKeyView(model: key)
-                .tabItem { Label("钥匙", systemImage: "key.fill") }.tag(1)
-            VehicleSettingsView(model: key, diagnostics: ble, openDiagnostics: openDiagnostics)
-                .tabItem { Label("设置", systemImage: "gearshape.fill") }.tag(2)
+            DmVehicleView(mqtt: mqtt, local: local, key: key)
+                .tabItem { Label("车辆", systemImage: "car.side.fill") }.tag(0)
+            DmBleView(key: key, ble: ble)
+                .tabItem { Label("蓝牙", systemImage: "antenna.radiowaves.left.and.right") }.tag(1)
+            DmMsgView(mqtt: mqtt)
+                .tabItem { Label("消息", systemImage: "message.fill") }.tag(2)
         }
+        .tint(DmColor.accent)
         .onChange(of: tab) { value in
             if value != 1 { key.stopScanForLeavingPage() }
         }
