@@ -1,5 +1,130 @@
 import SwiftUI
 
+// MARK: - 更多控制（复刻 activity_more_control.xml：空调/车窗/多媒体/自定义 四 tab）
+@MainActor
+struct DmMoreControlView: View {
+    @ObservedObject var mqtt: VehicleViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var tab = 0
+    @State private var changed = false
+
+    private let tabs = ["空调", "车窗", "多媒体", "自定义"]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DmTopBar(title: "更多控制", onBack: { dismiss() }) {
+                AnyView(
+                    Button(action: {}) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 18)).foregroundColor(DmColor.textSecondary)
+                            .frame(width: 44, height: 44)
+                    }
+                )
+            }
+            if changed {
+                HStack {
+                    Text("⚠ 有改动未生效").font(DmFont.caption()).foregroundColor(DmColor.warning)
+                    Spacer()
+                    Button("立即生效") { changed = false }
+                        .font(DmFont.caption(.bold)).foregroundColor(DmColor.textPrimary)
+                }
+                .padding(.horizontal, 14).frame(height: 44)
+                .dmCard(padding: 0)
+                .padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            HStack(spacing: 4) {
+                ForEach(Array(tabs.enumerated()), id: \.offset) { idx, name in
+                    Button { tab = idx } label: {
+                        Text(name)
+                            .font(DmFont.caption())
+                            .foregroundColor(tab == idx ? DmColor.textPrimary : DmColor.textSecondary)
+                            .frame(maxWidth: .infinity).frame(height: 36)
+                            .background(tab == idx ? DmColor.surface : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(4).frame(height: 44)
+            .background(DmColor.surfaceSunken)
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+            .padding(.horizontal, 16)
+
+            ScrollView {
+                Group {
+                    switch tab {
+                    case 0: acTab
+                    case 1: windowTab
+                    case 2: mediaTab
+                    default: customTab
+                    }
+                }
+                .padding(.top, 12).padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .background(DmColor.bg)
+        .navigationBarHidden(true)
+    }
+
+    private var acTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            controlTile("空调开关", icon: "power", note: acNote)
+            controlTile("温度调节", icon: "thermometer", note: tempNote)
+            controlTile("风量", icon: "fan", note: windNote)
+        }
+    }
+    private var windowTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            controlTile("车窗透气", icon: "rectangle.on.rectangle.angled", note: "--")
+            controlTile("天窗", icon: "rectangle.topthird.inset.filled", note: "--")
+            controlTile("遮阳帘", icon: "curtains.closed", note: "--")
+        }
+    }
+    private var mediaTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            controlTile("音量", icon: "speaker.wave.2", note: "--")
+            controlTile("媒体控制", icon: "play.circle", note: "--")
+        }
+    }
+    private var customTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("自定义控件").font(DmFont.body()).foregroundColor(DmColor.textSecondary)
+            Text("在车机端配置自定义按钮后在此显示。").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+        }.frame(maxWidth: .infinity, alignment: .leading).dmCard()
+    }
+
+    private var acNote: String {
+        guard let state = mqtt.state else { return "--" }
+        let snap = DmVehicleSnapshot.from(state)
+        switch snap.acPowerState {
+        case 1: return "运行中"
+        case 0: return "已关闭"
+        default: return "--"
+        }
+    }
+    private var tempNote: String {
+        guard let state = mqtt.state else { return "--" }
+        return DmFormat.value(DmVehicleSnapshot.from(state).acTempRaw, unit: " °C")
+    }
+    private var windNote: String {
+        guard let state = mqtt.state else { return "--" }
+        return DmFormat.value(DmVehicleSnapshot.from(state).acWindLevel, unit: " 档")
+    }
+
+    private func controlTile(_ title: String, icon: String, note: String) -> some View {
+        Button { changed = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 20)).foregroundColor(DmColor.accent)
+                    .frame(width: 36, height: 36).background(DmColor.accentSoft).clipShape(Circle())
+                Text(title).font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                Spacer()
+                Text(note).font(DmFont.caption()).foregroundColor(DmColor.textTertiary)
+            }
+            .padding(16)
+            .dmCard(padding: 0)
+        }.buttonStyle(.plain)
+    }
+}
+
 // MARK: - 数字钥匙（复刻 activity_carkey.xml + 接入真实 BLE 流程）
 @MainActor
 struct DmCarKeyView: View {
