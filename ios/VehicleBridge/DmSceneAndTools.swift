@@ -240,7 +240,7 @@ struct DmBleTuneView: View {
                 Text(title).font(DmFont.caption()).foregroundColor(t.textSecondary)
                 Spacer()
                 Text(decimals == 0 ? "\(Int(value.wrappedValue))\(unit)"
-                                   : String(format: "%.1f%@", value.wrappedValue, unit))
+                                   : String(format: "%.1f", value.wrappedValue) + unit)
                     .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
             }
             Slider(value: value, in: range).tint(t.accent)

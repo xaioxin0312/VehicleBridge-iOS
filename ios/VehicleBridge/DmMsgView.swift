@@ -55,11 +55,16 @@ struct DmMsgView: View {
                 }
             }
             .background(t.bg).navigationBarHidden(true)
-            .navigationDestination(item: $route) { r in
-                if r == .report {
-                    DmReportView()
-                } else {
-                    DmMsgCategoryView(title: r.title, items: items(for: r))
+            .navigationDestination(isPresented: Binding(
+                get: { route != nil },
+                set: { if !$0 { route = nil } }
+            )) {
+                if let r = route {
+                    if r == .report {
+                        DmReportView()
+                    } else {
+                        DmMsgCategoryView(title: r.title, items: items(for: r))
+                    }
                 }
             }
         }

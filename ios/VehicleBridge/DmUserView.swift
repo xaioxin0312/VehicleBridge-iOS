@@ -154,7 +154,12 @@ struct DmUserView: View {
             }
             .background(t.bg).navigationBarHidden(true)
             .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
-            .navigationDestination(item: $route) { r in destination(r) }
+            .navigationDestination(isPresented: Binding(
+                get: { route != nil },
+                set: { if !$0 { route = nil } }
+            )) {
+                if let r = route { destination(r) }
+            }
         }
     }
 
