@@ -206,14 +206,14 @@ public actor OfficialCloudAuthorizer {
            let sealed = outer["response"]?.scalarString ?? outer["respondData"]?.scalarString
                         ?? outer["data"]?.scalarString,
            let opened = try? codec.open(sealed) {
-            return try unwrap(opened)
+            return try unwrap(opened, session: session)
         }
         // 整个 body 就是纯密文
         if let opened = try? codec.open(raw), opened.count > 1 {
-            return try unwrap(opened)
+            return try unwrap(opened, session: session)
         }
         // 明文 JSON 直接走
-        return try unwrap(response.body)
+        return try unwrap(response.body, session: session)
     }
 
     /// WatchChan.b(body, "F", deviceMap, _) + {"request": ...} + 真实请求头
@@ -237,7 +237,7 @@ public actor OfficialCloudAuthorizer {
     }
 
     /// business/unwrap：解析解密后的业务 JSON（可能仍包一层 response/respondData）。
-    private func unwrap(_ data: Data) throws -> OfficialCloudObject {
+    private func unwrap(_ data: Data, session: OfficialAuthorizationSession) throws -> OfficialCloudObject {
         lastResponsePreview = String(decoding: data.prefix(300), as: UTF8.self)
         if data.isEmpty { throw OfficialCloudError.invalidJSON }
         let obj: OfficialCloudObject
@@ -249,22 +249,26 @@ public actor OfficialCloudAuthorizer {
         if let code = obj["code"]?.scalarString, !code.isEmpty, code != "0" {
             throw OfficialCloudError.business(code: code, message: obj["message"]?.scalarString ?? "")
         }
-        // 解密后可能再包一层 response / respondData（字符串再解一次，或对象直接用）
-        for key in ["response", "respondData", "data"] {
-            guard let inner = obj[key] else { continue }
-            switch inner {
-            case .object(let nested):
+        // respondData 是内层 AES256-CBC 密文（hex），key = watchImei
+        for key in ["respondData", "response", "data"] {
+            guard let inner = obj[key], let cipher = inner.scalarString, !cipher.isEmpty else { continue }
+            // 1) 先试内层 AES 解密（原版 aes256CbcDecryptBase64Key）
+            if let plain = try? OfficialCloudCrypto.decrypt(cipher, base64Key: session.watchImei),
+               let decrypted = plain.data(using: .utf8) {
+                if let nested = try? OfficialCloudWireAdapter.parseObject(decrypted) {
+                    return nested
+                }
+                throw OfficialCloudError.business(code: "plainNotJSON",
+                                                  message: String(plain.prefix(200)))
+            }
+            // 2) 再试 F 解密
+            if let opened = try? codec.open(cipher),
+               let nested = try? OfficialCloudWireAdapter.parseObject(opened) {
                 return nested
-            case .string(let text):
-                if let nestedData = text.data(using: .utf8),
-                   let nested = try? OfficialCloudWireAdapter.parseObject(nestedData) {
-                    return nested
-                }
-                if let opened = try? codec.open(text),
-                   let nested = try? OfficialCloudWireAdapter.parseObject(opened) {
-                    return nested
-                }
-            default: break
+            }
+            // 3) 直接当 JSON
+            if let direct = try? OfficialCloudWireAdapter.parseObject(Data(cipher.utf8)) {
+                return direct
             }
         }
         return obj
