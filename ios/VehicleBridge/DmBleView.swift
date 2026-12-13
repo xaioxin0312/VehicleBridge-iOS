@@ -1,0 +1,174 @@
+import SwiftUI
+
+// MARK: - 蓝牙页（1:1 复刻截图 2：总开关 / 未授权未采集 / 三列指标 / 启动停止采集 / 定位警告 / 走近解锁 / 离开锁车 / 参数设置 / 扫码授权）
+@MainActor
+struct DmBleView: View {
+    @Environment(\.dm) private var t
+    @ObservedObject var key: VehicleKeyModel
+    @ObservedObject var ble: BLEDiagnosticsManager
+    @AppStorage("dm.bleTotalSwitch") private var totalSwitch = false
+    @AppStorage("dm.nearUnlock") private var nearUnlock = false
+    @AppStorage("dm.farLock") private var farLock = false
+    @State private var showCarKey = false
+    @State private var showDiagnostics = false
+
+    private var detecting: Bool { key.scanning }
+    private var connectionText: String {
+        if key.authenticated { return "已连接" }
+        if key.selectedIdentifier != nil { return "已选设备" }
+        return "未连接"
+    }
+    private var zoneText: String {
+        guard let rssi = key.signalRSSI else { return "远场" }
+        return rssi > key.nearRSSI ? "近场" : "远场"
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("蓝牙钥匙").font(DmFont.h2(.bold)).foregroundColor(t.textPrimary)
+                    Spacer()
+                    Text("总开关").font(DmFont.caption()).foregroundColor(t.textTertiary)
+                    Toggle("", isOn: $totalSwitch).labelsHidden().tint(t.accent)
+                }
+                .frame(height: 56).padding(.horizontal, 16)
+
+                ScrollView {
+                    VStack(spacing: 10) {
+                        statusCard
+                        if totalSwitch && !key.authenticated { locationWarning }
+                        autoActionsCard
+                        paramEntryCard
+                        if !key.authenticated { authPromptCard }
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 24)
+                }
+            }
+            .background(t.bg).navigationBarHidden(true)
+            .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
+            .navigationDestination(isPresented: $showDiagnostics) {
+                BLEDiagnosticsView(model: ble, onClose: { showDiagnostics = false })
+            }
+        }
+    }
+
+    // 状态卡：授权状态 + 采集来源 + 三列指标 + 启动/停止
+    private var statusCard: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                DmChip(text: key.authenticated ? "已授权" : "未授权",
+                       fg: key.authenticated ? t.success : t.textTertiary,
+                       bg: key.authenticated ? t.successSoft : t.offlineSoft)
+                DmChip(text: detecting ? "采集中" : "未采集")
+                Spacer()
+                Text("控制模式").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                DmChip(text: "仅云端", fg: t.accentText, bg: t.accentSoft)
+                Button("蓝牙优先") {}.font(DmFont.micro()).foregroundColor(t.accentText)
+            }
+
+            HStack {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundColor(t.warning)
+                Text("授信车辆：\(key.authenticated ? "已绑定" : "未授权")")
+                    .font(DmFont.micro()).foregroundColor(t.textSecondary)
+                Spacer()
+                Button("蓝牙数据") { showDiagnostics = true }
+                    .font(DmFont.micro()).foregroundColor(t.accentText)
+            }
+
+            HStack(spacing: 0) {
+                metricColumn("连接通道", connectionText,
+                             color: key.authenticated ? t.success : t.warning)
+                metricColumn("判定结果", zoneText, color: t.textPrimary)
+                metricColumn("判定值", key.signalRSSI.map { "\($0) dBm" } ?? "-- dBm", color: t.textPrimary)
+            }
+
+            Text("钥匙 / 授权 ✓ 解锁 × 锁车 × 未采集")
+                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 8) {
+                Button("启动采集") { key.startScan() }
+                    .buttonStyle(DmPrimaryButtonStyle(height: 44))
+                    .disabled(!key.canScan || detecting)
+                Button("停止采集") { key.stopScan() }
+                    .buttonStyle(DmSecondaryButtonStyle(height: 44))
+                    .disabled(!detecting)
+            }
+        }
+        .padding(14)
+        .background(LinearGradient(colors: [t.cardTop, t.cardBottom], startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
+        .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.border, lineWidth: 0.75))
+    }
+
+    private func metricColumn(_ title: String, _ value: String, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
+            Text(value).font(DmFont.body(.bold)).foregroundColor(color)
+        }.frame(maxWidth: .infinity)
+    }
+
+    private var locationWarning: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("定位只允许了「仅在使用时」：锁屏或退到后台将收不到车机信号，自动解锁/离车锁车会失效。请改为「始终允许」")
+                .font(DmFont.micro()).foregroundColor(t.warning)
+            Button("去设置") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
+            .padding(.horizontal, 12).frame(height: 36)
+            .background(t.btnTop)
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+            .overlay(RoundedRectangle(cornerRadius: DmRadius.sm).strokeBorder(t.border, lineWidth: 0.75))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(t.warningSoft)
+        .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
+        .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.warning.opacity(0.4), lineWidth: 0.75))
+    }
+
+    private var autoActionsCard: some View {
+        DmCardBox(padding: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Image(systemName: "lock.open").font(.system(size: 16))
+                        .foregroundColor(t.textSecondary).frame(width: 24)
+                    Text("走近解锁").font(DmFont.body()).foregroundColor(t.textPrimary)
+                    Spacer()
+                    Toggle("", isOn: $nearUnlock).labelsHidden().tint(t.accent)
+                }.frame(minHeight: 56).padding(.horizontal, 14)
+                Divider().overlay(t.divider).padding(.leading, 50)
+                HStack(spacing: 12) {
+                    Image(systemName: "lock").font(.system(size: 16))
+                        .foregroundColor(t.textSecondary).frame(width: 24)
+                    Text("离开锁车").font(DmFont.body()).foregroundColor(t.textPrimary)
+                    Spacer()
+                    Toggle("", isOn: $farLock).labelsHidden().tint(t.accent)
+                }.frame(minHeight: 56).padding(.horizontal, 14)
+            }
+        }
+    }
+
+    private var paramEntryCard: some View {
+        DmCardBox(padding: 0) {
+            DmSettingRow(icon: "slider.horizontal.3", title: "蓝牙参数设置",
+                         detail: "波形调整 · 走近解锁 · 离开锁车 · 抑制")
+        }
+    }
+
+    private var authPromptCard: some View {
+        DmCardBox(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("尚未授权 · 扫码后自动绑定车辆")
+                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                Button("扫码授权钥匙") { showCarKey = true }
+                    .buttonStyle(DmPrimaryButtonStyle(height: 44))
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}

@@ -223,6 +223,8 @@ final class VehicleViewModel: ObservableObject {
 @MainActor
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var systemColorScheme
+    @AppStorage("dm.themeMode") private var themeModeRaw = DmThemeMode.system.rawValue
     @StateObject private var mqtt = VehicleViewModel()
     @StateObject private var ble: BLEDiagnosticsManager
     @StateObject private var key: VehicleKeyModel
@@ -243,10 +245,14 @@ struct ContentView: View {
                 .tabItem { Label("车辆", systemImage: "car.side.fill") }.tag(0)
             DmBleView(key: key, ble: ble)
                 .tabItem { Label("蓝牙", systemImage: "antenna.radiowaves.left.and.right") }.tag(1)
-            DmMsgView(mqtt: mqtt)
+            DmMsgView(mqtt: mqtt, key: key)
                 .tabItem { Label("消息", systemImage: "message.fill") }.tag(2)
+            DmUserView(key: key, mqtt: mqtt)
+                .tabItem { Label("用户", systemImage: "person.crop.circle") }.tag(3)
         }
-        .tint(DmColor.accent)
+        .tint(resolvedTheme.accent)
+        .environment(\.dm, resolvedTheme)
+        .preferredColorScheme(preferredScheme)
         .onChange(of: tab) { value in
             if value != 1 { key.stopScanForLeavingPage() }
         }
@@ -261,6 +267,25 @@ struct ContentView: View {
             BLEDiagnosticsView(model: ble, onClose: { diagnosticsPresented = false })
         }
     }
+
+    /// 主题：跟随系统 / 强制浅色 / 强制深色
+    private var preferredScheme: ColorScheme? {
+        switch DmThemeMode(rawValue: themeModeRaw) ?? .system {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+    private var resolvedTheme: DmTheme {
+        let isDark: Bool
+        switch DmThemeMode(rawValue: themeModeRaw) ?? .system {
+        case .dark: isDark = true
+        case .light: isDark = false
+        case .system: isDark = systemIsDark
+        }
+        return DmTheme(isDark: isDark)
+    }
+    private var systemIsDark: Bool { systemColorScheme == .dark }
 
     private func openDiagnostics() {
         guard !key.hasOutstandingOperations else { return }
