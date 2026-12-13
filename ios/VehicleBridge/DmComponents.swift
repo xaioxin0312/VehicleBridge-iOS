@@ -22,6 +22,28 @@ struct DmCardBox<Content: View>: View {
     }
 }
 
+/// 卡片背景修饰器（等价 DmCardBox，供既有代码使用）
+struct DmCardModifier: ViewModifier {
+    @Environment(\.dm) private var t
+    var padding: CGFloat = DmSpace.s4
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .background(
+                LinearGradient(colors: [t.cardTop, t.cardBottom], startPoint: .top, endPoint: .bottom)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
+            .overlay(
+                RoundedRectangle(cornerRadius: DmRadius.lg)
+                    .strokeBorder(t.border, lineWidth: 0.75)
+            )
+    }
+}
+
+extension View {
+    func dmCard(padding: CGFloat = DmSpace.s4) -> some View { modifier(DmCardModifier(padding: padding)) }
+}
+
 /// 主按钮（蓝渐变，圆角10）
 struct DmPrimaryButtonStyle: ButtonStyle {
     @Environment(\.dm) private var t
