@@ -200,19 +200,19 @@ public actor OfficialCloudAuthorizer {
         let raw = String(decoding: response.body, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         lastEnvelopePreview = String(raw.prefix(120))
+
+        // 主要形态：{"response":"F<密文>"} —— 取出 response 字段再解密
+        if let outer = try? OfficialCloudWireAdapter.parseObject(response.body),
+           let sealed = outer["response"]?.scalarString ?? outer["respondData"]?.scalarString
+                        ?? outer["data"]?.scalarString,
+           let opened = try? codec.open(sealed) {
+            return try unwrap(opened)
+        }
+        // 整个 body 就是纯密文
         if let opened = try? codec.open(raw), opened.count > 1 {
             return try unwrap(opened)
         }
         // 明文 JSON 直接走
-        if raw.hasPrefix("{") || raw.hasPrefix("[") {
-            return try unwrap(response.body)
-        }
-        // 形如 {"respondData":"<F 密文>"} 之类：先解析出字符串再解密
-        if let outer = try? OfficialCloudWireAdapter.parseObject(response.body),
-           let text = outer["respondData"]?.scalarString ?? outer["data"]?.scalarString,
-           let opened = try? codec.open(text) {
-            return try unwrap(opened)
-        }
         return try unwrap(response.body)
     }
 
@@ -236,34 +236,38 @@ public actor OfficialCloudAuthorizer {
         return req
     }
 
-    /// business/unwrap：解析 {code, message, respondData}，code 必须为 "0"。
+    /// business/unwrap：解析解密后的业务 JSON（可能仍包一层 response/respondData）。
     private func unwrap(_ data: Data) throws -> OfficialCloudObject {
-        // 诊断：保留响应原文预览，便于定位字段名
         lastResponsePreview = String(decoding: data.prefix(300), as: UTF8.self)
         if data.isEmpty { throw OfficialCloudError.invalidJSON }
         let obj: OfficialCloudObject
         do {
             obj = try OfficialCloudWireAdapter.parseObject(data)
         } catch {
-            let preview = String(decoding: data.prefix(200), as: UTF8.self)
-            throw OfficialCloudError.business(code: "unparsable", message: preview)
+            throw OfficialCloudError.business(code: "unparsable", message: lastResponsePreview)
         }
         if let code = obj["code"]?.scalarString, !code.isEmpty, code != "0" {
-            let message = obj["message"]?.scalarString ?? ""
-            throw OfficialCloudError.business(code: code, message: message)
+            throw OfficialCloudError.business(code: code, message: obj["message"]?.scalarString ?? "")
         }
-        // respondData 可能是对象或字符串（需再解一层）
-        guard let respond = obj["respondData"] else { return obj }
-        switch respond {
-        case .object(let nested):
-            return nested
-        case .string(let text):
-            guard let nestedData = text.data(using: .utf8) else { return obj }
-            if let nested = try? OfficialCloudWireAdapter.parseObject(nestedData) { return nested }
-            return obj
-        default:
-            return obj
+        // 解密后可能再包一层 response / respondData（字符串再解一次，或对象直接用）
+        for key in ["response", "respondData", "data"] {
+            guard let inner = obj[key] else { continue }
+            switch inner {
+            case .object(let nested):
+                return nested
+            case .string(let text):
+                if let nestedData = text.data(using: .utf8),
+                   let nested = try? OfficialCloudWireAdapter.parseObject(nestedData) {
+                    return nested
+                }
+                if let opened = try? codec.open(text),
+                   let nested = try? OfficialCloudWireAdapter.parseObject(opened) {
+                    return nested
+                }
+            default: break
+            }
         }
+        return obj
     }
 
     // MARK: - 具体接口
