@@ -148,24 +148,38 @@ public actor OfficialCloudAuthorizer {
 
     private func request(path: String, session: OfficialAuthorizationSession,
                          info: OfficialCloudObject) async throws -> OfficialCloudObject {
-        // loginBody 包装（session 字段、通道、时间戳）
-        let inner = try OfficialCloudWireAdapter.loginBody(info, session: session,
-                                                           timestamp: String(clock.nowMilliseconds()))
-        // WatchChan.b 外层封装
-        let sealed = try sealBody(inner, session: session)
-        // 再包一层 {"request": ...}
-        let envelope = OfficialCloudObject(strings: [("request", sealed)])
-        let payload = OfficialCloudWireAdapter.compactJSON(.object(envelope))
+        // 照 WatchApiClient.post：body 直接就是 bodyWatchInfo 的 JSON，
+        // 由 WatchChan.b(body, "F", deviceMap, _) 做外层封装，不再套 loginBody。
+        let body = OfficialCloudWireAdapter.compactJSON(.object(info))
+        var req = makeRequest(path: path, session: session, body: body)
 
-        guard let url = URL(string: Self.baseURL + path) else {
-            throw OfficialCloudError.invalidField("url")
+        let response = try await transport.send(req)
+        guard (200...299).contains(response.statusCode) else {
+            throw OfficialCloudError.httpStatus(response.statusCode)
         }
-        var req = URLRequest(url: url)
+        guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
+        return try unwrap(response.body)
+    }
+
+    /// WatchChan.b(body, "F", deviceMap, _) + {"request": ...} + 真实请求头
+    private func makeRequest(path: String, session: OfficialAuthorizationSession,
+                             body: String) -> URLRequest {
+        var req = URLRequest(url: URL(string: Self.baseURL + path)!)
         req.httpMethod = "POST"
         req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        req.setValue(session.watchImei, forHTTPHeaderField: "watchImei")
-        req.httpBody = Data(payload.utf8)
+        req.setValue("android-" + UUID().uuidString, forHTTPHeaderField: "X-Request-id")
+        req.setValue("okhttp/4.9.1", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 30
+
+        // 外层封装；封装失败时退回原 body，并由 unwrap 的 code 判定暴露真实错误
+        if let sealed = try? sealBody(body, session: session) {
+            let envelope = OfficialCloudObject(strings: [("request", sealed)])
+            req.httpBody = Data(OfficialCloudWireAdapter.compactJSON(.object(envelope)).utf8)
+        } else {
+            req.httpBody = Data(body.utf8)
+        }
+        return req
+    }
 
         let response = try await transport.send(req)
         guard (200...299).contains(response.statusCode) else {
