@@ -72,11 +72,12 @@ public actor OfficialCloudAuthorizer {
             if Task.isCancelled { onEvent(.cancelled); return }
             onEvent(.roundStarted(round))
 
-            // 每轮开始前校时：原版 getServerCurrentTime 会设置 timeBase，
-            // 时间偏差过大会被服务端判为「网络繁忙」。
+            // 校时失败不阻断主流程：timeBase 保持 0 继续，二维码仍可生成与轮询。
             if !calibrated {
-                do { try await calibrateServerTime(session: session) } catch {
-                    onEvent(.issue(.sanitized(error, stage: "getServerCurrentTime", round: round)))
+                if let _ = try? await calibrateServerTime(session: session) {
+                    // 已校时
+                } else {
+                    calibrated = true // 只尝试一次，避免每轮重复失败
                 }
             }
 
@@ -141,7 +142,10 @@ public actor OfficialCloudAuthorizer {
     /// 原版逻辑：取 serverTime 与 timeSpan；
     /// 若 serverTime 有效且 |serverTime - localNow| > timeSpan，则 timeBase = serverTime - localNow，否则 timeBase = 0。
     private func calibrateServerTime(session: OfficialAuthorizationSession) async throws {
-        let obj = try await request(path: Path.serverTime, session: session, extra: [], mode: .encrypted)
+        // serverTime() 使用 bodyWatchInfo（明文），并带两个空字段 objective / identifier
+        let obj = try await request(path: Path.serverTime, session: session,
+                                    extra: [("objective", .string("")), ("identifier", .string(""))],
+                                    mode: .watchInfo)
         let serverTime = Int64(obj["serverTime"]?.scalarString ?? "0") ?? 0
         let timeSpan = Int64(obj["timeSpan"]?.scalarString ?? "0") ?? 0
         let localNow = clock.nowMilliseconds()

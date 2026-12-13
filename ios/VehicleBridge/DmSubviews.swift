@@ -218,13 +218,18 @@ struct DmCarKeyView: View {
                 Text(err).font(DmFont.micro()).foregroundColor(DmColor.warning)
             }
             if let qr = currentQR {
-                Text("二维码内容").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                Text("请用「厂家官方 App」扫描下方二维码，并在手机上点「确认授权」")
+                    .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                DmQRCodeView(text: qr.text, size: 220)
+                    .frame(maxWidth: .infinity)
                 Text(qr.text)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundColor(DmColor.textSecondary)
-                    .lineLimit(2).textSelection(.enabled)
-                Text("请用比亚迪官方 App 扫描并确认授权")
-                    .font(DmFont.micro()).foregroundColor(DmColor.accentText)
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(DmColor.textTertiary)
+                    .lineLimit(3).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("授权结果由本机轮询获取，全程不经第三方服务器")
+                    .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
             }
         }
         .dmCard()
