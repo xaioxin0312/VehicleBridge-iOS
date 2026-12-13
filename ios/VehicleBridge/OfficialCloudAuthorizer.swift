@@ -368,6 +368,10 @@ public actor OfficialCloudAuthorizer {
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
         session.identifier = obj["identifier"]?.scalarString
+        session.identifierType = obj["identifierType"]?.scalarString
+        session.objective = obj["objective"]?.scalarString
+        session.vehicleBrand = obj["vehicleBrand"]?.scalarString
+        if let channel = obj["appChannel"]?.scalarString, !channel.isEmpty { session.appChannel = channel }
         guard session.isTokenReady else { throw OfficialCloudError.missingToken }
     }
 
@@ -387,9 +391,12 @@ public actor OfficialCloudAuthorizer {
     }
 
     private func fetchBleCredentials(session: OfficialAuthorizationSession) async throws -> BleCredentialSet {
-        guard let association = session.vehicleAssociation else {
-            throw OfficialCloudError.missingVehicle
-        }
+        // 原版 getWatchBlueInfo 只依赖登录态（bodyLoginParams），不要求 vehicleAssociation。
+        // association 用 getToken 已取得的 identifier/objective 构建；vehicle 为空时用空关联，不阻断材料获取。
+        let association = session.vehicleAssociation
+            ?? OfficialCloudVehicleAssociation(vin: session.objective ?? "",
+                                               identifier: session.identifier ?? "",
+                                               vehicleBrand: session.vehicleBrand ?? "")
         let obj = try await request(path: Path.watchBlueInfo, session: session,
                                     extra: [], mode: .login)
         let dk = obj["dk"]?.scalarString
