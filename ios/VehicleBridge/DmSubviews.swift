@@ -191,6 +191,7 @@ struct DmCarKeyView: View {
     private var authCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("扫码授权钥匙").font(.system(size: 16, weight: .bold)).foregroundColor(DmColor.textPrimary)
+            Text("构建 2.4.1").font(.system(size: 9)).foregroundColor(DmColor.textDisabled)
             Text("生成二维码 → 厂家官方 App 扫码并确认 → 本机轮询授权结果 → 换取真实 dk / keyNo / VIN / 车机 MAC / 协议族。")
                 .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
 
