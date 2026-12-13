@@ -162,7 +162,7 @@ public actor OfficialCloudAuthorizer {
         return try codec.seal(wrapped, mode: .f)
     }
 
-    /// bodyWatchInfo：组装 params 并交给 bodyParams 生成 {encryData, reqTimestamp, watchImei, sign, ...}
+    /// bodyWatchInfo：参数 + sign（key = watchImei），明文 WatchPy 序列化，不含 encryData。
     private func bodyWatchInfo(session: OfficialAuthorizationSession,
                                extra: [(String, OfficialCloudValue)] = []) throws -> String {
         var params = OfficialCloudObject(strings: [
@@ -175,15 +175,10 @@ public actor OfficialCloudAuthorizer {
             ("watchOs", "ANDROID"),
         ])
         for (k, v) in extra { params[k] = v }
-        // createQrCode 阶段尚无 encryToken/signToken：加密与签名都用 watchImei 作为 key（原实现如此）。
-        return try OfficialCloudWireAdapter.bodyParams(
-            params,
-            session: session,
-            encryptionKey: session.encryToken ?? session.watchImei,
-            signKey: session.signToken ?? session.watchImei,
-            timestamp: nowTimestamp(),
-            includeSession: session.isTokenReady,
-            includeChannel: session.isTokenReady)
+        // buildWatchSign(params, watchImei)：用 watchImei 作为签名 key
+        let sign = try OfficialCloudCrypto.sign(params, signKey: session.watchImei)
+        params["sign"] = .string(sign)
+        return OfficialCloudWireAdapter.watchPyValue(.object(params))
     }
 
     private func request(path: String, session: OfficialAuthorizationSession,
