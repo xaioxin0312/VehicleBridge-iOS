@@ -12,7 +12,7 @@ public actor OfficialCloudAuthorizer {
 
     private let transport: OfficialCloudHTTPTransport
     private let clock: OfficialCloudClock
-    private let codec: OfficialCloudOuterCodec = WatchCloudOuterAdapter()
+    private let codec: OfficialCloudOuterCodec
     private var running = false
 
     public init(transport: OfficialCloudHTTPTransport,
