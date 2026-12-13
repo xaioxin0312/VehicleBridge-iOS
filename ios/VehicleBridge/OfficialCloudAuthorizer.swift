@@ -170,12 +170,14 @@ public actor OfficialCloudAuthorizer {
         return try codec.seal(wrapped, mode: .f)
     }
 
-    /// 请求体构造模式（原版两类接口用法不同）
+    /// 请求体构造模式（原版三类接口用法不同）
     private enum BodyMode {
         /// bodyWatchInfo：明文参数 + sign（createQrCode / getServerCurrentTime）
         case watchInfo
-        /// bodyParams：encryData 加密 + sign，key=watchImei（getQRCodeStatus / getToken）
+        /// bodyParams：encryData 加密 + sign，key=watchImei，includeSession=false，includeChannel=false（getQRCodeStatus）
         case encrypted
+        /// bodyParams：encryData + sign，key=watchImei，includeSession=false，includeChannel=true（getToken）
+        case encryptedChannel
         /// bodyLoginParams：登录态，key=encryToken，includeSession=true（getVehicleInfo / getWatchBlueInfo）
         case login
     }
@@ -222,6 +224,17 @@ public actor OfficialCloudAuthorizer {
                 timestamp: nowTimestamp(),
                 includeSession: false,
                 includeChannel: false)
+        case .encryptedChannel:
+            // getToken：bodyParams({uuid}, watchImei, null, false, true) —— includeChannel=true 带上 appChannel
+            let params = watchInfoParams(session: session, extra: extra)
+            body = try OfficialCloudWireAdapter.bodyParams(
+                params,
+                session: session,
+                encryptionKey: session.watchImei,
+                signKey: session.watchImei,
+                timestamp: nowTimestamp(),
+                includeSession: false,
+                includeChannel: true)
         case .login:
             // bodyLoginParams()：登录态，key=encryToken，includeSession=true
             let params = watchInfoParams(session: session, extra: extra)
@@ -348,9 +361,9 @@ public actor OfficialCloudAuthorizer {
     private func exchangeToken(session: inout OfficialAuthorizationSession, uuid: String) async throws {
         var extra: [(String, OfficialCloudValue)] = [("uuid", .string(uuid))]
         if let channel = session.appChannel { extra.append(("appChannel", .string(channel))) }
-        // getToken 用 bodyParams（encryData 加密），includeSession=true
+        // getToken 用 bodyParams（encryData 加密），includeChannel=true 带上 appChannel
         let obj = try await request(path: Path.token, session: session,
-                                    extra: extra, mode: .encrypted)
+                                    extra: extra, mode: .encryptedChannel)
         session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
