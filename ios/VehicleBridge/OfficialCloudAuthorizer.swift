@@ -181,14 +181,6 @@ public actor OfficialCloudAuthorizer {
         return req
     }
 
-        let response = try await transport.send(req)
-        guard (200...299).contains(response.statusCode) else {
-            throw OfficialCloudError.httpStatus(response.statusCode)
-        }
-        guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
-        return try unwrap(response.body)
-    }
-
     /// business/unwrap：解析 {code, message, respondData}，code 必须为 "0"。
     private func unwrap(_ data: Data) throws -> OfficialCloudObject {
         let obj = try OfficialCloudWireAdapter.parseObject(data)
