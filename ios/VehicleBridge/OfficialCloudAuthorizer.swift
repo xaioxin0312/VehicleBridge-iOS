@@ -1,13 +1,31 @@
 import Foundation
 
 // MARK: - 官方云扫码授权客户端
-// 流程（来自原 APK 反编译证据）：
-//   createQrCode -> 显示二维码 -> 官方 App 扫码确认 -> 轮询 getQRCodeStatus
-//   -> appChannel 就绪 -> getToken -> getVehicleInfo + getWatchBlueInfo
-// 基址：https://dilinkwatchapp-cn.byd.auto/
+// 端点与请求结构严格照 phone-cloud-disassembly.txt 还原：
+//   POST https://dilinkwatchapp-cn.byd.auto/ + path
+//   body  = {"request": <WatchChan.b(body, "F", deviceMap, ?)>}
+//   响应   = {code:"0", message:"", respondData: ...}
+//
+// 端点（WatchApiClient）：
+//   watch/watchApp/login/watchLogin/createQrCode
+//   watch/watchApp/login/watchLogin/getQRCodeStatus
+//   watch/watchApp/login/watchLogin/getToken
+//   watch/watchApp/login/watchLogin/getVehicleInfo
+//   watch/discern/bluetooth/getWatchBlueInfo
+//   watch/watchApp/login/watchLogin/getServerCurrentTime
 
 public actor OfficialCloudAuthorizer {
     public static let baseURL = "https://dilinkwatchapp-cn.byd.auto/"
+
+    // 真实路径（不再使用错误的 watchApp/xxx 简写）
+    private enum Path {
+        static let createQrCode   = "watch/watchApp/login/watchLogin/createQrCode"
+        static let qrStatus       = "watch/watchApp/login/watchLogin/getQRCodeStatus"
+        static let token          = "watch/watchApp/login/watchLogin/getToken"
+        static let vehicleInfo    = "watch/watchApp/login/watchLogin/getVehicleInfo"
+        static let watchBlueInfo  = "watch/discern/bluetooth/getWatchBlueInfo"
+        static let serverTime     = "watch/watchApp/login/watchLogin/getServerCurrentTime"
+    }
 
     private let transport: OfficialCloudHTTPTransport
     private let clock: OfficialCloudClock
@@ -23,7 +41,7 @@ public actor OfficialCloudAuthorizer {
 
     public var isRunning: Bool { running }
 
-    /// 执行一次完整扫码授权。每轮约 110 秒、轮询 2500ms、最多 6 轮。
+    /// 执行一次完整扫码授权：每轮约 110 秒，轮询 2500ms，最多 6 轮。
     public func authorize(device: OfficialCloudDevice,
                           onEvent: @escaping @Sendable (OfficialQRAuthEvent) -> Void) async {
         guard !running else {
@@ -75,7 +93,7 @@ public actor OfficialCloudAuthorizer {
             guard authorized else { continue }
 
             do {
-                try await exchangeToken(session: &session)
+                try await exchangeToken(session: &session, uuid: qr.uuid)
                 onEvent(.tokenReady(session))
             } catch {
                 onEvent(.issue(.sanitized(error, stage: "getToken", round: round)))
@@ -101,59 +119,110 @@ public actor OfficialCloudAuthorizer {
         onEvent(.issue(OfficialCloudIssue(stage: "authorize", category: "authorizationExpired")))
     }
 
-    // MARK: 单个接口
+    // MARK: - 请求层（严格照 WatchApiClient.post / business）
+
+    /// WatchChan.b：对 body 做 F 模式封装，返回封装后的字符串。
+    private func sealBody(_ body: String, session: OfficialAuthorizationSession) throws -> String {
+        let wrapped = try OfficialCloudWireAdapter.wrapDevice(
+            body: body,
+            deviceFields: OfficialCloudWireAdapter.deviceFields(session: session),
+            serviceTime: String(clock.nowMilliseconds()))
+        return try codec.seal(wrapped, mode: .f)
+    }
+
+    /// bodyWatchInfo：watchImei/watchModel/watchBrand/watchName/reqTimestamp/watchAppVersion/watchOs
+    private func bodyWatchInfo(session: OfficialAuthorizationSession,
+                               extra: [(String, OfficialCloudValue)] = []) -> OfficialCloudObject {
+        var obj = OfficialCloudObject(strings: [
+            ("watchImei", session.watchImei),
+            ("watchModel", session.device.model),
+            ("watchBrand", session.device.brand),
+            ("watchName", session.device.name),
+            ("reqTimestamp", String(clock.nowMilliseconds())),
+            ("watchAppVersion", "470"),
+            ("watchOs", "ANDROID"),
+        ])
+        for (k, v) in extra { obj[k] = v }
+        return obj
+    }
 
     private func request(path: String, session: OfficialAuthorizationSession,
-                         params: OfficialCloudObject) async throws -> OfficialCloudObject {
-        let timestamp = String(clock.nowMilliseconds())
-        let inner = try OfficialCloudWireAdapter.loginBody(params, session: session, timestamp: timestamp)
-        let wrapped = try OfficialCloudWireAdapter.wrapDevice(
-            body: inner,
-            deviceFields: OfficialCloudWireAdapter.deviceFields(session: session),
-            serviceTime: timestamp)
-        let sealed = try codec.seal(wrapped, mode: .f)
+                         info: OfficialCloudObject) async throws -> OfficialCloudObject {
+        // loginBody 包装（session 字段、通道、时间戳）
+        let inner = try OfficialCloudWireAdapter.loginBody(info, session: session,
+                                                           timestamp: String(clock.nowMilliseconds()))
+        // WatchChan.b 外层封装
+        let sealed = try sealBody(inner, session: session)
+        // 再包一层 {"request": ...}
+        let envelope = OfficialCloudObject(strings: [("request", sealed)])
+        let payload = OfficialCloudWireAdapter.compactJSON(.object(envelope))
 
         guard let url = URL(string: Self.baseURL + path) else {
             throw OfficialCloudError.invalidField("url")
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(session.watchImei, forHTTPHeaderField: "imei")
-        req.httpBody = Data(sealed.utf8)
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.setValue(session.watchImei, forHTTPHeaderField: "watchImei")
+        req.httpBody = Data(payload.utf8)
         req.timeoutInterval = 30
 
         let response = try await transport.send(req)
         guard (200...299).contains(response.statusCode) else {
             throw OfficialCloudError.httpStatus(response.statusCode)
         }
-        if response.body.count > 2_097_152 { throw OfficialCloudError.oversizedResponse }
-        let plain = try codec.open(String(decoding: response.body, as: UTF8.self))
-        return try OfficialCloudWireAdapter.parseObject(plain)
+        guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
+        return try unwrap(response.body)
     }
 
-    private func createQrCode(session: OfficialAuthorizationSession, round: Int) async throws -> OfficialQRCode {
-        let params = OfficialCloudObject()
-        let obj = try await request(path: "watchApp/createQrCode", session: session, params: params)
-        guard let uuid = obj["uuid"]?.scalarString, !uuid.isEmpty else {
-            throw OfficialCloudError.missingUUID
+    /// business/unwrap：解析 {code, message, respondData}，code 必须为 "0"。
+    private func unwrap(_ data: Data) throws -> OfficialCloudObject {
+        let obj = try OfficialCloudWireAdapter.parseObject(data)
+        if let code = obj["code"]?.scalarString, !code.isEmpty, code != "0" {
+            let message = obj["message"]?.scalarString ?? ""
+            throw OfficialCloudError.business(code: code, message: message)
         }
+        // respondData 可能是对象或字符串（需再解一层）
+        guard let respond = obj["respondData"] else { return obj }
+        switch respond {
+        case .object(let nested):
+            return nested
+        case .string(let text):
+            guard let nestedData = text.data(using: .utf8) else { return obj }
+            if let nested = try? OfficialCloudWireAdapter.parseObject(nestedData) { return nested }
+            return obj
+        default:
+            return obj
+        }
+    }
+
+    // MARK: - 具体接口
+
+    private func createQrCode(session: OfficialAuthorizationSession, round: Int) async throws -> OfficialQRCode {
+        let obj = try await request(path: Path.createQrCode, session: session,
+                                    info: bodyWatchInfo(session: session))
+        let uuid = obj["uuid"]?.scalarString
+            ?? obj["qrCode"]?.scalarString
+            ?? obj["code"]?.scalarString
+        guard let uuid, !uuid.isEmpty else { throw OfficialCloudError.missingUUID }
         return try OfficialQRCode(uuid: uuid, round: round,
                                   expiresAtMilliseconds: clock.nowMilliseconds() + 110_000)
     }
 
     private func queryQRStatus(session: OfficialAuthorizationSession, uuid: String) async throws -> QRStatus {
-        var params = OfficialCloudObject()
-        params["uuid"] = .string(uuid)
-        let obj = try await request(path: "watchApp/getQRCodeStatus", session: session, params: params)
-        return QRStatus(codeStatus: obj["codeStatus"]?.scalarString,
+        let obj = try await request(path: Path.qrStatus, session: session,
+                                    info: bodyWatchInfo(session: session,
+                                                        extra: [("uuid", .string(uuid))]))
+        return QRStatus(codeStatus: obj["codeStatus"]?.scalarString
+                                      ?? obj["status"]?.scalarString,
                         appChannel: obj["appChannel"]?.scalarString)
     }
 
-    private func exchangeToken(session: inout OfficialAuthorizationSession) async throws {
-        var params = OfficialCloudObject()
-        if let channel = session.appChannel { params["appChannel"] = .string(channel) }
-        let obj = try await request(path: "watchApp/getToken", session: session, params: params)
+    private func exchangeToken(session: inout OfficialAuthorizationSession, uuid: String) async throws {
+        var extra: [(String, OfficialCloudValue)] = [("uuid", .string(uuid))]
+        if let channel = session.appChannel { extra.append(("appChannel", .string(channel))) }
+        let obj = try await request(path: Path.token, session: session,
+                                    info: bodyWatchInfo(session: session, extra: extra))
         session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
@@ -162,8 +231,8 @@ public actor OfficialCloudAuthorizer {
     }
 
     private func fetchVehicleInfo(session: inout OfficialAuthorizationSession) async throws {
-        let params = OfficialCloudObject()
-        let obj = try await request(path: "watchApp/getVehicleInfo", session: session, params: params)
+        let obj = try await request(path: Path.vehicleInfo, session: session,
+                                    info: bodyWatchInfo(session: session))
         var vehicle = OfficialCloudVehicle()
         vehicle.vin = obj["vin"]?.scalarString ?? ""
         vehicle.autoType = obj["autoType"]?.scalarString ?? ""
@@ -173,18 +242,20 @@ public actor OfficialCloudAuthorizer {
         vehicle.model = obj["model"]?.scalarString ?? ""
         vehicle.alias = obj["alias"]?.scalarString ?? ""
         session.vehicle = vehicle
+        if let objective = obj["objective"]?.scalarString { session.objective = objective }
     }
 
     private func fetchBleCredentials(session: OfficialAuthorizationSession) async throws -> BleCredentialSet {
         guard let association = session.vehicleAssociation else {
             throw OfficialCloudError.missingVehicle
         }
-        let params = OfficialCloudObject()
-        let obj = try await request(path: "watchApp/getWatchBlueInfo", session: session, params: params)
+        let obj = try await request(path: Path.watchBlueInfo, session: session,
+                                    info: bodyWatchInfo(session: session))
         let dk = obj["dk"]?.scalarString
         let legacy = obj["bluetoothPassword"]?.scalarString ?? obj["password"]?.scalarString
         let family: OfficialBleFamily = (dk?.isEmpty == false) ? .dk : .legacy
-        let keyNumber = obj["keyNo"]?.scalarString.flatMap(Int.init) ?? obj["keyNumber"]?.scalarString.flatMap(Int.init)
+        let keyNumber = obj["keyNo"]?.scalarString.flatMap(Int.init)
+            ?? obj["keyNumber"]?.scalarString.flatMap(Int.init)
         let material = BleCredentialSet(
             authorizationID: session.id,
             association: association,
