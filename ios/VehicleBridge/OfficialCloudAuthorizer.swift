@@ -31,6 +31,12 @@ public actor OfficialCloudAuthorizer {
     private let clock: OfficialCloudClock
     private let codec: OfficialCloudOuterCodec
     private var running = false
+    /// 服务器时间校正偏移（毫秒）。原版 timeBase：serverTime - localNow，仅当 |偏移| > timeSpan 时生效。
+    private var timeBase: Int64 = 0
+    private var calibrated = false
+
+    /// 与原版一致：reqTimestamp = 本地时间 + timeBase
+    private func nowTimestamp() -> String { String(clock.nowMilliseconds() + timeBase) }
 
     public init(transport: OfficialCloudHTTPTransport,
                 clock: OfficialCloudClock = OfficialSystemClock()) {
@@ -62,6 +68,14 @@ public actor OfficialCloudAuthorizer {
         for round in 1...6 {
             if Task.isCancelled { onEvent(.cancelled); return }
             onEvent(.roundStarted(round))
+
+            // 每轮开始前校时：原版 getServerCurrentTime 会设置 timeBase，
+            // 时间偏差过大会被服务端判为「网络繁忙」。
+            if !calibrated {
+                do { try await calibrateServerTime(session: session) } catch {
+                    onEvent(.issue(.sanitized(error, stage: "getServerCurrentTime", round: round)))
+                }
+            }
 
             let qr: OfficialQRCode
             do {
@@ -119,6 +133,24 @@ public actor OfficialCloudAuthorizer {
         onEvent(.issue(OfficialCloudIssue(stage: "authorize", category: "authorizationExpired")))
     }
 
+    // MARK: - 校时
+
+    /// 原版逻辑：取 serverTime 与 timeSpan；
+    /// 若 serverTime 有效且 |serverTime - localNow| > timeSpan，则 timeBase = serverTime - localNow，否则 timeBase = 0。
+    private func calibrateServerTime(session: OfficialAuthorizationSession) async throws {
+        let obj = try await request(path: Path.serverTime, session: session, extra: [])
+        let serverTime = Int64(obj["serverTime"]?.scalarString ?? "0") ?? 0
+        let timeSpan = Int64(obj["timeSpan"]?.scalarString ?? "0") ?? 0
+        let localNow = clock.nowMilliseconds()
+        if serverTime != 0 {
+            let offset = serverTime - localNow
+            timeBase = abs(offset) <= timeSpan ? 0 : offset
+        } else {
+            timeBase = 0
+        }
+        calibrated = true
+    }
+
     // MARK: - 请求层（严格照 WatchApiClient.post / business）
 
     /// WatchChan.b：对 body 做 F 模式封装，返回封装后的字符串。
@@ -138,7 +170,7 @@ public actor OfficialCloudAuthorizer {
             ("watchModel", session.device.model),
             ("watchBrand", session.device.brand),
             ("watchName", session.device.name),
-            ("reqTimestamp", String(clock.nowMilliseconds())),
+            ("reqTimestamp", nowTimestamp()),
             ("watchAppVersion", "470"),
             ("watchOs", "ANDROID"),
         ])
@@ -149,7 +181,7 @@ public actor OfficialCloudAuthorizer {
             session: session,
             encryptionKey: session.encryToken ?? session.watchImei,
             signKey: session.signToken ?? session.watchImei,
-            timestamp: String(clock.nowMilliseconds()),
+            timestamp: nowTimestamp(),
             includeSession: session.isTokenReady,
             includeChannel: session.isTokenReady)
     }
