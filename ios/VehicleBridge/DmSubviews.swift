@@ -266,7 +266,8 @@ struct DmCarKeyView: View {
             authProgress = "授权成功，已取得蓝牙材料"
             authorizing = false
         case .materialUnavailable(let report):
-            authError = "已授权但未取得蓝牙材料：\(report.reason)"
+            let reason = report.issues.first.map { "\($0.stage) / \($0.category)" } ?? "未返回蓝牙材料"
+            authError = "已授权但未取得蓝牙材料：\(reason)"
             authorizing = false
         case .issue(let issue):
             authError = "授权失败：\(issue.stage) / \(issue.category)"
