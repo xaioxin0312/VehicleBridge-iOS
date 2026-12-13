@@ -352,11 +352,21 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         }
         if (!self->_central) {
             self->_scanRequested = YES;
-            self.status = @"等待系统蓝牙权限和可用状态；就绪后扫描 15 秒";
+            self.status = @"等待系统蓝牙权限和可用状态；就绪后自动开始扫描";
             self->_central = [[CBCentralManager alloc] initWithDelegate:self queue:dispatch_get_main_queue()
                 options:@{CBCentralManagerOptionShowPowerAlertKey:@NO}];
             __weak __typeof__(self) weakSelf = self;
-            self->_scanTimer = [NSTimer scheduledTimerWithTimeInterval:20 repeats:NO block:^(__unused NSTimer *timer) { [weakSelf stopScan]; }];
+            // 权限/电源就绪后由 centralManagerDidUpdateState 自动续扫。
+            // 此计时只作为权限弹窗长时间无响应的兜底，不主动清掉 _scanRequested。
+            self->_scanTimer = [NSTimer scheduledTimerWithTimeInterval:30 repeats:NO block:^(__unused NSTimer *timer) {
+                __typeof__(self) strongSelf = weakSelf;
+                if (!strongSelf) return;
+                if (strongSelf->_scanRequested && !strongSelf.scanning) {
+                    strongSelf.status = @"蓝牙权限或电源未就绪；请检查系统设置中的蓝牙权限并重试";
+                    [strongSelf note:@"SCAN_TIMEOUT_UNAVAILABLE"];
+                }
+            }];
+            [NSRunLoop.mainRunLoop addTimer:self->_scanTimer forMode:NSRunLoopCommonModes];
             [self note:@"SCAN_PREPARING"]; return;
         }
         if (self->_central.state != CBManagerStatePoweredOn) {
@@ -622,8 +632,14 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     if (central != _central) return;
     if (central.state == CBManagerStatePoweredOn) {
         for (CBPeripheral *old in _retiring.allValues) [central cancelPeripheralConnection:old];
-        if (_scanRequested && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-            [self startScan]; return; // Only completes a still-pending explicit scan request.
+        // 完成仍挂起的显式扫描请求：只要应用在前台就立即继续，不要求用户二次点击。
+        if (_scanRequested) {
+            if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+                [self startScan]; return;
+            }
+            self.status = @"蓝牙已就绪；请回到前台点击扫描";
+            [self note:@"SCAN_WAITING_FOREGROUND"];
+            return;
         }
         if (_phase == SKIdle && !self.scanning) self.status = @"蓝牙可用；等待显式扫描或连接，车辆状态未知";
         [self note:@"BLUETOOTH_POWERED_ON"]; // Intentionally no connect() here.

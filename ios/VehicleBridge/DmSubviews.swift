@@ -222,6 +222,19 @@ struct DmCarKeyView: View {
                     .disabled(!key.scanning)
             }
 
+            // 扫描阶段提示：直接显示底层 status，便于判断卡在权限、电源还是扫描
+            if !key.scanning {
+                Text(key.status)
+                    .font(DmFont.micro())
+                    .foregroundColor(DmColor.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !key.canScan, !key.scanning {
+                Text("当前不可扫描：请确认应用在前台，且高级诊断已关闭。")
+                    .font(DmFont.micro()).foregroundColor(DmColor.warning)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             if !key.devices.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("选择设备（只读识别）").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
