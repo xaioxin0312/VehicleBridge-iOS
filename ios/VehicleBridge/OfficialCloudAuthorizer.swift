@@ -135,7 +135,7 @@ public actor OfficialCloudAuthorizer {
     private func createQrCode(session: OfficialAuthorizationSession, round: Int) async throws -> OfficialQRCode {
         let params = OfficialCloudObject()
         let obj = try await request(path: "watchApp/createQrCode", session: session, params: params)
-        guard let uuid = obj["uuid"]?.stringValue, !uuid.isEmpty else {
+        guard let uuid = obj["uuid"]?.scalarString, !uuid.isEmpty else {
             throw OfficialCloudError.missingUUID
         }
         return try OfficialQRCode(uuid: uuid, round: round,
@@ -146,18 +146,18 @@ public actor OfficialCloudAuthorizer {
         var params = OfficialCloudObject()
         params["uuid"] = .string(uuid)
         let obj = try await request(path: "watchApp/getQRCodeStatus", session: session, params: params)
-        return QRStatus(codeStatus: obj["codeStatus"]?.stringValue,
-                        appChannel: obj["appChannel"]?.stringValue)
+        return QRStatus(codeStatus: obj["codeStatus"]?.scalarString,
+                        appChannel: obj["appChannel"]?.scalarString)
     }
 
     private func exchangeToken(session: inout OfficialAuthorizationSession) async throws {
         var params = OfficialCloudObject()
         if let channel = session.appChannel { params["appChannel"] = .string(channel) }
         let obj = try await request(path: "watchApp/getToken", session: session, params: params)
-        session.signToken = obj["signToken"]?.stringValue ?? obj["sign"]?.stringValue
-        session.encryToken = obj["encryToken"]?.stringValue
-        session.cloudPassWord = obj["passWord"]?.stringValue ?? obj["cloudPassWord"]?.stringValue
-        session.identifier = obj["identifier"]?.stringValue
+        session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
+        session.encryToken = obj["encryToken"]?.scalarString
+        session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
+        session.identifier = obj["identifier"]?.scalarString
         guard session.isTokenReady else { throw OfficialCloudError.missingToken }
     }
 
@@ -165,13 +165,13 @@ public actor OfficialCloudAuthorizer {
         let params = OfficialCloudObject()
         let obj = try await request(path: "watchApp/getVehicleInfo", session: session, params: params)
         var vehicle = OfficialCloudVehicle()
-        vehicle.vin = obj["vin"]?.stringValue ?? ""
-        vehicle.autoType = obj["autoType"]?.stringValue ?? ""
-        vehicle.energyType = obj["energyType"]?.stringValue ?? "0"
-        vehicle.airType = obj["airType"]?.stringValue ?? ""
-        vehicle.plate = obj["plate"]?.stringValue ?? ""
-        vehicle.model = obj["model"]?.stringValue ?? ""
-        vehicle.alias = obj["alias"]?.stringValue ?? ""
+        vehicle.vin = obj["vin"]?.scalarString ?? ""
+        vehicle.autoType = obj["autoType"]?.scalarString ?? ""
+        vehicle.energyType = obj["energyType"]?.scalarString ?? "0"
+        vehicle.airType = obj["airType"]?.scalarString ?? ""
+        vehicle.plate = obj["plate"]?.scalarString ?? ""
+        vehicle.model = obj["model"]?.scalarString ?? ""
+        vehicle.alias = obj["alias"]?.scalarString ?? ""
         session.vehicle = vehicle
     }
 
@@ -181,10 +181,10 @@ public actor OfficialCloudAuthorizer {
         }
         let params = OfficialCloudObject()
         let obj = try await request(path: "watchApp/getWatchBlueInfo", session: session, params: params)
-        let dk = obj["dk"]?.stringValue
-        let legacy = obj["bluetoothPassword"]?.stringValue ?? obj["password"]?.stringValue
+        let dk = obj["dk"]?.scalarString
+        let legacy = obj["bluetoothPassword"]?.scalarString ?? obj["password"]?.scalarString
         let family: OfficialBleFamily = (dk?.isEmpty == false) ? .dk : .legacy
-        let keyNumber = obj["keyNo"]?.intValue ?? obj["keyNumber"]?.intValue
+        let keyNumber = obj["keyNo"]?.scalarString.flatMap(Int.init) ?? obj["keyNumber"]?.scalarString.flatMap(Int.init)
         let material = BleCredentialSet(
             authorizationID: session.id,
             association: association,
@@ -192,11 +192,11 @@ public actor OfficialCloudAuthorizer {
             family: family,
             dk: dk,
             legacyBluetoothPassword: legacy,
-            authBluetoothProtocol: obj["authBluetoothProtocol"]?.stringValue,
-            authBluetoothProtocolState: obj["authBluetoothProtocolState"]?.stringValue ?? "0",
+            authBluetoothProtocol: obj["authBluetoothProtocol"]?.scalarString,
+            authBluetoothProtocolState: obj["authBluetoothProtocolState"]?.scalarString ?? "0",
             keyNumber: keyNumber.map(Int64.init),
-            cloudBluetoothMAC: obj["mac"]?.stringValue ?? obj["bluetoothMac"]?.stringValue,
-            ownerPhone: obj["ownerPhone"]?.stringValue,
+            cloudBluetoothMAC: obj["mac"]?.scalarString ?? obj["bluetoothMac"]?.scalarString,
+            ownerPhone: obj["ownerPhone"]?.scalarString,
             phoneCandidates: [],
             obtainedAtMilliseconds: clock.nowMilliseconds())
         guard material.hasUsableMaterial else {
