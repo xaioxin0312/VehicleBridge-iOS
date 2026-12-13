@@ -174,7 +174,7 @@ struct DmNoticeAppsView: View {
                 .padding(.horizontal, 16).padding(.top, 8)
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(["微信", "QQ", "支付宝", "短信"], id: \.self) { app in
+                    ForEach(["微信", "QQ", "支付宝", "短信"] as [String], id: \.self) { (app: String) in
                         HStack {
                             Image(systemName: "app.fill").foregroundColor(t.textSecondary).frame(width: 24)
                             Text(app).font(DmFont.body()).foregroundColor(t.textPrimary)
