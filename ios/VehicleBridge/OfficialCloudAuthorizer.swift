@@ -130,10 +130,10 @@ public actor OfficialCloudAuthorizer {
         return try codec.seal(wrapped, mode: .f)
     }
 
-    /// bodyWatchInfo：watchImei/watchModel/watchBrand/watchName/reqTimestamp/watchAppVersion/watchOs
+    /// bodyWatchInfo：组装 params 并交给 bodyParams 生成 {encryData, reqTimestamp, watchImei, sign, ...}
     private func bodyWatchInfo(session: OfficialAuthorizationSession,
-                               extra: [(String, OfficialCloudValue)] = []) -> OfficialCloudObject {
-        var obj = OfficialCloudObject(strings: [
+                               extra: [(String, OfficialCloudValue)] = []) throws -> String {
+        var params = OfficialCloudObject(strings: [
             ("watchImei", session.watchImei),
             ("watchModel", session.device.model),
             ("watchBrand", session.device.brand),
@@ -142,15 +142,22 @@ public actor OfficialCloudAuthorizer {
             ("watchAppVersion", "470"),
             ("watchOs", "ANDROID"),
         ])
-        for (k, v) in extra { obj[k] = v }
-        return obj
+        for (k, v) in extra { params[k] = v }
+        // createQrCode 阶段尚无 encryToken/signToken：加密与签名都用 watchImei 作为 key（原实现如此）。
+        return try OfficialCloudWireAdapter.bodyParams(
+            params,
+            session: session,
+            encryptionKey: session.encryToken ?? session.watchImei,
+            signKey: session.signToken ?? session.watchImei,
+            timestamp: String(clock.nowMilliseconds()),
+            includeSession: session.isTokenReady,
+            includeChannel: session.isTokenReady)
     }
 
     private func request(path: String, session: OfficialAuthorizationSession,
-                         info: OfficialCloudObject) async throws -> OfficialCloudObject {
-        // 照 WatchApiClient.post：body 直接就是 bodyWatchInfo 的 JSON，
-        // 由 WatchChan.b(body, "F", deviceMap, _) 做外层封装，不再套 loginBody。
-        let body = OfficialCloudWireAdapter.compactJSON(.object(info))
+                         extra: [(String, OfficialCloudValue)] = []) async throws -> OfficialCloudObject {
+        // bodyWatchInfo 生成完整请求体（含 encryData/sign），再由 WatchChan.b 做外层 F 封装
+        let body = try bodyWatchInfo(session: session, extra: extra)
         var req = makeRequest(path: path, session: session, body: body)
 
         let response = try await transport.send(req)
@@ -206,7 +213,7 @@ public actor OfficialCloudAuthorizer {
 
     private func createQrCode(session: OfficialAuthorizationSession, round: Int) async throws -> OfficialQRCode {
         let obj = try await request(path: Path.createQrCode, session: session,
-                                    info: bodyWatchInfo(session: session))
+                                    extra: [])
         let uuid = obj["uuid"]?.scalarString
             ?? obj["qrCode"]?.scalarString
             ?? obj["code"]?.scalarString
@@ -217,8 +224,7 @@ public actor OfficialCloudAuthorizer {
 
     private func queryQRStatus(session: OfficialAuthorizationSession, uuid: String) async throws -> QRStatus {
         let obj = try await request(path: Path.qrStatus, session: session,
-                                    info: bodyWatchInfo(session: session,
-                                                        extra: [("uuid", .string(uuid))]))
+                                    extra: [("uuid", .string(uuid))])
         return QRStatus(codeStatus: obj["codeStatus"]?.scalarString
                                       ?? obj["status"]?.scalarString,
                         appChannel: obj["appChannel"]?.scalarString)
@@ -228,7 +234,7 @@ public actor OfficialCloudAuthorizer {
         var extra: [(String, OfficialCloudValue)] = [("uuid", .string(uuid))]
         if let channel = session.appChannel { extra.append(("appChannel", .string(channel))) }
         let obj = try await request(path: Path.token, session: session,
-                                    info: bodyWatchInfo(session: session, extra: extra))
+                                    extra: extra)
         session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
@@ -238,7 +244,7 @@ public actor OfficialCloudAuthorizer {
 
     private func fetchVehicleInfo(session: inout OfficialAuthorizationSession) async throws {
         let obj = try await request(path: Path.vehicleInfo, session: session,
-                                    info: bodyWatchInfo(session: session))
+                                    extra: [])
         var vehicle = OfficialCloudVehicle()
         vehicle.vin = obj["vin"]?.scalarString ?? ""
         vehicle.autoType = obj["autoType"]?.scalarString ?? ""
@@ -256,7 +262,7 @@ public actor OfficialCloudAuthorizer {
             throw OfficialCloudError.missingVehicle
         }
         let obj = try await request(path: Path.watchBlueInfo, session: session,
-                                    info: bodyWatchInfo(session: session))
+                                    extra: [])
         let dk = obj["dk"]?.scalarString
         let legacy = obj["bluetoothPassword"]?.scalarString ?? obj["password"]?.scalarString
         let family: OfficialBleFamily = (dk?.isEmpty == false) ? .dk : .legacy
