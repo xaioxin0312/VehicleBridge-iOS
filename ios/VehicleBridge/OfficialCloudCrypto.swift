@@ -246,8 +246,9 @@ public enum OfficialCloudWireAdapter {
                        timestamp: timestamp, includeSession: true, includeChannel: true)
     }
     public static func deviceFields(session: OfficialAuthorizationSession) -> [String: String] {
-        // iOS exposes no telephony IMEI or local Bluetooth MAC. Use session ID, never a fabricated hardware claim.
-        ["ostype": session.device.systemName, "imei": session.watchImei, "mac": "",
+        // 外层设备字段必须与厂家协议一致：ostype 固定 and（服务器按 ANDROID 校验），
+        // 其余字段沿用会话里的真实值；mac 无对应硬件则留空，不伪造。
+        ["ostype": "and", "imei": session.watchImei, "mac": "",
          "model": session.device.model, "sdk": session.device.systemVersion, "mod": session.device.brand]
     }
     /// Exact appendField behavior: no serialization, escaping or space normalization after WatchPy.value.

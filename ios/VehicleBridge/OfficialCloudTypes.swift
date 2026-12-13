@@ -109,7 +109,12 @@ public struct OfficialCloudIssue: Sendable, Equatable {
         if error is CancellationError { category = "cancelled" }
         else if let error = error as? OfficialCloudError {
             switch error {
-            case .business(let code, _): category = "business:\(String(code.prefix(48)))"
+            case .business(let code, let message):
+                // 保留服务器原始 message，便于定位；截断避免过长
+                let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+                category = trimmed.isEmpty
+                    ? "business:\(String(code.prefix(48)))"
+                    : "business:\(String(code.prefix(24))) msg:\(String(trimmed.prefix(120)))"
             case .httpStatus(let value): category = "http:\(value)"
             case .persistence(let value): category = "keychain:\(value)"
             default: category = String(describing: type(of: error)) + ":" + String(describing: error).split(separator: "(").first.map(String.init)!

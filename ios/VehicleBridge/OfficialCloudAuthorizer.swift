@@ -190,7 +190,15 @@ public actor OfficialCloudAuthorizer {
 
     /// business/unwrap：解析 {code, message, respondData}，code 必须为 "0"。
     private func unwrap(_ data: Data) throws -> OfficialCloudObject {
-        let obj = try OfficialCloudWireAdapter.parseObject(data)
+        // 诊断：把响应原文暴露到错误里，便于定位服务器真实返回
+        if data.isEmpty { throw OfficialCloudError.invalidJSON }
+        let obj: OfficialCloudObject
+        do {
+            obj = try OfficialCloudWireAdapter.parseObject(data)
+        } catch {
+            let preview = String(decoding: data.prefix(200), as: UTF8.self)
+            throw OfficialCloudError.business(code: "unparsable", message: preview)
+        }
         if let code = obj["code"]?.scalarString, !code.isEmpty, code != "0" {
             let message = obj["message"]?.scalarString ?? ""
             throw OfficialCloudError.business(code: code, message: message)
