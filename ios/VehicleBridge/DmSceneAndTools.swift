@@ -150,46 +150,78 @@ struct DmNoticeAppsView: View {
     @State private var search = ""
     @State private var selected: Set<String> = []
 
+    private let appList: [String] = ["微信", "QQ", "支付宝", "短信"]
+
     var body: some View {
         VStack(spacing: 0) {
-            DmTopBar(title: "转发应用", onBack: { dismiss() }) {
-                Button("清空") { selected.removeAll() }
-                    .font(.system(size: 13)).foregroundColor(t.accentText).padding(.horizontal, 10)
-            }
-            TextField("搜索应用名或包名", text: $search)
-                .font(DmFont.caption()).foregroundColor(t.textPrimary)
-                .padding(.horizontal, 12).frame(height: 42)
-                .background(t.surfaceSunken)
-                .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                .padding(.horizontal, 16)
-            HStack {
-                Text("已选 \(selected.count) 个应用")
-                    .font(.system(size: 12)).foregroundColor(t.textTertiary)
-                Spacer()
-                Button("全选当前结果") { selected = Set(["微信", "QQ"]) }
-                    .font(.system(size: 12)).foregroundColor(t.accentText)
-            }.padding(.horizontal, 16).padding(.top, 10)
-            Text("勾选后，息屏时该应用的通知会转发到车机；右侧「播报」单独控制是否让车机念出来。")
-                .font(DmFont.micro()).foregroundColor(t.textTertiary)
-                .padding(.horizontal, 16).padding(.top, 8)
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(["微信", "QQ", "支付宝", "短信"] as [String], id: \.self) { (app: String) in
-                        HStack {
-                            Image(systemName: "app.fill").foregroundColor(t.textSecondary).frame(width: 24)
-                            Text(app).font(DmFont.body()).foregroundColor(t.textPrimary)
-                            Spacer()
-                            Toggle("", isOn: Binding(
-                                get: { selected.contains(app) },
-                                set: { $0 ? selected.insert(app) : selected.remove(app) }
-                            )).labelsHidden().tint(t.accent)
-                        }
-                        .padding(12).dmCard(padding: 0)
-                    }
-                }.padding(.horizontal, 16).padding(.top, 8)
-            }
+            headerBar
+            searchField
+            summaryBar
+            hintText
+            appListScroll
         }
         .background(t.bg).navigationBarHidden(true)
+    }
+
+    private var headerBar: some View {
+        DmTopBar(title: "转发应用", onBack: { dismiss() }) {
+            Button("清空") { selected.removeAll() }
+                .font(.system(size: 13)).foregroundColor(t.accentText).padding(.horizontal, 10)
+        }
+    }
+
+    private var searchField: some View {
+        TextField("搜索应用名或包名", text: $search)
+            .font(DmFont.caption()).foregroundColor(t.textPrimary)
+            .padding(.horizontal, 12).frame(height: 42)
+            .background(t.surfaceSunken)
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+            .padding(.horizontal, 16)
+    }
+
+    private var summaryBar: some View {
+        HStack {
+            Text("已选 \(selected.count) 个应用")
+                .font(.system(size: 12)).foregroundColor(t.textTertiary)
+            Spacer()
+            Button("全选当前结果") { selected = Set(appList) }
+                .font(.system(size: 12)).foregroundColor(t.accentText)
+        }.padding(.horizontal, 16).padding(.top, 10)
+    }
+
+    private var hintText: some View {
+        Text("勾选后，息屏时该应用的通知会转发到车机；右侧「播报」单独控制是否让车机念出来。")
+            .font(DmFont.micro()).foregroundColor(t.textTertiary)
+            .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    private var appListScroll: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                ForEach(appList, id: \.self) { name in
+                    appRow(name)
+                }
+            }.padding(.horizontal, 16).padding(.top, 8)
+        }
+    }
+
+    private func appRow(_ name: String) -> some View {
+        HStack {
+            Image(systemName: "app.fill").foregroundColor(t.textSecondary).frame(width: 24)
+            Text(name).font(DmFont.body()).foregroundColor(t.textPrimary)
+            Spacer()
+            Toggle("", isOn: binding(for: name)).labelsHidden().tint(t.accent)
+        }
+        .padding(12).dmCard(padding: 0)
+    }
+
+    private func binding(for name: String) -> Binding<Bool> {
+        Binding(
+            get: { selected.contains(name) },
+            set: { newValue in
+                if newValue { selected.insert(name) } else { selected.remove(name) }
+            }
+        )
     }
 }
 
