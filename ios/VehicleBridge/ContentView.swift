@@ -243,11 +243,11 @@ struct ContentView: View {
         TabView(selection: $tab) {
             DmVehicleView(mqtt: mqtt, local: local, key: key)
                 .tabItem { Label("车辆", systemImage: "car.side.fill") }.tag(0)
-            DmBleView(key: key, ble: ble)
+            DmBleView(key: key, ble: ble, mqtt: mqtt, local: local)
                 .tabItem { Label("蓝牙", systemImage: "antenna.radiowaves.left.and.right") }.tag(1)
             DmMsgView(mqtt: mqtt, key: key)
                 .tabItem { Label("消息", systemImage: "message.fill") }.tag(2)
-            DmUserView(key: key, mqtt: mqtt)
+            DmUserView(key: key, mqtt: mqtt, local: local)
                 .tabItem { Label("用户", systemImage: "person.crop.circle") }.tag(3)
         }
         .tint(resolvedTheme.accent)

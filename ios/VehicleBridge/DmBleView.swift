@@ -6,11 +6,16 @@ struct DmBleView: View {
     @Environment(\.dm) private var t
     @ObservedObject var key: VehicleKeyModel
     @ObservedObject var ble: BLEDiagnosticsManager
+    @ObservedObject var mqtt: VehicleViewModel
+    @ObservedObject var local: LocalVehicleModel
     @AppStorage("dm.bleTotalSwitch") private var totalSwitch = false
     @AppStorage("dm.nearUnlock") private var nearUnlock = false
     @AppStorage("dm.farLock") private var farLock = false
     @State private var showCarKey = false
     @State private var showDiagnostics = false
+    @State private var showTune = false
+    @State private var showHud = false
+    @State private var showQr = false
 
     private var detecting: Bool { key.scanning }
     private var connectionText: String {
@@ -50,6 +55,11 @@ struct DmBleView: View {
             .navigationDestination(isPresented: $showDiagnostics) {
                 BLEDiagnosticsView(model: ble, onClose: { showDiagnostics = false })
             }
+            .navigationDestination(isPresented: $showTune) { DmBleTuneView() }
+            .navigationDestination(isPresented: $showHud) {
+                DmHudView(mqtt: mqtt, local: local)
+            }
+            .navigationDestination(isPresented: $showQr) { DmQrScanView() }
         }
     }
 
@@ -155,19 +165,38 @@ struct DmBleView: View {
     }
 
     private var paramEntryCard: some View {
-        DmCardBox(padding: 0) {
-            DmSettingRow(icon: "slider.horizontal.3", title: "蓝牙参数设置",
-                         detail: "波形调整 · 走近解锁 · 离开锁车 · 抑制")
-        }
+        Button { showTune = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 16))
+                    .foregroundColor(t.textSecondary).frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("蓝牙参数设置").font(DmFont.body()).foregroundColor(t.textPrimary)
+                    Text("波形调整 · 走近解锁 · 离开锁车 · 抑制")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(t.textTertiary)
+            }
+            .padding(14)
+            .background(LinearGradient(colors: [t.cardTop, t.cardBottom], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
+            .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.border, lineWidth: 0.75))
+        }.buttonStyle(.plain)
     }
 
     private var authPromptCard: some View {
         DmCardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("尚未授权 · 扫码后自动绑定车辆")
+                Text(key.authenticated ? "已授权 · 可进行控车" : "尚未授权 · 扫码后自动绑定车辆")
                     .font(DmFont.caption()).foregroundColor(t.textSecondary)
-                Button("扫码授权钥匙") { showCarKey = true }
-                    .buttonStyle(DmPrimaryButtonStyle(height: 44))
+                if !key.authenticated {
+                    Button("扫码授权钥匙") { showQr = true }
+                        .buttonStyle(DmPrimaryButtonStyle(height: 44))
+                } else {
+                    Button("打开 HUD 投屏") { showHud = true }
+                        .buttonStyle(DmSecondaryButtonStyle(height: 44))
+                }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
