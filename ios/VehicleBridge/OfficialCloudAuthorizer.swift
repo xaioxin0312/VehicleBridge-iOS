@@ -12,15 +12,14 @@ public actor OfficialCloudAuthorizer {
 
     private let transport: OfficialCloudHTTPTransport
     private let clock: OfficialCloudClock
-    private let codec: OfficialCloudOuterCodec
+    private let codec: OfficialCloudOuterCodec = WatchCloudOuterAdapter()
     private var running = false
 
     public init(transport: OfficialCloudHTTPTransport,
-                clock: OfficialCloudClock = OfficialSystemClock(),
-                codec: OfficialCloudOuterCodec = WatchCloudOuterAdapter()) {
+                clock: OfficialCloudClock = OfficialSystemClock()) {
         self.transport = transport
         self.clock = clock
-        self.codec = codec
+        self.codec = WatchCloudOuterAdapter()
     }
 
     public var isRunning: Bool { running }
@@ -100,8 +99,9 @@ public actor OfficialCloudAuthorizer {
                 onEvent(.materialReady(material))
             } catch {
                 onEvent(.materialUnavailable(OfficialCloudMaterialReport(
-                    association: session.vehicleAssociation,
-                    reason: OfficialCloudIssue.sanitized(error, stage: "getWatchBlueInfo", round: round).category)))
+                    session: session,
+                    credentials: nil,
+                    issues: [OfficialCloudIssue.sanitized(error, stage: "getWatchBlueInfo", round: round)])))
             }
             return
         }
@@ -212,8 +212,4 @@ public actor OfficialCloudAuthorizer {
     }
 }
 
-/// 材料获取失败时的结构化报告（不伪造成功）
-public struct OfficialCloudMaterialReport: Sendable {
-    public let association: OfficialCloudVehicleAssociation?
-    public let reason: String
-}
+/// 材料获取失败通过 OfficialCloudMaterialReport 结构化上报（不伪造成功）
