@@ -98,7 +98,8 @@ public actor OfficialCloudAuthorizer {
                 do { try await clock.sleep(milliseconds: 2500) } catch { onEvent(.cancelled); return }
                 do {
                     let status = try await queryQRStatus(session: session, uuid: qr.uuid)
-                    onEvent(.status(round: round, rawCodeStatus: status.codeStatus))
+                    onEvent(.status(round: round, rawCodeStatus: status.codeStatus,
+                                    rawAppChannel: status.appChannel, rawKeys: status.rawKeys))
                     if status.appChannelReady {
                         session.appChannel = status.appChannel
                         authorized = true
@@ -171,10 +172,12 @@ public actor OfficialCloudAuthorizer {
 
     /// 请求体构造模式（原版两类接口用法不同）
     private enum BodyMode {
-        /// bodyWatchInfo：明文参数 + sign（createQrCode / getToken / getVehicleInfo / getWatchBlueInfo）
+        /// bodyWatchInfo：明文参数 + sign（createQrCode / getServerCurrentTime）
         case watchInfo
-        /// bodyParams：encryData 加密 + sign（getQRCodeStatus / getServerCurrentTime）
+        /// bodyParams：encryData 加密 + sign，key=watchImei（getQRCodeStatus / getToken）
         case encrypted
+        /// bodyLoginParams：登录态，key=encryToken，includeSession=true（getVehicleInfo / getWatchBlueInfo）
+        case login
     }
 
     /// bodyWatchInfo：参数 + sign（key = watchImei），明文 WatchPy 序列化，不含 encryData。
@@ -219,6 +222,17 @@ public actor OfficialCloudAuthorizer {
                 timestamp: nowTimestamp(),
                 includeSession: false,
                 includeChannel: false)
+        case .login:
+            // bodyLoginParams()：登录态，key=encryToken，includeSession=true
+            let params = watchInfoParams(session: session, extra: extra)
+            body = try OfficialCloudWireAdapter.bodyParams(
+                params,
+                session: session,
+                encryptionKey: session.encryToken ?? "",
+                signKey: session.signToken ?? session.watchImei,
+                timestamp: nowTimestamp(),
+                includeSession: true,
+                includeChannel: true)
         }
         var req = makeRequest(path: path, session: session, body: body)
 
@@ -238,14 +252,14 @@ public actor OfficialCloudAuthorizer {
            let sealed = outer["response"]?.scalarString ?? outer["respondData"]?.scalarString
                         ?? outer["data"]?.scalarString,
            let opened = try? codec.open(sealed) {
-            return try unwrap(opened, session: session)
+            return try unwrap(opened, session: session, mode: mode)
         }
         // 整个 body 就是纯密文
         if let opened = try? codec.open(raw), opened.count > 1 {
-            return try unwrap(opened, session: session)
+            return try unwrap(opened, session: session, mode: mode)
         }
         // 明文 JSON 直接走
-        return try unwrap(response.body, session: session)
+        return try unwrap(response.body, session: session, mode: mode)
     }
 
     /// WatchChan.b(body, "F", deviceMap, _) + {"request": ...} + 真实请求头
@@ -269,7 +283,8 @@ public actor OfficialCloudAuthorizer {
     }
 
     /// business/unwrap：解析解密后的业务 JSON（可能仍包一层 response/respondData）。
-    private func unwrap(_ data: Data, session: OfficialAuthorizationSession) throws -> OfficialCloudObject {
+    private func unwrap(_ data: Data, session: OfficialAuthorizationSession,
+                        mode: BodyMode) throws -> OfficialCloudObject {
         lastResponsePreview = String(decoding: data.prefix(300), as: UTF8.self)
         if data.isEmpty { throw OfficialCloudError.invalidJSON }
         let obj: OfficialCloudObject
@@ -281,11 +296,11 @@ public actor OfficialCloudAuthorizer {
         if let code = obj["code"]?.scalarString, !code.isEmpty, code != "0" {
             throw OfficialCloudError.business(code: code, message: obj["message"]?.scalarString ?? "")
         }
-        // respondData 是内层 AES256-CBC 密文（hex），key = watchImei
+        // 内层解密 key：login 模式用 encryToken，其余用 watchImei
+        let innerKey = (mode == .login) ? (session.encryToken ?? session.watchImei) : session.watchImei
         for key in ["respondData", "response", "data"] {
             guard let inner = obj[key], let cipher = inner.scalarString, !cipher.isEmpty else { continue }
-            // 1) 先试内层 AES 解密（原版 aes256CbcDecryptBase64Key）
-            if let plain = try? OfficialCloudCrypto.decrypt(cipher, base64Key: session.watchImei),
+            if let plain = try? OfficialCloudCrypto.decrypt(cipher, base64Key: innerKey),
                let decrypted = plain.data(using: .utf8) {
                 if let nested = try? OfficialCloudWireAdapter.parseObject(decrypted) {
                     return nested
@@ -293,12 +308,10 @@ public actor OfficialCloudAuthorizer {
                 throw OfficialCloudError.business(code: "plainNotJSON",
                                                   message: String(plain.prefix(200)))
             }
-            // 2) 再试 F 解密
             if let opened = try? codec.open(cipher),
                let nested = try? OfficialCloudWireAdapter.parseObject(opened) {
                 return nested
             }
-            // 3) 直接当 JSON
             if let direct = try? OfficialCloudWireAdapter.parseObject(Data(cipher.utf8)) {
                 return direct
             }
@@ -326,16 +339,18 @@ public actor OfficialCloudAuthorizer {
     private func queryQRStatus(session: OfficialAuthorizationSession, uuid: String) async throws -> QRStatus {
         let obj = try await request(path: Path.qrStatus, session: session,
                                     extra: [("uuid", .string(uuid))], mode: .encrypted)
-        return QRStatus(codeStatus: obj["codeStatus"]?.scalarString
-                                      ?? obj["status"]?.scalarString,
-                        appChannel: obj["appChannel"]?.scalarString)
+        let codeStatus = obj["codeStatus"]?.scalarString ?? obj["status"]?.scalarString
+        let appChannel = obj["appChannel"]?.scalarString
+        return QRStatus(codeStatus: codeStatus, appChannel: appChannel,
+                        rawKeys: obj.fields.map { $0.key })
     }
 
     private func exchangeToken(session: inout OfficialAuthorizationSession, uuid: String) async throws {
         var extra: [(String, OfficialCloudValue)] = [("uuid", .string(uuid))]
         if let channel = session.appChannel { extra.append(("appChannel", .string(channel))) }
+        // getToken 用 bodyParams（encryData 加密），includeSession=true
         let obj = try await request(path: Path.token, session: session,
-                                    extra: extra)
+                                    extra: extra, mode: .encrypted)
         session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
@@ -345,7 +360,7 @@ public actor OfficialCloudAuthorizer {
 
     private func fetchVehicleInfo(session: inout OfficialAuthorizationSession) async throws {
         let obj = try await request(path: Path.vehicleInfo, session: session,
-                                    extra: [])
+                                    extra: [], mode: .login)
         var vehicle = OfficialCloudVehicle()
         vehicle.vin = obj["vin"]?.scalarString ?? ""
         vehicle.autoType = obj["autoType"]?.scalarString ?? ""
@@ -363,7 +378,7 @@ public actor OfficialCloudAuthorizer {
             throw OfficialCloudError.missingVehicle
         }
         let obj = try await request(path: Path.watchBlueInfo, session: session,
-                                    extra: [])
+                                    extra: [], mode: .login)
         let dk = obj["dk"]?.scalarString
         let legacy = obj["bluetoothPassword"]?.scalarString ?? obj["password"]?.scalarString
         let family: OfficialBleFamily = (dk?.isEmpty == false) ? .dk : .legacy
@@ -392,6 +407,7 @@ public actor OfficialCloudAuthorizer {
     private struct QRStatus: Sendable {
         let codeStatus: String?
         let appChannel: String?
+        let rawKeys: [String]
         var appChannelReady: Bool { !(appChannel ?? "").isEmpty && appChannel != "0" }
     }
 }

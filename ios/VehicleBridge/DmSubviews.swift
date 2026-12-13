@@ -262,8 +262,10 @@ struct DmCarKeyView: View {
         case .qrReady(let qr):
             currentQR = qr
             authProgress = "等待官方 App 扫码确认（二维码已生成）"
-        case .status(let round, let code):
-            authProgress = "第 \(round) 轮等待确认… \(code ?? "")"
+        case .status(let round, let code, let channel, let keys):
+            var line = "第 \(round) 轮等待确认 codeStatus=\(code ?? "-") appChannel=\(channel ?? "空")"
+            if !keys.isEmpty { line += " keys=[\(keys.joined(separator: ","))]" }
+            authProgress = line
         case .tokenReady:
             authProgress = "已取得云 Token，正在读取车辆信息…"
         case .materialReady(let material):

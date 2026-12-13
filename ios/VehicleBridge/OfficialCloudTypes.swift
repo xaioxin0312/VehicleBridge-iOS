@@ -296,7 +296,7 @@ public struct OfficialCloudMaterialReport: Sendable {
 public enum OfficialQRAuthEvent: Sendable {
     case roundStarted(Int)
     case qrReady(OfficialQRCode)
-    case status(round: Int, rawCodeStatus: String?)
+    case status(round: Int, rawCodeStatus: String?, rawAppChannel: String?, rawKeys: [String])
     case tokenReady(OfficialAuthorizationSession)
     case materialReady(BleCredentialSet)
     case materialUnavailable(OfficialCloudMaterialReport)
