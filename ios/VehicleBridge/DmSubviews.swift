@@ -131,6 +131,10 @@ struct DmCarKeyView: View {
     @ObservedObject var key: VehicleKeyModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmCommand: VehicleKeyCommand?
+    @State private var authorizing = false
+    @State private var authProgress = ""
+    @State private var authError: String?
+    @State private var currentQR: OfficialQRCode?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -183,29 +187,94 @@ struct DmCarKeyView: View {
         .dmCard()
     }
 
-    // 扫码授权卡：保留原流程入口（云端授权尚未接真实服务器）
+    // 扫码授权卡：接入真实官方云授权流程
     private var authCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("扫码授权钥匙").font(.system(size: 16, weight: .bold)).foregroundColor(DmColor.textPrimary)
             Text("生成二维码 → 厂家官方 App 扫码并确认 → 本机轮询授权结果 → 换取真实 dk / keyNo / VIN / 车机 MAC / 协议族。")
                 .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+
             let material = key.stagedOfficialMaterial
-            Text(material == nil ? "未授权" : (material?.family == .dk ? "已取得 DK 材料" : "已取得 Legacy 材料"))
-                .font(DmFont.caption()).foregroundColor(material == nil ? DmColor.textSecondary : DmColor.success)
+            Text(authStateText(material))
+                .font(DmFont.caption())
+                .foregroundColor(material == nil ? DmColor.textSecondary : DmColor.success)
+
             HStack(spacing: 8) {
-                Text("扫码授权").font(DmFont.body(.bold)).foregroundColor(.white)
-                    .frame(maxWidth: .infinity).frame(height: 40)
-                    .background(DmColor.accent.opacity(0.45))
-                    .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
-                Text("静默刷新").font(DmFont.body(.bold)).foregroundColor(DmColor.textDisabled)
-                    .frame(maxWidth: .infinity).frame(height: 40)
-                    .background(DmColor.surfaceSunken)
-                    .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                Button(authorizing ? "授权中…" : "扫码授权") { startAuthorize() }
+                    .buttonStyle(DmPrimaryButtonStyle(height: 40))
+                    .disabled(authorizing)
+                Button("静默刷新") { startAuthorize() }
+                    .buttonStyle(DmSecondaryButtonStyle(height: 40))
+                    .disabled(authorizing)
             }
-            Text("官方云扫码授权需要真实账号会话，本轮未接入；下方蓝牙流程可用。")
-                .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+
+            if authorizing {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.8)
+                    Text(authProgress).font(DmFont.micro()).foregroundColor(DmColor.textSecondary)
+                }
+            }
+            if let err = authError {
+                Text(err).font(DmFont.micro()).foregroundColor(DmColor.warning)
+            }
+            if let qr = currentQR {
+                Text("二维码内容").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                Text(qr.text)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(DmColor.textSecondary)
+                    .lineLimit(2).textSelection(.enabled)
+                Text("请用比亚迪官方 App 扫描并确认授权")
+                    .font(DmFont.micro()).foregroundColor(DmColor.accentText)
+            }
         }
         .dmCard()
+    }
+
+    private func authStateText(_ material: BleCredentialSet?) -> String {
+        guard let material else { return "未授权" }
+        return material.family == .dk ? "已取得 DK 材料" : "已取得 Legacy 材料"
+    }
+
+    private func startAuthorize() {
+        guard !authorizing else { return }
+        authorizing = true
+        authError = nil
+        currentQR = nil
+        authProgress = "正在创建授权二维码…"
+        let authorizer = OfficialCloudAuthorizer(
+            transport: OfficialURLSessionTransport(session: URLSession.shared))
+        Task { @MainActor in
+            await authorizer.authorize(device: .current()) { event in
+                Task { @MainActor in handle(event) }
+            }
+        }
+    }
+
+    private func handle(_ event: OfficialQRAuthEvent) {
+        switch event {
+        case .roundStarted(let r):
+            authProgress = "第 \(r)/6 轮授权准备中…"
+        case .qrReady(let qr):
+            currentQR = qr
+            authProgress = "等待官方 App 扫码确认（二维码已生成）"
+        case .status(let round, let code):
+            authProgress = "第 \(round) 轮等待确认… \(code ?? "")"
+        case .tokenReady:
+            authProgress = "已取得云 Token，正在读取车辆信息…"
+        case .materialReady(let material):
+            key.stageOfficialMaterial(material, authorizationID: material.authorizationID)
+            authProgress = "授权成功，已取得蓝牙材料"
+            authorizing = false
+        case .materialUnavailable(let report):
+            authError = "已授权但未取得蓝牙材料：\(report.reason)"
+            authorizing = false
+        case .issue(let issue):
+            authError = "授权失败：\(issue.stage) / \(issue.category)"
+            if issue.category == "authorizationExpired" { authorizing = false }
+        case .cancelled:
+            authError = "授权已取消"
+            authorizing = false
+        }
     }
 
     // 蓝牙直控卡：接真实扫描/选择/认证/控制
