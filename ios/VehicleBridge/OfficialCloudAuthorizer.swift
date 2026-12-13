@@ -34,6 +34,9 @@ public actor OfficialCloudAuthorizer {
     /// 服务器时间校正偏移（毫秒）。原版 timeBase：serverTime - localNow，仅当 |偏移| > timeSpan 时生效。
     private var timeBase: Int64 = 0
     private var calibrated = false
+    /// 最近一次响应的可读预览，用于诊断（不含密钥）
+    private var lastResponsePreview = ""
+    private var lastEnvelopePreview = ""
 
     /// 与原版一致：reqTimestamp = 本地时间 + timeBase
     private func nowTimestamp() -> String { String(clock.nowMilliseconds() + timeBase) }
@@ -192,6 +195,24 @@ public actor OfficialCloudAuthorizer {
             throw OfficialCloudError.httpStatus(response.statusCode)
         }
         guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
+
+        // 响应可能是 F 封装（与请求对称）：先尝试解密，失败则按明文解析。
+        let raw = String(decoding: response.body, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        lastEnvelopePreview = String(raw.prefix(120))
+        if let opened = try? codec.open(raw), opened.count > 1 {
+            return try unwrap(opened)
+        }
+        // 明文 JSON 直接走
+        if raw.hasPrefix("{") || raw.hasPrefix("[") {
+            return try unwrap(response.body)
+        }
+        // 形如 {"respondData":"<F 密文>"} 之类：先解析出字符串再解密
+        if let outer = try? OfficialCloudWireAdapter.parseObject(response.body),
+           let text = outer["respondData"]?.scalarString ?? outer["data"]?.scalarString,
+           let opened = try? codec.open(text) {
+            return try unwrap(opened)
+        }
         return try unwrap(response.body)
     }
 
@@ -217,7 +238,8 @@ public actor OfficialCloudAuthorizer {
 
     /// business/unwrap：解析 {code, message, respondData}，code 必须为 "0"。
     private func unwrap(_ data: Data) throws -> OfficialCloudObject {
-        // 诊断：把响应原文暴露到错误里，便于定位服务器真实返回
+        // 诊断：保留响应原文预览，便于定位字段名
+        lastResponsePreview = String(decoding: data.prefix(300), as: UTF8.self)
         if data.isEmpty { throw OfficialCloudError.invalidJSON }
         let obj: OfficialCloudObject
         do {
@@ -249,12 +271,16 @@ public actor OfficialCloudAuthorizer {
     private func createQrCode(session: OfficialAuthorizationSession, round: Int) async throws -> OfficialQRCode {
         let obj = try await request(path: Path.createQrCode, session: session,
                                     extra: [])
-        let uuid = obj["uuid"]?.scalarString
-            ?? obj["qrCode"]?.scalarString
-            ?? obj["code"]?.scalarString
-        guard let uuid, !uuid.isEmpty else { throw OfficialCloudError.missingUUID }
-        return try OfficialQRCode(uuid: uuid, round: round,
-                                  expiresAtMilliseconds: clock.nowMilliseconds() + 110_000)
+        for key in ["uuid", "qrCode", "qrCodeId", "qrcode", "qr", "id", "code"] {
+            if let value = obj[key]?.scalarString, !value.isEmpty, value.count >= 8 {
+                return try OfficialQRCode(uuid: value, round: round,
+                                          expiresAtMilliseconds: clock.nowMilliseconds() + 110_000)
+            }
+        }
+        let keys = obj.fields.map { $0.key }.joined(separator: ",")
+        throw OfficialCloudError.business(
+            code: "noUUID",
+            message: "keys=[\(keys)] resp=\(lastResponsePreview) env=\(lastEnvelopePreview)")
     }
 
     private func queryQRStatus(session: OfficialAuthorizationSession, uuid: String) async throws -> QRStatus {
