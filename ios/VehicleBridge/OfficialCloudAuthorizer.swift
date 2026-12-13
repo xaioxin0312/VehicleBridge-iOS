@@ -141,7 +141,7 @@ public actor OfficialCloudAuthorizer {
     /// 原版逻辑：取 serverTime 与 timeSpan；
     /// 若 serverTime 有效且 |serverTime - localNow| > timeSpan，则 timeBase = serverTime - localNow，否则 timeBase = 0。
     private func calibrateServerTime(session: OfficialAuthorizationSession) async throws {
-        let obj = try await request(path: Path.serverTime, session: session, extra: [])
+        let obj = try await request(path: Path.serverTime, session: session, extra: [], mode: .encrypted)
         let serverTime = Int64(obj["serverTime"]?.scalarString ?? "0") ?? 0
         let timeSpan = Int64(obj["timeSpan"]?.scalarString ?? "0") ?? 0
         let localNow = clock.nowMilliseconds()
@@ -165,9 +165,25 @@ public actor OfficialCloudAuthorizer {
         return try codec.seal(wrapped, mode: .f)
     }
 
+    /// 请求体构造模式（原版两类接口用法不同）
+    private enum BodyMode {
+        /// bodyWatchInfo：明文参数 + sign（createQrCode / getToken / getVehicleInfo / getWatchBlueInfo）
+        case watchInfo
+        /// bodyParams：encryData 加密 + sign（getQRCodeStatus / getServerCurrentTime）
+        case encrypted
+    }
+
     /// bodyWatchInfo：参数 + sign（key = watchImei），明文 WatchPy 序列化，不含 encryData。
     private func bodyWatchInfo(session: OfficialAuthorizationSession,
                                extra: [(String, OfficialCloudValue)] = []) throws -> String {
+        var params = watchInfoParams(session: session, extra: extra)
+        let sign = try OfficialCloudCrypto.sign(params, signKey: session.watchImei)
+        params["sign"] = .string(sign)
+        return OfficialCloudWireAdapter.watchPyValue(.object(params))
+    }
+
+    private func watchInfoParams(session: OfficialAuthorizationSession,
+                                 extra: [(String, OfficialCloudValue)] = []) -> OfficialCloudObject {
         var params = OfficialCloudObject(strings: [
             ("watchImei", session.watchImei),
             ("watchModel", session.device.model),
@@ -178,16 +194,28 @@ public actor OfficialCloudAuthorizer {
             ("watchOs", "ANDROID"),
         ])
         for (k, v) in extra { params[k] = v }
-        // buildWatchSign(params, watchImei)：用 watchImei 作为签名 key
-        let sign = try OfficialCloudCrypto.sign(params, signKey: session.watchImei)
-        params["sign"] = .string(sign)
-        return OfficialCloudWireAdapter.watchPyValue(.object(params))
+        return params
     }
 
     private func request(path: String, session: OfficialAuthorizationSession,
-                         extra: [(String, OfficialCloudValue)] = []) async throws -> OfficialCloudObject {
-        // bodyWatchInfo 生成完整请求体（含 encryData/sign），再由 WatchChan.b 做外层 F 封装
-        let body = try bodyWatchInfo(session: session, extra: extra)
+                         extra: [(String, OfficialCloudValue)] = [],
+                         mode: BodyMode = .watchInfo) async throws -> OfficialCloudObject {
+        let body: String
+        switch mode {
+        case .watchInfo:
+            body = try bodyWatchInfo(session: session, extra: extra)
+        case .encrypted:
+            // bodyParams(params, watchImei, null, false, false)：encryData + sign
+            let params = watchInfoParams(session: session, extra: extra)
+            body = try OfficialCloudWireAdapter.bodyParams(
+                params,
+                session: session,
+                encryptionKey: session.watchImei,
+                signKey: session.watchImei,
+                timestamp: nowTimestamp(),
+                includeSession: false,
+                includeChannel: false)
+        }
         var req = makeRequest(path: path, session: session, body: body)
 
         let response = try await transport.send(req)
@@ -293,7 +321,7 @@ public actor OfficialCloudAuthorizer {
 
     private func queryQRStatus(session: OfficialAuthorizationSession, uuid: String) async throws -> QRStatus {
         let obj = try await request(path: Path.qrStatus, session: session,
-                                    extra: [("uuid", .string(uuid))])
+                                    extra: [("uuid", .string(uuid))], mode: .encrypted)
         return QRStatus(codeStatus: obj["codeStatus"]?.scalarString
                                       ?? obj["status"]?.scalarString,
                         appChannel: obj["appChannel"]?.scalarString)
