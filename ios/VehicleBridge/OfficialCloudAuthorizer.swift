@@ -488,16 +488,31 @@ public actor OfficialCloudAuthorizer {
         let tboxVersion = session.vehicle.tboxVersion.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !vin.isEmpty, !tboxVersion.isEmpty else { throw OfficialCloudError.missingVehicle }
         let serial = try await triggerTelemetrySerial(session: session, tboxVersion: tboxVersion, generation: generation)
+        // A serial can arrive before the snapshot. Keep all extra reads within the original poll budget.
+        var delay: Int64 = 1500
+        var extraReads = 0
         for index in 0..<maximumPolls {
             try checkTelemetrySession(session, generation: generation)
-            if index > 0 { try await clock.sleep(milliseconds: 1200) }
+            try await clock.sleep(milliseconds: delay)
             try checkTelemetrySession(session, generation: generation)
             let params = OfficialCloudObject(strings: [
                 ("vin", vin), ("energyType", session.vehicle.energyType),
                 ("tboxVersion", tboxVersion), ("requestSerial", serial),
                 ("version", session.appVersion), ("support", session.support ?? "")])
-            let object = try await telemetryRequest(params: params, session: session,
+            let object: OfficialCloudObject
+            do {
+                object = try await telemetryRequest(params: params, session: session,
                                                     generation: generation, round: index + 1)
+            } catch let issue as OfficialCloudIssue {
+                // 29 has no confirmed meaning. Never repeat the trigger or a vehicle command.
+                guard issue.category == "business:29", extraReads < 2, index + 1 < maximumPolls,
+                      let hint = issue.telemetryHint, [.absent, .waiting, .unrecognized].contains(hint)
+                else { throw issue }
+                extraReads += 1
+                delay = extraReads == 1 ? 2500 : 5000
+                continue
+            }
+            delay = 1200
             let time = Int64(object["time"]?.scalarString ?? "") ?? 0
             guard time > 0 else { continue }
             func number(_ aliases: [String]) -> Double? {
@@ -523,23 +538,27 @@ public actor OfficialCloudAuthorizer {
     private func telemetryRequest(params: OfficialCloudObject, session: OfficialAuthorizationSession,
                                   generation: UInt64, round: Int? = nil) async throws -> OfficialCloudObject {
         let stage = round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
+        func validateResponse(_ object: OfficialCloudObject, layer: OfficialCloudIssue.TelemetryLayer) throws {
+            guard let code = object["code"]?.scalarString, !code.isEmpty, code != "0" else { return }
+            let numeric = (1...8).contains(code.utf8.count) && code.utf8.allSatisfy { (48...57).contains($0) }
+            let safeCode = numeric ? code : "unknown"
+            throw OfficialCloudIssue(stage: stage, category: "business:\(safeCode)", round: round,
+                                     telemetryHint: .init(response: object), telemetryLayer: layer)
+        }
         do {
-            let object = try await controlRequest(path: "watch/vehicleInfo/vehicle/\(stage)",
-                                                  params: params, session: session)
+            let request = try makeControlRequest(path: "watch/vehicleInfo/vehicle/\(stage)", params: params, session: session)
+            let response = try await transport.send(request)
             try checkTelemetrySession(session, generation: generation)
-            if let code = object["code"]?.scalarString, !code.isEmpty, code != "0" {
-                throw OfficialCloudError.business(code: code, message: "")
-            }
+            let envelope = try unpackEnvelope(response)
+            try validateResponse(envelope, layer: .envelope)
+            let object = try controlObject(envelope, session: session)
+            try validateResponse(object, layer: .payload)
             return object
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try checkTelemetrySession(session, generation: generation)
-            if case OfficialCloudError.business(let code, _) = error {
-                let numeric = (1...8).contains(code.utf8.count) && code.utf8.allSatisfy { (48...57).contains($0) }
-                let safeCode = numeric ? code : "unknown"
-                throw OfficialCloudIssue(stage: stage, category: "business:\(safeCode)", round: round)
-            }
+            if let issue = error as? OfficialCloudIssue { throw issue }
             throw OfficialCloudIssue.sanitized(error, stage: stage, round: round)
         }
     }
@@ -769,6 +788,14 @@ public actor OfficialCloudAuthorizer {
     }
 
     private func controlEnvelope(_ response: OfficialCloudHTTPResponse) throws -> OfficialCloudObject {
+        let envelope = try unpackEnvelope(response)
+        if let code = envelope["code"]?.scalarString, !code.isEmpty, code != "0" {
+            throw OfficialCloudError.business(code: code, message: "")
+        }
+        return envelope
+    }
+
+    private func unpackEnvelope(_ response: OfficialCloudHTTPResponse) throws -> OfficialCloudObject {
         guard (200...299).contains(response.statusCode) else { throw OfficialCloudError.httpStatus(response.statusCode) }
         guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
         let raw = String(decoding: response.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -779,9 +806,6 @@ public actor OfficialCloudAuthorizer {
             } else { envelope = outer }
         } else {
             envelope = try OfficialCloudWireAdapter.parseObject(codec.open(raw))
-        }
-        if let code = envelope["code"]?.scalarString, !code.isEmpty, code != "0" {
-            throw OfficialCloudError.business(code: code, message: "")
         }
         return envelope
     }

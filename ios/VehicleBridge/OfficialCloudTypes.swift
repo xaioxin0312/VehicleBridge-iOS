@@ -101,8 +101,37 @@ public struct OfficialCloudIssue: Error, Sendable, Equatable {
     public let stage: String
     public let category: String
     public let round: Int?
-    public init(stage: String, category: String, round: Int? = nil) {
+    public enum TelemetryHint: String, Sendable {
+        case waiting = "结果尚未就绪"
+        case throttled = "请求频繁，请稍后再试"
+        case authorization = "请检查云端授权"
+        case parameters = "请求参数有误"
+        case offline = "车辆离线"
+        case unrecognized = "未识别的云端提示"
+        case absent = "云端未附说明"
+
+        init(response: OfficialCloudObject) {
+            let text = ["message", "msg", "errorMessage", "errorMsg"].compactMap { key -> String? in
+                guard case .string(let value)? = response[key] else { return nil }
+                return String(value.prefix(256)).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }.filter { !$0.isEmpty }.joined(separator: " ")
+            func contains(_ phrases: [String]) -> Bool { phrases.contains { text.contains($0) } }
+            if text.isEmpty { self = .absent }
+            else if contains(["频繁", "限流", "次数上限", "too many requests", "rate limit"]) { self = .throttled }
+            else if contains(["登录失效", "登录过期", "重新登录", "授权过期", "无权限", "未授权", "无权访问", "token失效", "token expired", "unauthorized"]) { self = .authorization }
+            else if contains(["参数错误", "参数异常", "参数不正确", "无效参数", "invalid parameter"]) { self = .parameters }
+            else if contains(["车辆离线", "车辆不在线", "vehicle offline"]) { self = .offline }
+            else if contains(["处理中", "尚未就绪", "结果未返回", "等待车辆", "not ready", "pending"]) { self = .waiting }
+            else { self = .unrecognized }
+        }
+    }
+    public enum TelemetryLayer: String, Sendable { case envelope = "外层", payload = "数据层" }
+    public let telemetryHint: TelemetryHint?
+    public let telemetryLayer: TelemetryLayer?
+    public init(stage: String, category: String, round: Int? = nil,
+                telemetryHint: TelemetryHint? = nil, telemetryLayer: TelemetryLayer? = nil) {
         self.stage = stage; self.category = category; self.round = round
+        self.telemetryHint = telemetryHint; self.telemetryLayer = telemetryLayer
     }
     public static func sanitized(_ error: Error, stage: String, round: Int? = nil) -> Self {
         let category: String

@@ -71,6 +71,19 @@ private struct FastClock: OfficialCloudClock {
     func monotonicMilliseconds() -> Int64 { 1_000 }
     func sleep(milliseconds: Int64) async throws { try Task.checkCancellation() }
 }
+private actor PollClock: OfficialCloudClock {
+    private var waits: [Int64] = []
+    private let onWait: @Sendable (Int) -> Void
+    init(onWait: @escaping @Sendable (Int) -> Void = { _ in }) { self.onWait = onWait }
+    nonisolated func nowMilliseconds() -> Int64 { 1_700_000_000_000 }
+    nonisolated func monotonicMilliseconds() -> Int64 { 1_000 }
+    func sleep(milliseconds: Int64) async throws {
+        try Task.checkCancellation()
+        waits.append(milliseconds)
+        onWait(waits.count)
+    }
+    func delays() -> [Int64] { waits }
+}
 private actor MockTransport: OfficialCloudHTTPTransport {
     enum Reply: Sendable { case json(String), status(Int), network, encrypted(String), changeSession, cancel }
     var replies: [Reply]
@@ -190,8 +203,8 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         return session
     }
     private static func authorizer(_ transport: OfficialCloudHTTPTransport, _ box: SessionBox,
-                           codec: OfficialCloudOuterCodec = PlainOuter()) -> OfficialCloudAuthorizer {
-        OfficialCloudAuthorizer(transport: transport, clock: FastClock(), codec: codec,
+                           codec: OfficialCloudOuterCodec = PlainOuter(), clock: OfficialCloudClock = FastClock()) -> OfficialCloudAuthorizer {
+        OfficialCloudAuthorizer(transport: transport, clock: clock, codec: codec,
                                 sessionLoader: { box.get() }, sessionSaver: { box.save($0) })
     }
     static func submit(_ client: OfficialCloudAuthorizer, _ session: OfficialAuthorizationSession,
@@ -433,8 +446,8 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             let empty: MockTransport.Reply = .encrypted(#"{"time":1700000000}"#)
             let scenarios: [([MockTransport.Reply], Int?, String)] = [
                 ([.json(#"{"code":29,"message":"private"}"#)], nil, "business:29"),
-                ([trigger, .json(#"{"code":"29"}"#)], 1, "business:29"),
-                ([trigger, empty, .encrypted(#"{"code":29,"time":1700000000,"oilPercent":45}"#)], 2, "business:29"),
+                ([trigger, .json(#"{"code":"30"}"#)], 1, "business:30"),
+                ([trigger, empty, .encrypted(#"{"code":29,"message":"车辆离线","time":1700000000,"oilPercent":45}"#)], 2, "business:29"),
                 ([.encrypted(#"{"code":"TESTVIN1234567890","requestSerial":"private"}"#)], nil, "business:unknown"),
                 ([trigger, empty, empty, empty], 3, "noMeasurements")
             ]
@@ -447,7 +460,11 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
                     throw Failure(message: "expected telemetry failure")
                 } catch let issue as OfficialCloudIssue {
                     let stage = round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
-                    try expect(issue == OfficialCloudIssue(stage: stage, category: category, round: round), "sanitized telemetry stage and poll count")
+                    try expect(issue.stage == stage && issue.category == category && issue.round == round, "sanitized telemetry stage and poll count")
+                    if category == "business:29" {
+                        try expect(issue.telemetryHint == (round == nil ? .unrecognized : .offline), "fixed hints only")
+                        try expect(issue.telemetryLayer == (round == nil ? .envelope : .payload), "error response layer")
+                    }
                 }
                 let paths = await transport.allRequests().map { $0.url!.lastPathComponent }
                 try expect(paths == ["vehicleRealTimeRequest"] + Array(repeating: "vehicleRealTimeResult", count: round ?? 0), "bounded telemetry with no replay")
@@ -460,6 +477,58 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             try expect(result.oilPercent == 0 && result.elecPercent == 0 && result.evEnduranceKm == nil, "skip timestamp-only, keep valid zeros and missing range")
             try expect(await transport.allRequests().count == 3, "one trigger and two polls")
             pass("timestamp-only telemetry waits for usable partial readings including zero")
+        }
+        do {
+            let pending: MockTransport.Reply = .json(#"{"code":29}"#)
+            let ready: MockTransport.Reply = .encrypted(#"{"time":1700000001,"oilPercent":42}"#)
+            for first in [pending, .encrypted(#"{"code":29,"message":"处理中"}"#), .json(#"{"code":29,"message":"unknown"}"#)] {
+                let clock = PollClock()
+                let transport = MockTransport([trigger, first, ready], session: session)
+                let client = authorizer(transport, SessionBox(session), clock: clock)
+                let result = try await client.fetchVehicleStatus(authorizationID: session.id)
+                try expect(result.oilPercent == 42, "recover after 29")
+                try expect(await clock.delays() == [1500, 2500], "first retry delay")
+                let requests = await transport.allRequests()
+                try expect(requests.map { $0.url!.lastPathComponent } == ["vehicleRealTimeRequest", "vehicleRealTimeResult", "vehicleRealTimeResult"], "one trigger across retries")
+                for request in requests.dropFirst() {
+                    let params = try decoded(request, session: session)
+                    try expect(params["requestSerial"]?.scalarString == "real-serial" && params["vin"]?.scalarString == session.resolvedVIN, "reuse original serial and VIN")
+                }
+            }
+            pass("telemetry recovers after transient 29 using the original serial and VIN")
+            let cases: [(String, OfficialCloudIssue.TelemetryHint, Int, [Int64])] = [
+                ("", .absent, 6, [1500, 2500, 5000]), ("", .absent, 2, [1500, 2500]),
+                ("车辆离线", .offline, 6, [1500]), ("请求频繁", .throttled, 6, [1500]),
+                ("授权过期", .authorization, 6, [1500]), ("参数错误", .parameters, 6, [1500])
+            ]
+            for (message, hint, limit, waits) in cases {
+                let clock = PollClock()
+                let reply: MockTransport.Reply = message.isEmpty ? pending : .json(#"{"code":29,"message":"\#(message)"}"#)
+                let transport = MockTransport([trigger] + Array(repeating: reply, count: waits.count), session: session)
+                let client = authorizer(transport, SessionBox(session), clock: clock)
+                do {
+                    _ = try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: limit)
+                    throw Failure(message: "expected terminal 29")
+                } catch let issue as OfficialCloudIssue {
+                    try expect(issue.category == "business:29" && issue.round == waits.count && issue.telemetryHint == hint, "terminal 29 classification and poll count")
+                }
+                try expect(await clock.delays() == waits, "bounded retry delays")
+                try expect(await transport.allRequests().count == waits.count + 1, "stop at retry or poll limit")
+            }
+            pass("telemetry caps 29 retries and stops on explicit terminal hints")
+            let box = SessionBox(session)
+            let replacement = try fixture()
+            let clock = PollClock { if $0 == 2 { box.set(replacement) } }
+            let transport = MockTransport([trigger, pending, ready], session: session)
+            let client = authorizer(transport, box, clock: clock)
+            do {
+                _ = try await client.fetchVehicleStatus(authorizationID: session.id)
+                throw Failure(message: "expected stale session during backoff")
+            } catch OfficialCloudError.staleAuthorization { }
+            try expect(await transport.allRequests().count == 2, "no retry after replacement")
+            try expect(box.get() == replacement, "keep replacement session")
+            try expect(!(await client.isRunning), "release lock on replacement")
+            pass("session replacement during telemetry backoff prevents stale reads")
         }
         do {
             var conflicting = session

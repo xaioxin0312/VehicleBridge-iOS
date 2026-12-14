@@ -600,7 +600,10 @@ struct DmVehicleView: View {
                 } else {
                     let stage = issue.round.map { "第 \($0) 次查询车况" }
                         ?? (issue.stage == "vehicleRealTimeRequest" ? "发起车况请求" : "读取车况")
-                    cloudDataStatus = "\(stage)失败（\(issue.category)）\(previous)"
+                    let detail = [issue.telemetryLayer?.rawValue, issue.telemetryHint?.rawValue]
+                        .compactMap { $0 }.joined(separator: " · ")
+                    let hint = detail.isEmpty ? "" : " · \(detail)"
+                    cloudDataStatus = "\(stage)失败（\(issue.category)）\(hint)\(previous)"
                 }
             }
         } catch {
