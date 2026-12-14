@@ -97,12 +97,59 @@ public enum OfficialCloudError: Error, Equatable, Sendable, LocalizedError {
 }
 
 /// Diagnostic events intentionally carry no tokens, passwords, raw responses or key bytes.
-public struct OfficialCloudIssue: Sendable, Equatable {
+public struct OfficialCloudIssue: Error, Sendable, Equatable {
     public let stage: String
     public let category: String
     public let round: Int?
-    public init(stage: String, category: String, round: Int? = nil) {
+    public enum TelemetryHint: String, Sendable {
+        case waiting = "结果尚未就绪"
+        case throttled = "请求频繁，请稍后再试"
+        case authorization = "请检查云端授权"
+        case parameters = "请求参数有误"
+        case offline = "车辆离线"
+        case unrecognized = "未识别的云端提示"
+        case absent = "云端未附说明"
+
+        init(response: OfficialCloudObject) {
+            let text = ["message", "msg", "errorMessage", "errorMsg"].compactMap { key -> String? in
+                guard case .string(let value)? = response[key] else { return nil }
+                return String(value.prefix(256)).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            }.filter { !$0.isEmpty }.joined(separator: " ")
+            func contains(_ phrases: [String]) -> Bool { phrases.contains { text.contains($0) } }
+            if text.isEmpty { self = .absent }
+            else if contains(["频繁", "限流", "次数上限", "too many requests", "rate limit"]) { self = .throttled }
+            else if contains(["登录失效", "登录过期", "重新登录", "授权过期", "无权限", "未授权", "无权访问", "token失效", "token expired", "unauthorized"]) { self = .authorization }
+            else if contains(["参数错误", "参数异常", "参数不正确", "无效参数", "invalid parameter"]) { self = .parameters }
+            else if contains(["车辆离线", "车辆不在线", "vehicle offline"]) { self = .offline }
+            else if contains(["处理中", "尚未就绪", "结果未返回", "等待车辆", "not ready", "pending"]) { self = .waiting }
+            else { self = .unrecognized }
+        }
+    }
+    public enum TelemetryLayer: String, Sendable { case envelope = "外层", payload = "数据层" }
+    public let telemetryHint: TelemetryHint?
+    public let telemetryLayer: TelemetryLayer?
+    /// 服务端返回的原始说明文本（已截断、已过滤控制字符）。
+    /// 仅用于把 code 未知时的排查从“猜”变成“看”，不含 token/密钥。
+    public let serverText: String?
+    public init(stage: String, category: String, round: Int? = nil,
+                telemetryHint: TelemetryHint? = nil, telemetryLayer: TelemetryLayer? = nil,
+                serverText: String? = nil) {
         self.stage = stage; self.category = category; self.round = round
+        self.telemetryHint = telemetryHint; self.telemetryLayer = telemetryLayer
+        self.serverText = serverText
+    }
+    /// 从响应里抽取可直接展示的服务端说明，去掉控制字符并限制长度。
+    public static func diagnosisText(_ response: OfficialCloudObject) -> String? {
+        let keys = ["message", "msg", "errorMessage", "errorMsg", "errorCode", "detail", "desc"]
+        let parts = keys.compactMap { key -> String? in
+            guard let value = response[key]?.scalarString else { return nil }
+            let cleaned = value.unicodeScalars
+                .filter { $0.value >= 0x20 && $0.value != 0x7F }
+                .map(String.init).joined()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleaned.isEmpty ? nil : String(cleaned.prefix(200))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " / ")
     }
     public static func sanitized(_ error: Error, stage: String, round: Int? = nil) -> Self {
         let category: String
@@ -357,7 +404,37 @@ public struct OfficialCloudBrief: Sendable, Equatable {
     public let association: OfficialCloudVehicleAssociation
     public let requestSerial: String
     public let snapshotTimeSeconds: Int64
+    /// Android reads the vehicle telemetry fields directly from the decrypted result object.
     public let vehicle: OfficialCloudObject
     public let hvac: OfficialCloudObject?
     public let receivedAtMilliseconds: Int64
+}
+
+public struct OfficialCloudTelemetry: Sendable, Equatable, Codable {
+    public let snapshotTimeSeconds: Int64
+    public let elecPercent: Double?
+    public let evEnduranceKm: Double?
+    public let oilPercent: Double?
+    public let oilEnduranceKm: Double?
+    public let totalMileageKm: Double?
+    public let hybridMileageKm: Double?
+    public let receivedAtMilliseconds: Int64
+
+    var hasMeasurements: Bool {
+        elecPercent != nil || evEnduranceKm != nil || oilPercent != nil || oilEnduranceKm != nil
+            || totalMileageKm != nil || hybridMileageKm != nil
+    }
+
+    public init(snapshotTimeSeconds: Int64, elecPercent: Double?, evEnduranceKm: Double?,
+                oilPercent: Double?, oilEnduranceKm: Double?, totalMileageKm: Double?,
+                hybridMileageKm: Double?, receivedAtMilliseconds: Int64) {
+        self.snapshotTimeSeconds = snapshotTimeSeconds
+        self.elecPercent = elecPercent
+        self.evEnduranceKm = evEnduranceKm
+        self.oilPercent = oilPercent
+        self.oilEnduranceKm = oilEnduranceKm
+        self.totalMileageKm = totalMileageKm
+        self.hybridMileageKm = hybridMileageKm
+        self.receivedAtMilliseconds = receivedAtMilliseconds
+    }
 }

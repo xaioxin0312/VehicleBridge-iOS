@@ -3,8 +3,12 @@ import SwiftUI
 /// Keep the iOS version shown in settings/about tied to the installed bundle.
 enum DmAppInfo {
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "--"
+        return "\(version) (Build \(build))"
     }
+
+    static let releaseNotes = "• 修正车辆资料解析：不再把数值字段误当作车型，车型/品牌/车牌按协议精确键取值并校验。\n\n• 云端读数缺少上报时间时不再整条丢弃，改为保留并标注“收到于 本机时间”。\n\n• 车况失败时显示服务端原文与两步回退结果，不再只给出“未识别的云端提示”。\n\n• 回退读取不再被自身运行状态挡住；授权/限流为终态时立即停止重试。\n\n• 扫码通道需要车辆在线；离线取数依赖账号通道，本版尚未接入，见关于页说明。\n\n• 设置、关于和钥匙页同步显示版本号和构建号。"
 }
 
 // MARK: - 迪联管家设计系统（双主题）
