@@ -208,7 +208,7 @@ struct DmAboutView: View {
                         VStack(spacing: 8) {
                             Image(systemName: "car.side.fill").font(.system(size: 44)).foregroundColor(t.accent)
                             Text("迪联管家 iOS").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
-                            Text("版本 v1.26.1208（iOS 移植 \(DmAppInfo.version)）")
+                            Text("版本 \(DmAppInfo.version)")
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }.frame(maxWidth: .infinity)
                     }

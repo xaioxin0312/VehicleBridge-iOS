@@ -152,10 +152,14 @@ public struct OfficialCloudSessionSummary: Sendable, Equatable {
     public let association: OfficialCloudVehicleAssociation?
     public let hasToken: Bool
     public let hasCloudPassword: Bool
+    public let canReadVehicleData: Bool
     public let canControl: Bool
     public let maskedVIN: String
     public let model: String
     public let alias: String
+    public let plate: String
+    public let energyType: String
+    public let vehicleBrand: String
 }
 
 // MARK: - 官方云扫码授权客户端
@@ -201,6 +205,8 @@ public actor OfficialCloudAuthorizer {
     /// 最近一次响应的可读预览，用于诊断（不含密钥）
     private var lastResponsePreview = ""
     private var lastEnvelopePreview = ""
+    /// 已取得的最新快照秒数；用于判定服务端返回的快照是否陈旧（安卓 brief 的 minTimeMs 语义）。
+    private var newestSnapshotSeconds: Int64?
 
     /// 与原版一致：reqTimestamp = 本地时间 + timeBase
     private func nowTimestamp() -> String { String(clock.nowMilliseconds() + timeBase) }
@@ -445,6 +451,18 @@ public actor OfficialCloudAuthorizer {
 
     // MARK: - Manual cloud control (phone-cloud-disassembly:1440–1648, 5485–6083)
 
+    /// 摘要出口统一过滤明显无效的车型/别名字段。
+    /// Build 6 曾把 durationType=2 之类数值写进 model 并持久化，旧会话会一直显示 "2"；
+    /// 这里在出口处丢弃，不依赖用户重新授权。
+    private func displayableModel(_ raw: String, vin: String) -> String {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.count > 1, value.count <= 64 else { return "" }
+        if !vin.isEmpty, value.uppercased() == vin.uppercased() { return "" }
+        if value.allSatisfy({ $0.isNumber || $0 == "." }) { return "" }
+        guard value.filter({ $0.isLetter }).count >= 2 else { return "" }
+        return value
+    }
+
     public func storedSessionSummary() throws -> OfficialCloudSessionSummary? {
         guard let session = try sessionLoader() else { return nil }
         let vin = session.resolvedVIN
@@ -452,10 +470,194 @@ public actor OfficialCloudAuthorizer {
         let validated = session.vehicleAssociation.flatMap {
             try? controlSession(authorizationID: session.id, association: $0)
         }
+        let canReadVehicleData = session.isTokenReady && !vin.isEmpty
+            && !session.vehicle.tboxVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return OfficialCloudSessionSummary(authorizationID: session.id, association: session.vehicleAssociation,
             hasToken: session.isTokenReady, hasCloudPassword: !(session.cloudPassWord ?? "").isEmpty,
+            canReadVehicleData: canReadVehicleData,
             canControl: validated != nil && !(session.cloudPassWord ?? "").isEmpty,
-            maskedVIN: masked, model: session.vehicle.model, alias: session.vehicle.alias)
+            maskedVIN: masked, model: displayableModel(session.vehicle.model, vin: vin),
+            alias: displayableModel(session.vehicle.alias, vin: vin),
+            plate: session.vehicle.plate, energyType: session.vehicle.energyType,
+            vehicleBrand: session.vehicleBrand ?? "")
+    }
+
+    /// Read cloud telemetry without requiring the command-only account identifier or password.
+    public func fetchVehicleStatus(authorizationID: UUID, maximumPolls: Int = 6) async throws -> OfficialCloudTelemetry {
+        while running {
+            try Task.checkCancellation()
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try Task.checkCancellation()
+        guard (1...10).contains(maximumPolls) else { throw OfficialCloudError.invalidField("maximumPolls") }
+        running = true
+        defer { running = false }
+        let generation = operationGeneration
+        guard let session = try sessionLoader() else { throw OfficialCloudError.missingToken }
+        try session.validate()
+        guard session.id == authorizationID else { throw OfficialCloudError.staleAuthorization }
+        guard session.isTokenReady else { throw OfficialCloudError.missingToken }
+        let vin = session.resolvedVIN.trimmingCharacters(in: .whitespacesAndNewlines)
+        let vehicleVIN = session.vehicle.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard vehicleVIN.isEmpty || vehicleVIN == vin else { throw OfficialCloudError.vehicleMismatch }
+        let tboxVersion = session.vehicle.tboxVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !vin.isEmpty, !tboxVersion.isEmpty else { throw OfficialCloudError.missingVehicle }
+        var serial = try await triggerTelemetrySerial(session: session, tboxVersion: tboxVersion, generation: generation)
+        // A serial can arrive before the snapshot. Keep all extra reads within the original poll budget.
+        var delay: Int64 = 1500
+        var extraReads = 0
+        var staleSnapshots = 0
+        var retriggered = false
+        for index in 0..<maximumPolls {
+            try checkTelemetrySession(session, generation: generation)
+            try await clock.sleep(milliseconds: delay)
+            try checkTelemetrySession(session, generation: generation)
+            let params = OfficialCloudObject(strings: [
+                ("vin", vin), ("energyType", session.vehicle.energyType),
+                ("tboxVersion", tboxVersion), ("requestSerial", serial),
+                ("version", session.appVersion), ("support", session.support ?? "")])
+            let object: OfficialCloudObject
+            do {
+                object = try await telemetryRequest(params: params, session: session,
+                                                    generation: generation, round: index + 1)
+            } catch let issue as OfficialCloudIssue {
+                // 29 has no confirmed meaning. Never repeat the trigger or a vehicle command.
+                guard issue.category == "business:29", extraReads < 2, index + 1 < maximumPolls,
+                      let hint = issue.telemetryHint, [.absent, .waiting, .unrecognized].contains(hint)
+                else { throw issue }
+                extraReads += 1
+                delay = extraReads == 1 ? 2500 : 5000
+                continue
+            }
+            delay = 1200
+            if let result = try measurement(object, vin: vin) { return result }
+            // 安卓 brief$2：快照 time 早于要求即判为陈旧，丢弃并换新串号重触发一次。
+            // minTimeMs 默认 0，只有服务端给出更早快照且已存在更新读数时才会走到这里。
+            let stamp = Int64(object["time"]?.scalarString ?? "") ?? 0
+            if stamp > 0, let known = newestSnapshotSeconds, stamp < known,
+               !retriggered, index + 1 < maximumPolls {
+                staleSnapshots += 1
+                retriggered = true
+                serial = try await triggerTelemetrySerial(session: session, tboxVersion: tboxVersion,
+                                                          generation: generation)
+                delay = 1200
+                continue
+            }
+        }
+        throw OfficialCloudIssue(stage: "vehicleRealTimeResult", category: "noMeasurements",
+                                 round: maximumPolls, serverText: staleSnapshots > 0
+                                     ? "车况全是陈旧快照（丢弃 \(staleSnapshots) 次）" : nil)
+    }
+
+    private func measurement(_ object: OfficialCloudObject, vin: String, requireVIN: Bool = false) throws -> OfficialCloudTelemetry? {
+        let identities = Set(deepStrings(in: object, aliases: ["vin", "vehicleVin", "frameNo", "vehicleNo"]))
+        guard identities.isEmpty ? !requireVIN : identities == Set([vin]) else { throw OfficialCloudError.vehicleMismatch }
+        // time 缺失不再直接判为无读数：部分回传只带指标不带时间戳。
+        // 此时用 0 表示“时间未知”，由界面显式标注，避免把可用数据整条丢掉。
+        var time: Int64 = 0
+        if let raw = object["time"]?.scalarString ?? deepFirstString(in: object, aliases: ["time"]),
+           let stamp = Int64(raw), stamp > 0 {
+            let normalized = stamp >= 100_000_000_000 ? stamp / 1000 : stamp
+            if normalized < 32_503_680_000 { time = normalized }
+        }
+        func number(_ aliases: [String]) -> Double? {
+            for alias in aliases {
+                for raw in deepStrings(in: object, aliases: [alias]) {
+                    if let value = Double(raw), value.isFinite, value >= 0,
+                   !alias.hasSuffix("Percent") || value <= 100 { return value }
+                }
+            }
+            return nil
+        }
+        let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
+            elecPercent: number(["elecPercent"]),
+            evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
+            oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
+            totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
+            receivedAtMilliseconds: clock.nowMilliseconds())
+        guard telemetry.hasMeasurements else { return nil }
+        if time > 0 { newestSnapshotSeconds = max(newestSnapshotSeconds ?? 0, time) }
+        return telemetry
+    }
+
+    /// 回退读取：不要求 running 为空。
+    /// 主查询在抛错后已经通过 defer 释放 running，但如果上层先拿到 issue 再调用，仍可能撞上残留标志；
+    /// 这里只校验会话身份与 generation，避免回退被自身状态静默挡住。
+    func reportedStatus(for summary: OfficialCloudSessionSummary, metadata: Bool) async throws -> OfficialCloudTelemetry? {
+        try Task.checkCancellation()
+        guard let session = try sessionLoader(), session.id == summary.authorizationID,
+              session.isTokenReady, let association = session.vehicleAssociation, association == summary.association
+        else { throw OfficialCloudError.staleAuthorization }
+        try session.validate()
+        let vin = association.vin
+        let declared = session.vehicle.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !vin.isEmpty, declared.isEmpty || declared == vin else { throw OfficialCloudError.vehicleMismatch }
+        let generation = operationGeneration
+        let object: OfficialCloudObject
+        if metadata {
+            object = try await request(path: Path.vehicleInfo, session: session, extra: [], mode: .login)
+        } else {
+            object = try await telemetryRequest(params: OfficialCloudObject(strings: [("vin", vin)]),
+                                                session: session, generation: generation, statusNow: true)
+        }
+        try checkTelemetrySession(session, generation: generation)
+        let code = object["code"]?.scalarString ?? ""
+        if !code.isEmpty, code != "0" {
+            // 外层已放行的对象仍可能带数据层业务码，这里保留说明供上层展示。
+            return nil
+        }
+        return try measurement(object, vin: vin, requireVIN: metadata)
+    }
+
+    // Only read-only vehicle status calls attach a poll number and check the decoded payload.
+    private func telemetryRequest(params: OfficialCloudObject, session: OfficialAuthorizationSession,
+                                  generation: UInt64, round: Int? = nil, statusNow: Bool = false) async throws -> OfficialCloudObject {
+        let stage = statusNow ? "getStatusNow" : round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
+        func validateResponse(_ object: OfficialCloudObject, layer: OfficialCloudIssue.TelemetryLayer) throws {
+            guard let code = object["code"]?.scalarString, !code.isEmpty, code != "0" else { return }
+            let numeric = (1...8).contains(code.utf8.count) && code.utf8.allSatisfy { (48...57).contains($0) }
+            let safeCode = numeric ? code : "unknown"
+            throw OfficialCloudIssue(stage: stage, category: "business:\(safeCode)", round: round,
+                                     telemetryHint: .init(response: object), telemetryLayer: layer,
+                                     serverText: OfficialCloudIssue.diagnosisText(object))
+        }
+        do {
+            let request = try makeControlRequest(path: statusNow ? "watch/control/rc/getStatusNow" : "watch/vehicleInfo/vehicle/\(stage)", params: params, session: session)
+            let response = try await transport.send(request)
+            try checkTelemetrySession(session, generation: generation)
+            let envelope = try unpackEnvelope(response)
+            try validateResponse(envelope, layer: .envelope)
+            let object = try controlObject(envelope, session: session)
+            try validateResponse(object, layer: .payload)
+            return object
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try checkTelemetrySession(session, generation: generation)
+            if let issue = error as? OfficialCloudIssue { throw issue }
+            throw OfficialCloudIssue.sanitized(error, stage: stage, round: round)
+        }
+    }
+
+    private func triggerTelemetrySerial(session: OfficialAuthorizationSession, tboxVersion: String,
+                                        generation: UInt64) async throws -> String {
+        try checkTelemetrySession(session, generation: generation)
+        let vin = session.resolvedVIN.trimmingCharacters(in: .whitespacesAndNewlines)
+        let params = OfficialCloudObject(strings: [
+            ("vin", vin), ("energyType", session.vehicle.energyType),
+            ("version", session.appVersion), ("tboxVersion", tboxVersion)])
+        let object = try await telemetryRequest(params: params, session: session, generation: generation)
+        guard let serial = object["requestSerial"]?.scalarString,
+              !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw OfficialCloudIssue(stage: "vehicleRealTimeRequest", category: "missingRequestSerial")
+        }
+        return serial
+    }
+
+    private func checkTelemetrySession(_ session: OfficialAuthorizationSession, generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard generation == operationGeneration else { throw CancellationError() }
+        guard let current = try sessionLoader(), current == session else { throw OfficialCloudError.staleAuthorization }
     }
 
     /// Cooperative cancellation. A transport already sending a POST may still deliver it.
@@ -662,6 +864,14 @@ public actor OfficialCloudAuthorizer {
     }
 
     private func controlEnvelope(_ response: OfficialCloudHTTPResponse) throws -> OfficialCloudObject {
+        let envelope = try unpackEnvelope(response)
+        if let code = envelope["code"]?.scalarString, !code.isEmpty, code != "0" {
+            throw OfficialCloudError.business(code: code, message: "")
+        }
+        return envelope
+    }
+
+    private func unpackEnvelope(_ response: OfficialCloudHTTPResponse) throws -> OfficialCloudObject {
         guard (200...299).contains(response.statusCode) else { throw OfficialCloudError.httpStatus(response.statusCode) }
         guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
         let raw = String(decoding: response.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -672,9 +882,6 @@ public actor OfficialCloudAuthorizer {
             } else { envelope = outer }
         } else {
             envelope = try OfficialCloudWireAdapter.parseObject(codec.open(raw))
-        }
-        if let code = envelope["code"]?.scalarString, !code.isEmpty, code != "0" {
-            throw OfficialCloudError.business(code: code, message: "")
         }
         return envelope
     }
@@ -786,8 +993,19 @@ public actor OfficialCloudAuthorizer {
                 includeSession: false,
                 includeChannel: true)
         case .login:
-            // bodyLoginParams()：登录态，key=encryToken，includeSession=true
-            let params = watchInfoParams(session: session, extra: extra)
+            // 安卓 bodyLoginParams=0x295698：params 只有 appVersion / softType，
+            // 外加非空时的 terminalType；不含 watchModel/watchBrand/watchName/watchOs。
+            // 之前误用 watchInfoParams，把 watch 身份字段一起塞进登录态请求，
+            // 服务端按登录态校验参数即返回 business:273（getVehicleInfo 失败）。
+            var params = OfficialCloudObject(strings: [
+                ("appVersion", session.appVersion),
+                ("softType", session.softType),
+            ])
+            if let terminal = session.terminalType?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !terminal.isEmpty {
+                params["terminalType"] = .string(terminal)
+            }
+            for (k, v) in extra { params[k] = v }
             body = try OfficialCloudWireAdapter.bodyParams(
                 params,
                 session: session,
@@ -797,7 +1015,7 @@ public actor OfficialCloudAuthorizer {
                 includeSession: true,
                 includeChannel: true)
         }
-        var req = makeRequest(path: path, session: session, body: body)
+        let req = makeRequest(path: path, session: session, body: body)
 
         let response = try await transport.send(req)
         guard (200...299).contains(response.statusCode) else {
@@ -921,30 +1139,94 @@ public actor OfficialCloudAuthorizer {
         session.identifierType = obj["identifierType"]?.scalarString
         session.objective = obj["objective"]?.scalarString
         session.vehicleBrand = obj["vehicleBrand"]?.scalarString
+        session.support = obj["support"]?.scalarString
+        // 安卓 getToken=0x296730 还会写回这三个字段，它们随后参与车况请求参数：
+        //   appVersion -> vehicleRealTimeRequest/Result 的 version
+        //   softType / terminalType -> bodyLoginParams
+        // 之前漏写，导致车况请求 version 恒为本地默认 "470"，与服务端登记的版本不一致。
+        if let value = obj["appVersion"]?.scalarString, !value.isEmpty { session.appVersion = value }
+        if let value = obj["softType"]?.scalarString, !value.isEmpty { session.softType = value }
+        if let value = obj["terminalType"]?.scalarString, !value.isEmpty { session.terminalType = value }
         if let channel = obj["appChannel"]?.scalarString, !channel.isEmpty { session.appChannel = channel }
         guard session.isTokenReady else { throw OfficialCloudError.missingToken }
     }
 
+    /// 车辆资料字段只按协议里真实存在的键取值。
+    /// 原实现用 type/model/energy 这类过宽别名做深度遍历，会把 durationType=2 之类的字段当成车型，
+    /// 于是「车型」显示成 "2"、后续「车辆资料」通道因缺少 time 被判为无读数。这里改为精确键 + 值校验。
     private func fetchVehicleInfo(session: inout OfficialAuthorizationSession) async throws -> OfficialCloudObject {
         let obj = try await request(path: Path.vehicleInfo, session: session,
                                     extra: [], mode: .login)
         var vehicle = session.vehicle
-        vehicle.vin = deepFirstString(in: obj, aliases: ["vin", "vehicleVin", "vehicleVIN", "frameNo", "vehicleNo"]) ?? vehicle.vin
-        vehicle.autoType = deepFirstString(in: obj, aliases: ["autoType", "vehicleType", "carType", "type"]) ?? vehicle.autoType
-        vehicle.energyType = deepFirstString(in: obj, aliases: ["energyType", "energy", "powerType"]) ?? vehicle.energyType
-        vehicle.tboxVersion = deepFirstString(in: obj, aliases: ["tboxVersion", "tBoxVersion", "tboxVer"]) ?? vehicle.tboxVersion
-        vehicle.airType = deepFirstString(in: obj, aliases: ["airType", "acType", "airConditionType"]) ?? vehicle.airType
-        vehicle.plate = deepFirstString(in: obj, aliases: ["plate", "plateNo", "licensePlate", "carNumber"]) ?? vehicle.plate
-        vehicle.model = deepFirstString(in: obj, aliases: ["model", "vehicleModel", "carModel", "autoModel"]) ?? vehicle.model
-        vehicle.alias = deepFirstString(in: obj, aliases: ["alias", "vehicleName", "carName", "nickName"]) ?? vehicle.alias
+        let vin = vehicleVin(in: obj) ?? vehicle.vin
+        vehicle.vin = vin
+        if let value = vehicleField(in: obj, aliases: ["autoType"], rejectingEqual: vin) { vehicle.autoType = value }
+        if let value = vehicleField(in: obj, aliases: ["energyType"], rejectingEqual: vin) { vehicle.energyType = value }
+        if let value = vehicleField(in: obj, aliases: ["tboxVersion", "tBoxVersion"], rejectingEqual: vin) { vehicle.tboxVersion = value }
+        if let value = vehicleField(in: obj, aliases: ["airType"], rejectingEqual: vin) { vehicle.airType = value }
+        if let value = vehicleField(in: obj, aliases: ["plateNo", "plate", "licensePlate"], rejectingEqual: vin) { vehicle.plate = value }
+        if let value = vehicleModel(in: obj, vin: vin) { vehicle.model = value }
+        if let value = vehicleField(in: obj, aliases: ["vehicleName", "alias", "nickName"], rejectingEqual: vin) { vehicle.alias = value }
         session.vehicle = vehicle
-        if let objective = deepFirstString(in: obj, aliases: ["objective", "vin", "vehicleVin"]) {
+        if let identifier = deepFirstString(in: obj, aliases: ["identifier", "userIdentifier", "accountIdentifier"]), !identifier.isEmpty {
+            session.identifier = identifier
+        }
+        if let identifierType = deepFirstString(in: obj, aliases: ["identifierType", "userIdentifierType"]), !identifierType.isEmpty {
+            session.identifierType = identifierType
+        }
+        if let objective = deepFirstString(in: obj, aliases: ["objective"]) {
             session.objective = objective
+        } else if session.resolvedVIN.isEmpty,
+                  let vin = deepFirstString(in: obj, aliases: ["vin", "vehicleVin", "vehicleVIN", "frameNo", "vehicleNo"]) {
+            session.objective = vin
         }
         if let brand = deepFirstString(in: obj, aliases: ["vehicleBrand", "brand", "carBrand"]) {
             session.vehicleBrand = brand
         }
         return obj
+    }
+
+    /// VIN 只接受 17 位、字母数字且不含 I/O/Q 的形态；否则返回 nil，不猜测。
+    private func vehicleVin(in object: OfficialCloudObject) -> String? {
+        for key in ["vin", "vehicleVin", "frameNo", "vehicleNo"] {
+            guard let raw = deepFirstString(in: object, aliases: [key]) else { continue }
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard value.count == 17,
+                  value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }),
+                  !value.contains("I"), !value.contains("O"), !value.contains("Q") else { continue }
+            return value
+        }
+        return nil
+    }
+
+    /// 精确键取值：命中别名后仍要过滤明显非该字段的内容（纯数字、空串、与 VIN 相同）。
+    private func vehicleField(in object: OfficialCloudObject,
+                             aliases: [String],
+                             rejectingEqual vin: String) -> String? {
+        for alias in aliases {
+            guard let raw = deepFirstString(in: object, aliases: [alias]) else { continue }
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { continue }
+            if value.uppercased() == vin.uppercased() { continue }
+            guard value.contains(where: { $0.isLetter }) else { continue }
+            return value
+        }
+        return nil
+    }
+
+    /// 车型不接受纯数字与 VIN 前缀式取值；命中这些形态时视为未识别，避免把 "2" 显示成车型。
+    private func vehicleModel(in object: OfficialCloudObject, vin: String) -> String? {
+        for alias in ["autoTypeName", "displayModelName", "modelName", "vehicleModel", "carModel", "autoModel", "model"] {
+            guard let raw = deepFirstString(in: object, aliases: [alias]) else { continue }
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, value.count > 1, value.count <= 64 else { continue }
+            if value.uppercased() == vin.uppercased() { continue }
+            if value.allSatisfy({ $0.isNumber || $0 == "." }) { continue }
+            let letters = value.filter { $0.isLetter }
+            guard letters.count >= 2 else { continue }
+            return value
+        }
+        return nil
     }
 
     private func fetchBleCredentials(session: OfficialAuthorizationSession,

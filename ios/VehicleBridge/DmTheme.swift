@@ -3,8 +3,12 @@ import SwiftUI
 /// Keep the iOS version shown in settings/about tied to the installed bundle.
 enum DmAppInfo {
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "--"
+        return "\(version) (Build \(build))"
     }
+
+    static let releaseNotes = "• 扫码通道修正：getToken 现在会写回服务端返回的 appVersion、softType、terminalType，车况请求不再固定使用本地默认版本号。\n\n• 车况轮询补齐陈旧快照处理：服务端返回比已有读数更早的快照时，丢弃并换新串号重触发一次（与安卓行为一致）。\n\n• 修正车辆资料解析：不再把数值字段误当作车型，车型/品牌/车牌按协议精确键取值并校验。\n\n• 云端读数缺少上报时间时不再整条丢弃，改为保留并标注“收到于 本机时间”。\n\n• 车况失败时显示服务端原文与两步回退结果，不再只给出“未识别的云端提示”。\n\n• 扫码通道需要车辆在线由车机回传；车辆离线时服务端没有车况数据，这属于通道限制。\n\n• 设置、关于和钥匙页同步显示版本号和构建号。"
 }
 
 // MARK: - 迪联管家设计系统（双主题）
