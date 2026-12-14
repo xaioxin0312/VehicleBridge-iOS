@@ -5,6 +5,12 @@ on:
   push:
     paths:
       - 'ios/**'
+      - 'tools/build_ios_review.sh'
+      - 'tools/verify_unsigned_ipa.py'
+      - 'tools/test_verify_unsigned_ipa.py'
+      - 'tools/DmSnapshotContractTest.swift'
+      - 'tools/OfficialCloudControlContractTest.swift'
+      - '.github/workflows/build-check.yml'
 
 jobs:
   build-check:
@@ -13,33 +19,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build for simulator (no signing)
-        run: |
-          cd ios
-          xcodebuild -project VehicleBridge.xcodeproj -scheme VehicleBridge \
-            -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
+      - name: Verify contracts, build simulator and archive, package IPA
+        env:
+          BUILD_OUTPUT_DIR: ${{ runner.temp }}/vehiclebridge-review
+        run: bash tools/build_ios_review.sh
 
-      - name: Build archive (no signing)
-        run: |
-          cd ios
-          xcodebuild -project VehicleBridge.xcodeproj -scheme VehicleBridge \
-            -configuration Release -sdk iphoneos \
-            -archivePath build/VehicleBridge.xcarchive \
-            CODE_SIGNING_ALLOWED=NO archive
-
-      - name: Package unsigned IPA (structure verification only)
-        run: |
-          cd ios
-          APP="build/VehicleBridge.xcarchive/Products/Applications/VehicleBridge.app"
-          mkdir -p Payload
-          cp -R "$APP" Payload/
-          zip -qr VehicleBridge-unsigned.ipa Payload
-          ls -la VehicleBridge-unsigned.ipa
-
-      - name: Upload artifact
+      - name: Upload unsigned IPA and build evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: VehicleBridge-unsigned-ipa
-          path: ios/VehicleBridge-unsigned.ipa
+          name: VehicleBridge-ios-build-review
+          path: |
+            ${{ runner.temp }}/vehiclebridge-review/VehicleBridge-unsigned.ipa
+            ${{ runner.temp }}/vehiclebridge-review/source-manifest.json
+            ${{ runner.temp }}/vehiclebridge-review/build-result.json
+            ${{ runner.temp }}/vehiclebridge-review/build-failure.json
+            ${{ runner.temp }}/vehiclebridge-review/ipa-verification.json
+            ${{ runner.temp }}/vehiclebridge-review/xcode-version.txt
+            ${{ runner.temp }}/vehiclebridge-review/*.log
+          if-no-files-found: warn

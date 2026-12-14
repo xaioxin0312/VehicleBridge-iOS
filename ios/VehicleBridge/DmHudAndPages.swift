@@ -9,10 +9,8 @@ struct DmHudView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var snapshot: DmVehicleSnapshot {
-        var m = DmVehicleSnapshot.empty
-        if let s = mqtt.state { m = DmVehicleSnapshot.from(s) }
-        if let s = local.state { m = m.merged(with: DmVehicleSnapshot.from(s)) }
-        return m
+        DmVehiclePresentation.resolve(mqtt: mqtt.state, mqttReceivedAt: mqtt.receivedAt,
+                                      local: local.state, localReceivedAt: local.receivedAt).snapshot
     }
     private let hudText = Color(hex: 0xf2f5f7)
     private let hudAccent = Color(hex: 0x3fc3ff)
@@ -65,11 +63,11 @@ struct DmHudView: View {
                             Text("限速").font(.system(size: 17)).foregroundColor(hudAccent)
                         }
                         VStack(spacing: 6) {
-                            Text("无名道路").font(.system(size: 20)).foregroundColor(hudText)
-                            Text("进入下一路口").font(.system(size: 14)).foregroundColor(hudAccent.opacity(0.8))
+                            Text("--").font(.system(size: 20)).foregroundColor(hudText)
+                            Text("导航未接入").font(.system(size: 14)).foregroundColor(hudAccent.opacity(0.8))
                         }.frame(maxWidth: .infinity)
                         VStack(spacing: 2) {
-                            Text("300").font(.system(size: 18, weight: .bold)).foregroundColor(.black)
+                            Text("--").font(.system(size: 18, weight: .bold)).foregroundColor(.black)
                                 .frame(width: 55, height: 55)
                                 .background(Circle().fill(Color(hex: 0xffd35c)))
                             Text("米").font(.system(size: 17)).foregroundColor(hudAccent)
@@ -81,7 +79,8 @@ struct DmHudView: View {
                         Label(DmFormat.value(snapshot.soc, unit: "%"), systemImage: "battery.100")
                             .foregroundColor(hudGreen)
                         Spacer()
-                        Text("BT").font(.system(size: 14)).foregroundColor(hudAccent)
+                        Text(mqtt.status == .connected ? "MQTT" : (local.tcpConnected ? "TCP" : "--"))
+                            .font(.system(size: 14)).foregroundColor(hudAccent)
                     }
                     .font(.system(size: 22))
                     .padding(.horizontal, 20).padding(.bottom, 20)
@@ -154,6 +153,9 @@ struct DmCarManageView: View {
 struct DmCloudDataView: View {
     @Environment(\.dm) private var t
     @Environment(\.dismiss) private var dismiss
+    @State private var summary: OfficialCloudSessionSummary?
+    @State private var status = "正在读取本机云会话…"
+    @State private var client = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
 
     var body: some View {
         VStack(spacing: 0) {
@@ -163,17 +165,26 @@ struct DmCloudDataView: View {
                     Text("官方云会话与车况查询")
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    infoRow("授权状态", "未授权")
-                    infoRow("云 Token", "无")
-                    infoRow("控制密码", "无")
-                    infoRow("车辆 VIN", "--")
-                    Text("官方云扫码授权需真实厂家账号会话，当前版本尚未接入。")
-                        .font(DmFont.micro()).foregroundColor(t.warning)
+                    infoRow("授权状态", summary?.hasToken == true ? "本机已保存" : "未授权")
+                    infoRow("云 Token", summary?.hasToken == true ? "已保存（隐藏）" : "无")
+                    infoRow("控制密码", summary?.hasCloudPassword == true ? "已保存（隐藏）" : "无")
+                    infoRow("车辆 VIN", summary?.maskedVIN ?? "--")
+                    infoRow("车型", summary?.model.isEmpty == false ? (summary?.model ?? "--") : "--")
+                    Text(status)
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         .padding(.top, 8)
                 }.padding(16)
             }
         }
         .background(t.bg).navigationBarHidden(true)
+        .task {
+            do {
+                summary = try await client.storedSessionSummary()
+                status = summary == nil ? "请在钥匙页完成官方云扫码授权。" : "仅显示本机保存状态；云端有效性以请求结果为准。"
+            } catch {
+                status = "会话读取失败：\(OfficialCloudIssue.sanitized(error, stage: "summary").category)"
+            }
+        }
     }
     private func infoRow(_ k: String, _ v: String) -> some View {
         DmCardBox(padding: 0) {
@@ -197,7 +208,7 @@ struct DmAboutView: View {
                         VStack(spacing: 8) {
                             Image(systemName: "car.side.fill").font(.system(size: 44)).foregroundColor(t.accent)
                             Text("迪联管家 iOS").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
-                            Text("版本 v1.26.1208（iOS 移植 0.3.0）")
+                            Text("版本 v1.26.1208（iOS 移植 \(DmAppInfo.version)）")
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }.frame(maxWidth: .infinity)
                     }

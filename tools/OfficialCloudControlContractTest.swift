@@ -1,0 +1,615 @@
+// Contract runtime: compile with production Types/WireAdapter/Authorizer.
+// Linux runner transparently substitutes cryptographic primitives only; it does not test AES/Keychain.
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private func expect(_ condition: Bool, _ message: String) throws {
+    if !condition { throw Failure(message: message) }
+}
+private struct Failure: Error { let message: String }
+private struct PlainOuter: OfficialCloudOuterCodec {
+    func seal(_ data: Data, mode: OfficialCloudOuterMode) throws -> String { "TEST:" + data.base64EncodedString() }
+    func open(_ encoded: String) throws -> Data {
+        guard encoded.hasPrefix("TEST:"), let data = Data(base64Encoded: String(encoded.dropFirst(5))) else { throw OfficialCloudError.invalidJSON }
+        return data
+    }
+}
+private struct BrokenOuter: OfficialCloudOuterCodec {
+    func seal(_ data: Data, mode: OfficialCloudOuterMode) throws -> String { throw OfficialCloudError.outerModeUnsupported }
+    func open(_ encoded: String) throws -> Data { throw OfficialCloudError.outerModeUnsupported }
+}
+private final class SessionBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: OfficialAuthorizationSession?
+    private var saved: [OfficialAuthorizationSession] = []
+    init(_ session: OfficialAuthorizationSession?) { value = session }
+    func get() -> OfficialAuthorizationSession? { lock.lock(); defer { lock.unlock() }; return value }
+    func set(_ session: OfficialAuthorizationSession?) { lock.lock(); defer { lock.unlock() }; value = session }
+    func save(_ session: OfficialAuthorizationSession) {
+        lock.lock(); defer { lock.unlock() }
+        saved.append(session); value = session
+    }
+    func saveCount() -> Int { lock.lock(); defer { lock.unlock() }; return saved.count }
+}
+// Event callbacks are @Sendable and may run on a different executor from the test.
+private final class AuthEventLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [String] = []
+    func record(_ event: OfficialQRAuthEvent) {
+        let name: String
+        switch event {
+        case .roundStarted: name = "roundStarted"
+        case .qrReady: name = "qrReady"
+        case .status: name = "status"
+        case .tokenReady: name = "tokenReady"
+        case .materialReady: name = "materialReady"
+        case .materialUnavailable: name = "materialUnavailable"
+        case .issue: name = "issue"
+        case .cancelled: name = "cancelled"
+        }
+        lock.lock(); defer { lock.unlock() }; events.append(name)
+    }
+    func snapshot() -> [String] { lock.lock(); defer { lock.unlock() }; return events }
+}
+// Reentrant observer exercises the production store implementation, not a CAS mock.
+private final class StoreObserver: @unchecked Sendable {
+    private let lock = NSLock()
+    private var store: OfficialCloudSessionStore?
+    private var observations = 0
+    func attach(_ store: OfficialCloudSessionStore) { lock.lock(); defer { lock.unlock() }; self.store = store }
+    func changed() {
+        lock.lock(); let current = store; lock.unlock()
+        _ = try? current?.snapshot() // would deadlock if notification ran under store lock
+        lock.lock(); observations += 1; lock.unlock()
+    }
+    func count() -> Int { lock.lock(); defer { lock.unlock() }; return observations }
+}
+private struct FastClock: OfficialCloudClock {
+    func nowMilliseconds() -> Int64 { 1_700_000_000_000 }
+    func monotonicMilliseconds() -> Int64 { 1_000 }
+    func sleep(milliseconds: Int64) async throws { try Task.checkCancellation() }
+}
+private actor MockTransport: OfficialCloudHTTPTransport {
+    enum Reply: Sendable { case json(String), status(Int), network, encrypted(String), changeSession, cancel }
+    var replies: [Reply]
+    var requests: [URLRequest] = []
+    let session: OfficialAuthorizationSession
+    let box: SessionBox?
+    init(_ replies: [Reply], session: OfficialAuthorizationSession, box: SessionBox? = nil) {
+        self.replies = replies; self.session = session; self.box = box
+    }
+    func send(_ request: URLRequest) async throws -> OfficialCloudHTTPResponse {
+        requests.append(request)
+        guard !replies.isEmpty else { throw Failure(message: "unexpected request") }
+        let reply = replies.removeFirst()
+        switch reply {
+        case .network: throw URLError(.networkConnectionLost)
+        case .cancel: throw CancellationError()
+        case .status(let code): return OfficialCloudHTTPResponse(statusCode: code, body: Data())
+        case .changeSession:
+            box?.set(nil)
+            return OfficialCloudHTTPResponse(statusCode: 200, body: Data("{\"code\":\"0\",\"requestSerial\":\"real-serial\"}".utf8))
+        case .json(let json): return OfficialCloudHTTPResponse(statusCode: 200, body: Data(json.utf8))
+        case .encrypted(let plain):
+            let cipher = try OfficialCloudCrypto.encrypt(plain, base64Key: session.encryToken!)
+            let json = OfficialCloudWireAdapter.compactJSON(.object(OfficialCloudObject(strings: [("code", "0"), ("respondData", cipher)])))
+            return OfficialCloudHTTPResponse(statusCode: 200, body: Data(json.utf8))
+        }
+    }
+    func allRequests() -> [URLRequest] { requests }
+}
+private actor GateTransport: OfficialCloudHTTPTransport {
+    let gatedEndpoint: String?
+    let failGate: Bool
+    var continuation: CheckedContinuation<Void, Never>?
+    var entered = false
+    var requests: [URLRequest] = []
+    init(gatedEndpoint: String? = nil, failGate: Bool = false) {
+        self.gatedEndpoint = gatedEndpoint; self.failGate = failGate
+    }
+    func send(_ request: URLRequest) async throws -> OfficialCloudHTTPResponse {
+        requests.append(request)
+        let path = request.url!.path
+        if gatedEndpoint == nil || path.hasSuffix("/" + gatedEndpoint!) {
+            entered = true
+            // Deliberately ignore Task cancellation: emulate a transport that returns late.
+            await withCheckedContinuation { continuation = $0 }
+            if failGate { throw URLError(.networkConnectionLost) }
+        }
+        let json: String
+        if path.hasSuffix("/getServerCurrentTime") {
+            json = "{\"code\":\"0\",\"serverTime\":\"1700000001000\",\"timeSpan\":\"0\"}"
+        } else if path.hasSuffix("/createQrCode") {
+            json = "{\"code\":\"0\",\"uuid\":\"fixture-qr-uuid\"}"
+        } else if path.hasSuffix("/getQRCodeStatus") {
+            json = "{\"code\":\"0\",\"codeStatus\":\"1\",\"appChannel\":\"fixture-channel\"}"
+        } else if path.hasSuffix("/getToken") {
+            // exchangeToken consumes these top-level fields; use a genuine 32-byte
+            // key so a missing cancellation guard could proceed into material calls.
+            let key = Data(repeating: 2, count: 32).base64EncodedString()
+            json = OfficialCloudWireAdapter.compactJSON(.object(OfficialCloudObject(strings: [
+                ("code", "0"), ("signToken", "authorized-sign"), ("encryToken", key),
+                ("passWord", "authorized-command-password"), ("identifier", "fixture-account"),
+                ("objective", "TESTVIN1234567890"), ("vehicleBrand", "fixture-brand")
+            ])))
+        } else if path.hasSuffix("/getVehicleInfo") {
+            json = "{\"code\":\"0\",\"model\":\"Refreshed Model\"}"
+        } else if path.hasSuffix("/getWatchBlueInfo") {
+            json = "{\"code\":\"0\",\"bluetoothPassword\":\"fixture-ble-password\",\"authBluetoothProtocol\":\"0\"}"
+        } else {
+            json = "{\"requestSerial\":\"serial\"}"
+        }
+        return OfficialCloudHTTPResponse(statusCode: 200, body: Data(json.utf8))
+    }
+    func isEntered() -> Bool { entered }
+    func release() { continuation?.resume(); continuation = nil }
+    func allRequests() -> [URLRequest] { requests }
+}
+
+private actor ControlGateTransport: OfficialCloudHTTPTransport {
+    let gateReceipt: Bool
+    let response: String
+    var requests: [URLRequest] = []
+    var entered = false
+    var continuation: CheckedContinuation<Void, Never>?
+    init(response: String, gateReceipt: Bool = false) { self.response = response; self.gateReceipt = gateReceipt }
+    func send(_ request: URLRequest) async throws -> OfficialCloudHTTPResponse {
+        requests.append(request)
+        let path = request.url!.path
+        let gated = path.hasSuffix(gateReceipt ? "/remoteControlResult" : "/remoteControl")
+        if gated {
+            entered = true
+            await withCheckedContinuation { continuation = $0 }
+            return OfficialCloudHTTPResponse(statusCode: 200, body: Data(response.utf8))
+        }
+        let json = path.hasSuffix("/vehicleRealTimeRequest") ? "{\"requestSerial\":\"real-serial\"}" :
+            (path.hasSuffix("/remoteControl") ? "{\"uuid\":\"receipt-uuid\"}" : "{}")
+        return OfficialCloudHTTPResponse(statusCode: 200, body: Data(json.utf8))
+    }
+    func isEntered() -> Bool { entered }
+    func release() { continuation?.resume(); continuation = nil }
+    func allRequests() -> [URLRequest] { requests }
+}
+
+@main struct OfficialCloudControlContractTest {
+    static func fixture() throws -> OfficialAuthorizationSession {
+        let device = OfficialCloudDevice(model: "TestPhone", brand: "Apple", name: "Fixture", systemName: "iOS", systemVersion: "18")
+        var session = try OfficialAuthorizationSession(watchImei: Data(repeating: 1, count: 32).base64EncodedString(), device: device)
+        session.signToken = "fixture-sign"; session.encryToken = Data(repeating: 2, count: 32).base64EncodedString()
+        session.cloudPassWord = "fixture-command-password"; session.identifier = "fixture-account"
+        session.objective = "TESTVIN1234567890"; session.vehicleBrand = "fixture-brand"
+        session.vehicle = OfficialCloudVehicle(vin: session.objective!, autoType: "car-type", energyType: "energy", tboxVersion: "tbox", airType: "3", model: "Model", alias: "Car")
+        return session
+    }
+    private static func authorizer(_ transport: OfficialCloudHTTPTransport, _ box: SessionBox,
+                           codec: OfficialCloudOuterCodec = PlainOuter()) -> OfficialCloudAuthorizer {
+        OfficialCloudAuthorizer(transport: transport, clock: FastClock(), codec: codec,
+                                sessionLoader: { box.get() }, sessionSaver: { box.save($0) })
+    }
+    static func submit(_ client: OfficialCloudAuthorizer, _ session: OfficialAuthorizationSession,
+                       polls: Int = 10) async throws -> OfficialCloudCommandResult {
+        try await client.submitControl(action: .acOn, temperature: 99, authorizationID: session.id,
+                                      association: session.vehicleAssociation!, maximumReceiptPolls: polls)
+    }
+    static func decoded(_ request: URLRequest, session: OfficialAuthorizationSession) throws -> OfficialCloudObject {
+        try expect(request.httpMethod == "POST", "POST required")
+        try expect(request.url?.host == "dilinkwatchapp-cn.byd.auto", "official host")
+        let outer = try OfficialCloudWireAdapter.parseObject(request.httpBody!)
+        let body = try OfficialCloudWireAdapter.parseObject(PlainOuter().open(outer["request"]!.scalarString!))
+        try expect(body["identifier"]?.scalarString == session.identifier, "session identity envelope")
+        let plain = try OfficialCloudCrypto.decrypt(body["encryData"]!.scalarString!, base64Key: session.encryToken!)
+        return try OfficialCloudWireAdapter.parseObject(Data(plain.utf8))
+    }
+    static func main() async throws {
+        let session = try fixture(), association = session.vehicleAssociation!
+        let trigger: MockTransport.Reply = .json("{\"code\":\"0\",\"requestSerial\":\"real-serial\"}")
+        let awake: MockTransport.Reply = .json("{\"code\":\"0\"}")
+        let accepted: MockTransport.Reply = .json("{\"code\":\"0\",\"uuid\":\"receipt-uuid\"}")
+        var passed = 0
+        func pass(_ label: String) { passed += 1; print("PASS \(label)") }
+
+        do {
+            let box = SessionBox(session)
+            let transport = MockTransport([trigger, awake, accepted, .encrypted("{\"res\":1}"), .encrypted("{\"res\":2,\"secret\":\"should-not-escape\"}")], session: session)
+            let client = authorizer(transport, box)
+            let summary = try await client.storedSessionSummary()!
+            try expect(summary.hasToken && summary.hasCloudPassword && summary.maskedVIN != session.resolvedVIN && summary.model == "Model", "summary")
+            let result = try await submit(client, session)
+            try expect(result.protocolState == .confirmedByProtocol && result.physicalState == .notObserved && result.polls == 2, "protocol/physical split")
+            try expect(result.rawReceipt == "\"res\":2" && !(result.rawReceipt ?? "").contains("secret"), "receipt redaction")
+            let requests = await transport.allRequests()
+            let paths = requests.map { $0.url!.path }
+            try expect(paths == ["/watch/vehicleInfo/vehicle/vehicleRealTimeRequest", "/watch/control/rc/remoteAwakeRequest", "/watch/control/rc/remoteControl", "/watch/control/rc/remoteControlResult", "/watch/control/rc/remoteControlResult"], "exact paths")
+            let serialParams = try decoded(requests[0], session: session)
+            try expect(Set(serialParams.fields.map { $0.key }) == Set(["vin", "energyType", "version", "tboxVersion"]), "trigger exact params")
+            let control = try decoded(requests[2], session: session)
+            try expect(Set(control.fields.map { $0.key }) == Set(["vin", "tboxVersion", "requestSerial", "autoType", "commandPwd", "commandType", "controlParamsMap", "source", "version", "deviceType"]), "control exact params")
+            try expect(control["requestSerial"]?.scalarString == "real-serial" && control["commandPwd"]?.scalarString == session.cloudPassWord && control["commandType"]?.scalarString == "OPENAIR", "control original serial/password/action")
+            try expect(control["controlParamsMap"]?.scalarString == OfficialCloudWireAdapter.controlParams(action: .acOn, temperature: 33, airType: "3"), "control params use existing bounded mapping")
+            let receipt = try decoded(requests[3], session: session)
+            try expect(receipt["requestSerial"]?.scalarString == "receipt-uuid" && receipt["commandPwd"] == nil, "receipt uses uuid not trigger serial")
+            _ = try await client.queryControlReceipt(result)
+            try expect(await transport.allRequests().count == 5, "terminal receipt does not repoll")
+            pass("paths, parameters, privacy, protocol/physical semantics, terminal query")
+        }
+        for failure in [MockTransport.Reply.network, .status(503), .json("not-json"), .cancel] {
+            let transport = MockTransport([trigger, awake, failure], session: session)
+            let client = authorizer(transport, SessionBox(session))
+            let result = try await submit(client, session)
+            try expect(result.protocolState == .deliveryUnknown && result.physicalState == .notObserved, "ambiguous send")
+            _ = try await client.queryControlReceipt(result)
+            try expect(await transport.allRequests().count == 3, "never replay control")
+        }
+        pass("network/HTTP/malformed/cancelled send ambiguity never replays")
+        do {
+            let transport = MockTransport([trigger, awake, .json("{\"code\":\"0\"}")], session: session)
+            let result = try await submit(authorizer(transport, SessionBox(session)), session)
+            try expect(result.protocolState == .acceptedWithoutReceipt && result.receiptUUID == nil && result.polls == 0, "missing uuid")
+            pass("accepted without UUID is not execution")
+        }
+        do {
+            let transport = MockTransport([trigger, .network, accepted, .encrypted("{\"res\":3}")], session: session)
+            let result = try await submit(authorizer(transport, SessionBox(session)), session)
+            try expect(result.protocolState == .failedByProtocol && result.physicalState == .notObserved, "failed protocol")
+            pass("best-effort wake and failed protocol")
+        }
+        do {
+            let transport = MockTransport([trigger, awake, accepted] + Array(repeating: .encrypted("{\"res\":1}"), count: 10) + [.encrypted("{\"res\":2}")], session: session)
+            let client = authorizer(transport, SessionBox(session))
+            let result = try await submit(client, session)
+            try expect(result.protocolState == .pollingExhausted && result.polls == 10, "10 polls")
+            let next = try await client.queryControlReceipt(result, maximumPolls: 1)
+            try expect(next.protocolState == .confirmedByProtocol && next.polls == 11, "query resume")
+            try expect(await transport.allRequests().filter { $0.url!.path.hasSuffix("/remoteControl") }.count == 1, "one submit only")
+            pass("bounded polling and query-only resume")
+        }
+        for reply in [MockTransport.Reply.network, .cancel, .json("{\"code\":\"12\",\"message\":\"private\"}")] {
+            let transport = MockTransport([trigger, awake, accepted, reply], session: session)
+            let result = try await submit(authorizer(transport, SessionBox(session)), session)
+            try expect(result.protocolState == (isCancellation(reply) ? .cancelled : .pollingInterrupted), "query interrupted")
+            try expect(result.issue != nil, "sanitized issue")
+        }
+        pass("poll transport/cancellation/business error state")
+        do {
+            let transport = MockTransport([.json("{}")], session: session)
+            do { _ = try await submit(authorizer(transport, SessionBox(session)), session); throw Failure(message: "expected missing serial") }
+            catch OfficialCloudError.missingRequestSerial {}
+            try expect(await transport.allRequests().count == 1, "no fabricated serial")
+            pass("missing serial stops before control")
+        }
+        do {
+            let box = SessionBox(session), transport = MockTransport([.changeSession], session: session)
+            // The change hook needs the same box as the loader.
+            let changing = MockTransport([.changeSession], session: session, box: box)
+            do { _ = try await submit(authorizer(changing, box), session); throw Failure(message: "expected stale") }
+            catch OfficialCloudError.staleAuthorization {}
+            _ = transport
+            try expect(await changing.allRequests().count == 1, "stale session stops")
+            pass("session changes across await stop control")
+        }
+        do {
+            let transport = MockTransport([], session: session), client = authorizer(transport, SessionBox(session))
+            do { _ = try await client.triggerVehicleStatus(authorizationID: UUID(), association: association); throw Failure(message: "expected identity failure") }
+            catch OfficialCloudError.staleAuthorization {}
+            let other = OfficialCloudVehicleAssociation(vin: "OTHER", identifier: association.identifier, vehicleBrand: association.vehicleBrand)
+            do { _ = try await client.triggerVehicleStatus(authorizationID: session.id, association: other); throw Failure(message: "expected mismatch") }
+            catch OfficialCloudError.vehicleMismatch {}
+            var noPassword = session; noPassword.cloudPassWord = nil
+            do { _ = try await submit(authorizer(transport, SessionBox(noPassword)), noPassword); throw Failure(message: "expected missing password") }
+            catch OfficialCloudError.missingCloudPassword {}
+            do { _ = try await submit(authorizer(transport, SessionBox(session), codec: BrokenOuter()), session); throw Failure(message: "expected seal error") }
+            catch OfficialCloudError.outerModeUnsupported {}
+            try expect(await transport.allRequests().isEmpty, "validation and seal failure send nothing")
+            pass("identity/password validation and no plaintext fallback")
+        }
+        do {
+            let gate = GateTransport(), client = authorizer(gate, SessionBox(session))
+            let task = Task { try await client.triggerVehicleStatus(authorizationID: session.id, association: association) }
+            while !(await gate.isEntered()) { await Task.yield() }
+            do { _ = try await submit(client, session); throw Failure(message: "expected busy") }
+            catch OfficialCloudError.operationBusy {}
+            await client.cancelCurrentOperation()
+            await gate.release()
+            do { _ = try await task.value; throw Failure(message: "expected cancelled") }
+            catch is CancellationError {}
+            try expect(!(await client.isRunning), "lock released")
+            pass("actor operation exclusion, explicit cancellation, lock cleanup")
+        }
+        for interruption in 0..<4 {
+            for hasUUID in [false, true] {
+                for polls in [0, 10] {
+                    let box = SessionBox(session)
+                    let gate = ControlGateTransport(response: hasUUID ? "{\"uuid\":\"late-uuid\"}" : "{}")
+                    let client = authorizer(gate, box)
+                    let task = Task { try await submit(client, session, polls: polls) }
+                    while !(await gate.isEntered()) { await Task.yield() }
+                    switch interruption {
+                    case 0: await client.cancelCurrentOperation()
+                    case 1: await client.clearStoredSession()
+                    case 2: box.set(nil)
+                    default: task.cancel()
+                    }
+                    await gate.release()
+                    let result = try await task.value
+                    try expect(result.protocolState == (interruption == 2 ? .pollingInterrupted : .cancelled), "late POST interruption state")
+                    try expect(result.issue != nil && result.physicalState == .notObserved && result.polls == 0, "late POST remains possibly delivered")
+                    try expect(result.requestSerial == "real-serial", "late POST retains operation serial")
+                    // Restore the injected session so query failure proves history was not recreated.
+                    box.set(session)
+                    do { _ = try await client.queryControlReceipt(result); throw Failure(message: "late history recreated") }
+                    catch OfficialCloudError.staleAuthorization {}
+                    try expect(await gate.allRequests().count == 3, "late response never sends receipt or replays POST")
+                    try expect(!(await client.isRunning), "late response releases lock")
+                }
+            }
+        }
+        pass("late POST cancel/clear/session/task interruption with UUID/no UUID and zero/default polls")
+        for queryOnly in [false, true] {
+            let gate = ControlGateTransport(response: "{}", gateReceipt: true)
+            let client = authorizer(gate, SessionBox(session))
+            let previous = queryOnly ? try await submit(client, session, polls: 0) : nil
+            let task = Task { () throws -> OfficialCloudCommandResult in
+                if let previous { return try await client.queryControlReceipt(previous) }
+                return try await submit(client, session)
+            }
+            while !(await gate.isEntered()) { await Task.yield() }
+            await client.clearStoredSession()
+            await gate.release()
+            let result = try await task.value
+            try expect(result.protocolState == .cancelled && result.issue != nil, "late poll cancellation")
+            do { _ = try await client.queryControlReceipt(result); throw Failure(message: "poll history recreated") }
+            catch OfficialCloudError.staleAuthorization {}
+            try expect(await gate.allRequests().filter { $0.url!.path.hasSuffix("/remoteControl") }.count == 1, "poll clear never replays")
+        }
+        pass("clear during submit/query receipt await never recreates history")
+        do {
+            let box = SessionBox(session)
+            let client = authorizer(MockTransport([], session: session), box)
+            try expect(try await client.storedSessionSummary()!.canControl, "valid summary ready")
+            var invalid = session; invalid.vehicle.tboxVersion = ""
+            box.set(invalid)
+            try expect(!(try await client.storedSessionSummary()!.canControl), "summary requires tbox")
+            invalid = session; invalid.cloudPassWord = nil
+            box.set(invalid)
+            try expect(!(try await client.storedSessionSummary()!.canControl), "summary requires command password")
+        }
+        pass("summary readiness uses control prerequisites")
+        // Every interruption occurs while the transport is suspended, before its late
+        // calibration response (or error) reaches the authorizer's continuation.
+        for silent in [false, true] {
+            for failCalibration in [false, true] {
+                for interruption in 0..<3 {
+                    let box = SessionBox(session), events = AuthEventLog()
+                    let gate = GateTransport(gatedEndpoint: "getServerCurrentTime", failGate: failCalibration)
+                    let client = authorizer(gate, box)
+                    let task = Task {
+                        if silent { await client.refreshSilently(onEvent: { events.record($0) }) }
+                        else { await client.authorize(device: session.device, onEvent: { events.record($0) }) }
+                    }
+                    while !(await gate.isEntered()) { await Task.yield() }
+                    let prefix = silent ? [] : ["roundStarted"]
+                    try expect(events.snapshot() == prefix, "no authorization result before calibration returns")
+                    try expect(box.saveCount() == 0, "no save before calibration returns")
+                    switch interruption {
+                    case 0: task.cancel()
+                    case 1: await client.cancelCurrentOperation()
+                    default: await client.clearStoredSession()
+                    }
+                    await gate.release()
+                    await task.value
+                    let paths = await gate.allRequests().map { $0.url!.lastPathComponent }
+                    try expect(paths == ["getServerCurrentTime"], "cancelled calibration never starts QR/token/material requests")
+                    try expect(events.snapshot() == prefix + ["cancelled"], "late calibration emits only cancellation, no token/material/issue")
+                    try expect(box.saveCount() == 0, "late calibration never persists a session")
+                    try expect(box.get() == session, "interrupted operation never overwrites injected session")
+                    try expect(!(await client.isRunning), "authorization cancellation releases operation lock")
+                }
+            }
+        }
+        pass("authorize/silent calibration late success/error: Task/cancelCurrentOperation/clear stop requests, events and saves")
+
+        let authorizationEndpoints = ["getServerCurrentTime", "createQrCode", "getQRCodeStatus", "getToken"]
+        for endpoint in authorizationEndpoints.dropFirst() {
+            for failResponse in [false, true] {
+                for interruption in 0..<3 {
+                    let box = SessionBox(session), events = AuthEventLog()
+                    let gate = GateTransport(gatedEndpoint: endpoint, failGate: failResponse)
+                    let client = authorizer(gate, box)
+                    let task = Task { await client.authorize(device: session.device, onEvent: { events.record($0) }) }
+                    while !(await gate.isEntered()) { await Task.yield() }
+                    var prefix = ["roundStarted"]
+                    if endpoint != "createQrCode" { prefix.append("qrReady") }
+                    if endpoint == "getToken" { prefix.append("status") }
+                    try expect(events.snapshot() == prefix, "authorize reaches requested QR/status/token gate")
+                    switch interruption {
+                    case 0: task.cancel()
+                    case 1: await client.cancelCurrentOperation()
+                    default: await client.clearStoredSession()
+                    }
+                    await gate.release()
+                    await task.value
+                    let expectedPaths = Array(authorizationEndpoints.prefix(authorizationEndpoints.firstIndex(of: endpoint)! + 1))
+                    let paths = await gate.allRequests().map { $0.url!.lastPathComponent }
+                    try expect(paths == expectedPaths, "late QR/status/token never starts another authorization request")
+                    try expect(events.snapshot() == prefix + ["cancelled"], "late QR/status/token emits no progress/token/material/issue")
+                    try expect(box.saveCount() == 0 && box.get() == session, "late valid token is never persisted after cancellation")
+                    try expect(!(await client.isRunning), "QR/status/token cancellation releases lock")
+                }
+            }
+        }
+        pass("authorize QR/status/valid-token late success/error: Task/cancel/clear suppress events and saves")
+
+        for removeSession in [false, true] {
+            let box = SessionBox(session), events = AuthEventLog()
+            let gate = GateTransport(gatedEndpoint: "getVehicleInfo")
+            let client = OfficialCloudAuthorizer(transport: gate, clock: FastClock(), codec: PlainOuter(),
+                sessionLoader: { box.get() }, sessionSaver: { saved in
+                    box.save(saved)
+                    // Deterministic replacement immediately after the token write.
+                    // refreshMaterials must retain saved as its expected baseline.
+                    box.set(removeSession ? nil : session)
+                })
+            let task = Task { await client.authorize(device: session.device, onEvent: { events.record($0) }) }
+            while !(await gate.isEntered()) { await Task.yield() }
+            try expect(box.saveCount() == 1, "valid token fixture reaches injected saver exactly once")
+            try expect(events.snapshot() == ["roundStarted", "qrReady", "status", "tokenReady"], "valid token fixture authorizes before material refresh")
+            await gate.release()
+            await task.value
+            let paths = await gate.allRequests().map { $0.url!.lastPathComponent }
+            try expect(paths == authorizationEndpoints + ["getVehicleInfo"], "post-save session change stops BLE request")
+            try expect(box.saveCount() == 1, "material refresh never overwrites post-save external change")
+            try expect(box.get() == (removeSession ? nil : session), "fixed persisted baseline preserves cleared/replaced session")
+            try expect(events.snapshot() == ["roundStarted", "qrReady", "status", "tokenReady", "cancelled"], "post-save change suppresses material outcome")
+            try expect(!(await client.isRunning), "post-save session change releases authorization lock")
+        }
+        pass("authorize token-save replacement/removal retains exact persisted baseline through material refresh")
+
+        // Change the persisted value, not just its ID: a replacement sharing the
+        // same authorization ID must invalidate an in-flight silent refresh too.
+        for endpoint in ["getServerCurrentTime", "getVehicleInfo", "getWatchBlueInfo"] {
+            for removeSession in [false, true] {
+                for failResponse in [false, true] {
+                    let box = SessionBox(session), events = AuthEventLog()
+                    let gate = GateTransport(gatedEndpoint: endpoint, failGate: failResponse)
+                    let client = authorizer(gate, box)
+                    let task = Task { await client.refreshSilently(onEvent: { events.record($0) }) }
+                    while !(await gate.isEntered()) { await Task.yield() }
+                    let prefix = endpoint == "getServerCurrentTime" ? [] : ["tokenReady"]
+                    let expectedSaves = endpoint == "getWatchBlueInfo" ? 1 : 0
+                    try expect(events.snapshot() == prefix, "silent refresh has only pre-interruption events")
+                    try expect(box.saveCount() == expectedSaves, "silent refresh pre-interruption save boundary")
+                    var replacement = box.get()!
+                    replacement.signToken = "replacement-sign-with-same-authorization-id"
+                    let nextSession: OfficialAuthorizationSession? = removeSession ? nil : replacement
+                    box.set(nextSession)
+                    await gate.release()
+                    await task.value
+                    let allEndpoints = ["getServerCurrentTime", "getVehicleInfo", "getWatchBlueInfo"]
+                    let expectedPaths = Array(allEndpoints.prefix(allEndpoints.firstIndex(of: endpoint)! + 1))
+                    let paths = await gate.allRequests().map { $0.url!.lastPathComponent }
+                    try expect(paths == expectedPaths, "changed session stops all subsequent refresh requests")
+                    // Vehicle errors are reported before the persisted-session guard;
+                    // diagnostics may survive, but no token/material result may do so.
+                    let diagnostic = endpoint == "getVehicleInfo" && failResponse ? ["issue"] : []
+                    try expect(events.snapshot() == prefix + diagnostic + ["cancelled"], "changed session suppresses late token/material events")
+                    try expect(box.saveCount() == expectedSaves, "changed session suppresses all subsequent saves")
+                    try expect(box.get() == nextSession, "late refresh preserves replacement or cleared session")
+                    try expect(!(await client.isRunning), "changed session releases refresh lock")
+                }
+            }
+        }
+        pass("silent session replacement/removal at calibration/vehicle/BLE awaits, late success/error preserves storage")
+        // Both actors use the actual synchronous production store implementation.
+        // Their transports hold the same original snapshot before either can save.
+        for silent in [false, true] {
+            let box = SessionBox(silent ? session : nil)
+            let observer = StoreObserver()
+            let store = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) },
+                clear: { box.set(nil) }, didChange: { observer.changed() })
+            observer.attach(store)
+            let endpoint = silent ? "getVehicleInfo" : "getToken"
+            let firstGate = GateTransport(gatedEndpoint: endpoint)
+            let secondGate = GateTransport(gatedEndpoint: endpoint)
+            let firstEvents = AuthEventLog(), secondEvents = AuthEventLog()
+            let first = OfficialCloudAuthorizer(transport: firstGate, clock: FastClock(), codec: PlainOuter(), sessionStore: store)
+            let second = OfficialCloudAuthorizer(transport: secondGate, clock: FastClock(), codec: PlainOuter(), sessionStore: store)
+            let firstTask = Task {
+                if silent { await first.refreshSilently(onEvent: { firstEvents.record($0) }) }
+                else { await first.authorize(device: session.device, onEvent: { firstEvents.record($0) }) }
+            }
+            let secondTask = Task {
+                if silent { await second.refreshSilently(onEvent: { secondEvents.record($0) }) }
+                else { await second.authorize(device: session.device, onEvent: { secondEvents.record($0) }) }
+            }
+            while true {
+                let firstEntered = await firstGate.isEntered()
+                let secondEntered = await secondGate.isEntered()
+                if firstEntered && secondEntered { break }
+                await Task.yield()
+            }
+            await firstGate.release()
+            await firstTask.value
+            let winner = box.get(), saved = box.saveCount(), notifications = observer.count()
+            try expect(winner != nil && saved == (silent ? 1 : 2), "first actor saves its token/material snapshot")
+            await secondGate.release()
+            await secondTask.value
+            try expect(box.get() == winner && box.saveCount() == saved, "losing actor CAS never writes over winner")
+            try expect(observer.count() == notifications, "losing actor CAS never posts change")
+            let prefix = silent ? ["tokenReady"] : ["roundStarted", "qrReady", "status"]
+            try expect(secondEvents.snapshot() == prefix + ["cancelled"], "CAS loser emits no new token/material outcome")
+            try expect(!(await secondGate.allRequests()).contains { $0.url!.lastPathComponent == "getWatchBlueInfo" }, "CAS loser never requests BLE material")
+            try expect(firstEvents.snapshot().last == "materialReady", "winning actor completes material refresh")
+        }
+        pass("shared real store serializes two authorizers: token/material CAS loser writes and notifies nothing")
+
+        do {
+            let box = SessionBox(nil), events = AuthEventLog(), observer = StoreObserver()
+            let store = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) },
+                clear: { box.set(nil) }, didChange: { observer.changed() })
+            observer.attach(store)
+            let before = try store.snapshot()
+            let gate = GateTransport(gatedEndpoint: "getToken")
+            let pending = OfficialCloudAuthorizer(transport: gate, clock: FastClock(), codec: PlainOuter(), sessionStore: store)
+            let clearer = OfficialCloudAuthorizer(transport: MockTransport([], session: session), sessionStore: store)
+            let task = Task { await pending.authorize(device: session.device, onEvent: { events.record($0) }) }
+            while !(await gate.isEntered()) { await Task.yield() }
+            await clearer.clearStoredSession() // nil -> clear -> nil must change revision
+            let after = try store.snapshot()
+            try expect(before.session == nil && after.session == nil && before != after, "empty clear advances snapshot revision")
+            try expect(!(try store.isCurrent(before)), "empty clear invalidates pending snapshot")
+            await gate.release()
+            await task.value
+            try expect(box.get() == nil && box.saveCount() == 0, "late token cannot resurrect nil after another actor clears")
+            try expect(events.snapshot() == ["roundStarted", "qrReady", "status", "cancelled"], "ABA suppresses token and material outcomes")
+            try expect(await gate.allRequests().map { $0.url!.lastPathComponent } == authorizationEndpoints, "ABA never requests material")
+            try expect(try store.compareAndSave(session, expected: before) == nil, "stale nil snapshot CAS rejected")
+            try expect(box.saveCount() == 0 && observer.count() == 1, "failed CAS never invokes saver or observer")
+        }
+        pass("nil-clear-nil ABA across authorizers invalidates revision; rejected CAS has zero side effects")
+
+        do {
+            let box = SessionBox(session), observer = StoreObserver()
+            let store = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) },
+                clear: { box.set(nil) }, didChange: { observer.changed() })
+            observer.attach(store)
+            let baseline = try store.snapshot()
+            var replacement = session; replacement.signToken = "same-id-replacement"
+            box.set(replacement) // changes outside the store still fail full-value comparison
+            try expect(try store.compareAndSave(session, expected: baseline) == nil, "CAS reload compares complete value")
+            try expect(box.get() == replacement && box.saveCount() == 0 && observer.count() == 0, "mismatched CAS invokes neither saver nor notification")
+            let foreign = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) }, clear: { box.set(nil) })
+            try expect(try foreign.compareAndSave(session, expected: store.snapshot()) == nil, "snapshot belongs to one store")
+        }
+        pass("full-value and store-identity CAS rejection writes nothing")
+        do {
+            let box = SessionBox(nil)
+            let store = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) }, clear: { box.set(nil) })
+            let baseline = try store.snapshot()
+            // Concurrent writers start with the exact same revision and nil value.
+            // A split compare/write implementation admits multiple backend writes.
+            DispatchQueue.concurrentPerform(iterations: 32) { _ in
+                _ = try? store.compareAndSave(session, expected: baseline)
+            }
+            try expect(box.saveCount() == 1 && box.get() == session, "concurrent CAS commits exactly one backend write")
+        }
+        pass("32 concurrent real-store CAS attempts commit exactly once")
+        for silent in [false, true] {
+            let box = SessionBox(silent ? session : nil), events = AuthEventLog()
+            let store = OfficialCloudSessionStore(load: { box.get() },
+                save: { _ in throw OfficialCloudError.persistence(-99) }, clear: { box.set(nil) })
+            let gate = GateTransport(gatedEndpoint: "never-gate")
+            let client = OfficialCloudAuthorizer(transport: gate, clock: FastClock(), codec: PlainOuter(), sessionStore: store)
+            if silent { await client.refreshSilently(onEvent: { events.record($0) }) }
+            else { await client.authorize(device: session.device, onEvent: { events.record($0) }) }
+            let expected = silent ? ["tokenReady", "issue"] : ["roundStarted", "qrReady", "status", "issue"]
+            try expect(events.snapshot() == expected, "persistence failure stops token/material progress")
+            try expect(!(await gate.allRequests()).contains { $0.url!.lastPathComponent == "getWatchBlueInfo" }, "failed save never starts BLE retrieval")
+            try expect(box.saveCount() == 0 && box.get() == (silent ? session : nil), "failed backend save preserves original state")
+        }
+        pass("backend save failure stops authorization/material progression")
+        print("OfficialCloudControlContractTest: \(passed) groups passed")
+    }
+    private static func isCancellation(_ reply: MockTransport.Reply) -> Bool { if case .cancel = reply { return true }; return false }
+}

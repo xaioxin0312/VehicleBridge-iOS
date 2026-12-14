@@ -56,6 +56,10 @@ final class VehicleKeyModel: ObservableObject {
     @Published private(set) var lastResult: VehicleKeyResult?
     @Published private(set) var diagnosticsPageOpen = false
     @Published private(set) var temporarilyPaused = false
+    @Published private(set) var temporaryDepartureSuppressed = false
+    @Published private(set) var temporaryExitEndsAt: Date?
+    @Published private(set) var temporaryExitRemainingSeconds = 0
+    @Published private(set) var temporaryExitStatus = "临时下车未启用"
     @Published private(set) var stagedOfficialMaterial: BleCredentialSet?
     @Published private(set) var officialBinding: OfficialCloudPeripheralBinding?
     /// Persists association metadata separately; it never authorizes a BLE write.
@@ -65,12 +69,19 @@ final class VehicleKeyModel: ObservableObject {
     private let coordinator = SKCoordinator()
     private let diagnostics: BLEDiagnosticsManager
     private var diagnosticSubscription: AnyCancellable?
+    private var temporaryExitTimer: Timer?
+    private var temporaryExitStartedAt: Date?
+    private var preferredAutomaticLock = false
+    private let temporaryExitStartKey = "vehiclebridge.key.temporaryExitStartedAt"
+    private let temporaryExitEndKey = "vehiclebridge.key.temporaryExitEndsAt"
+    private let temporaryExitLockKey = "vehiclebridge.key.temporaryExitLockPreference"
 
     init(diagnostics: BLEDiagnosticsManager) {
         self.diagnostics = diagnostics
         coordinator.link.codec = VehicleVerifiedCodec()
+        restoreTemporaryExitState()
         coordinator.link.reserveCommand = { [weak self] sessionText, command in
-            guard let self, Thread.isMainThread, !self.temporarilyPaused,
+            guard let self, Thread.isMainThread,
                   !self.blockedByDiagnostics, UIApplication.shared.applicationState == .active,
                   let sessionID = UUID(uuidString: sessionText) else { return nil }
             do {
@@ -89,7 +100,7 @@ final class VehicleKeyModel: ObservableObject {
             }
         }
         coordinator.link.recordProtocolACK = { [weak self] operationText, sessionText, command, counter, uptime in
-            guard let self, Thread.isMainThread, !self.temporarilyPaused,
+            guard let self, Thread.isMainThread,
                   !self.blockedByDiagnostics, UIApplication.shared.applicationState == .active,
                   let reservation = self.liveReservation,
                   reservation.operationID == UUID(uuidString: operationText),
@@ -125,11 +136,11 @@ final class VehicleKeyModel: ObservableObject {
     var scanning: Bool { coordinator.link.scanning || coordinator.link.scanRequested }
     var hasOutstandingOperations: Bool { coordinator.link.hasOutstandingOperations }
     var blockedByDiagnostics: Bool { diagnosticsPageOpen || diagnostics.hasOutstandingOperations }
-    var canScan: Bool { !temporarilyPaused && !hasOutstandingOperations && !blockedByDiagnostics }
-    var canInspect: Bool { !temporarilyPaused && selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
-    var canImport: Bool { !temporarilyPaused && selectedDevice != nil && !busy && !hasOutstandingOperations && !blockedByDiagnostics }
-    var canAuthenticate: Bool { protocolSendEnabled && !temporarilyPaused && journal.ready && targetConfigurationComplete && bindingMatchesSelection && selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
-    var canControl: Bool { protocolSendEnabled && !temporarilyPaused && journal.ready && authenticated && !busy && !blockedByDiagnostics }
+    var canScan: Bool { !hasOutstandingOperations && !blockedByDiagnostics }
+    var canInspect: Bool { selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
+    var canImport: Bool { selectedDevice != nil && !busy && !hasOutstandingOperations && !blockedByDiagnostics }
+    var canAuthenticate: Bool { protocolSendEnabled && journal.ready && targetConfigurationComplete && bindingMatchesSelection && selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
+    var canControl: Bool { protocolSendEnabled && journal.ready && authenticated && !busy && !blockedByDiagnostics }
     var canConfigureOriginalProfile: Bool {
         canImport && bindingMatchesSelection && selectedDevice?.matchesOriginalKeyProfile == true
     }
@@ -144,7 +155,7 @@ final class VehicleKeyModel: ObservableObject {
     var targetConfigurationStatus: String { coordinator.link.targetConfigurationStatus }
     var automationSendEnabled: Bool { coordinator.automationSendEnabled }
     var automaticUnlock: Bool { coordinator.autoUnlock }
-    var automaticLock: Bool { coordinator.autoLock }
+    var automaticLock: Bool { temporaryDepartureSuppressed ? preferredAutomaticLock : coordinator.autoLock }
     var nearRSSI: Int { coordinator.nearRSSI }
     var farRSSI: Int { coordinator.farRSSI }
     var automationStatus: String { coordinator.automationStatus }
@@ -166,17 +177,86 @@ final class VehicleKeyModel: ObservableObject {
         return diagnostics.hasOutstandingOperations ? "等待高级诊断旧连接的系统终止回调；完成后恢复钥匙入口。" : nil
     }
 
+    private func restoreTemporaryExitState() {
+        let defaults = UserDefaults.standard
+        guard let started = defaults.object(forKey: temporaryExitStartKey) as? Double,
+              let ends = defaults.object(forKey: temporaryExitEndKey) as? Double,
+              started.isFinite, ends.isFinite, ends > started,
+              started <= Date().timeIntervalSince1970,
+              ends - started >= 60, ends - started <= 720 * 60 else {
+            defaults.removeObject(forKey: temporaryExitStartKey)
+            defaults.removeObject(forKey: temporaryExitEndKey)
+            defaults.removeObject(forKey: temporaryExitLockKey)
+            return
+        }
+        preferredAutomaticLock = defaults.bool(forKey: temporaryExitLockKey)
+        temporaryDepartureSuppressed = true
+        temporarilyPaused = true
+        temporaryExitStartedAt = Date(timeIntervalSince1970: started)
+        temporaryExitEndsAt = Date(timeIntervalSince1970: ends)
+        refreshTemporaryExitState()
+    }
+
+    private func refreshTemporaryExitState() {
+        guard let endsAt = temporaryExitEndsAt else { return }
+        guard endsAt.timeIntervalSinceNow > 0 else {
+            finishTemporaryExit(expired: true)
+            return
+        }
+        let wasSuppressed = temporaryDepartureSuppressed
+        temporaryDepartureSuppressed = true
+        temporarilyPaused = true // Legacy UI alias: this now means departure-only suppression.
+        temporaryExitRemainingSeconds = max(1, Int(ceil(endsAt.timeIntervalSinceNow)))
+        temporaryExitStatus = "临时离车抑制中，剩余 \(countdownText(temporaryExitRemainingSeconds))"
+        if !wasSuppressed {
+            preferredAutomaticLock = coordinator.autoLock
+            UserDefaults.standard.set(preferredAutomaticLock, forKey: temporaryExitLockKey)
+            try? coordinator.setAutomation(unlock: coordinator.autoUnlock, lock: false)
+        }
+        if temporaryExitTimer == nil {
+            temporaryExitTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+                guard self != nil else { timer.invalidate(); return }
+                Task { @MainActor [weak self] in self?.refreshTemporaryExitState() }
+            }
+        }
+    }
+
+    private func finishTemporaryExit(expired: Bool) {
+        let wasSuppressed = temporaryDepartureSuppressed
+        temporaryExitTimer?.invalidate()
+        temporaryExitTimer = nil
+        temporaryExitStartedAt = nil
+        temporaryExitEndsAt = nil
+        temporaryExitRemainingSeconds = 0
+        temporaryDepartureSuppressed = false
+        temporarilyPaused = false
+        UserDefaults.standard.removeObject(forKey: temporaryExitStartKey)
+        UserDefaults.standard.removeObject(forKey: temporaryExitEndKey)
+        UserDefaults.standard.removeObject(forKey: temporaryExitLockKey)
+        temporaryExitStatus = expired ? "临时下车时长已结束" : "临时下车已提前结束"
+        if wasSuppressed {
+            try? coordinator.setAutomation(unlock: coordinator.autoUnlock, lock: preferredAutomaticLock)
+            preferredAutomaticLock = coordinator.autoLock
+        }
+    }
+
+    private func countdownText(_ seconds: Int) -> String {
+        let hours = seconds / 3600
+        let minutes = (seconds % 3600) / 60
+        let remainder = seconds % 60
+        return hours > 0
+            ? String(format: "%02d:%02d:%02d", hours, minutes, remainder)
+            : String(format: "%02d:%02d", minutes, remainder)
+    }
+
     private func refresh() {
         objectWillChange.send()
         devices = coordinator.link.devices.compactMap { VehicleKeyDevice($0 as NSDictionary) }
         journal.select(peerIdentifier: selectedIdentifier)
+        if !temporaryDepartureSuppressed { preferredAutomaticLock = coordinator.autoLock }
     }
 
     private func permitNewOperation() -> Bool {
-        guard !temporarilyPaused else {
-            message = "临时下车已暂停；请先显式结束暂停，再手动发起操作。"
-            return false
-        }
         guard !blockedByDiagnostics else {
             message = "请结束高级诊断并等待旧连接清理完成。"
             return false
@@ -198,7 +278,8 @@ final class VehicleKeyModel: ObservableObject {
     func stopScan() { coordinator.link.stopScan(); refresh() }
     func stopScanForLeavingPage() { if scanning { stopScan() } }
     func foregroundBecameActive() {
-        if coordinator.link.scanRequested && !temporarilyPaused && !blockedByDiagnostics { coordinator.link.startScan() }
+        refreshTemporaryExitState()
+        if coordinator.link.scanRequested && !blockedByDiagnostics { coordinator.link.startScan() }
         refresh()
     }
 
@@ -370,27 +451,37 @@ final class VehicleKeyModel: ObservableObject {
     }
 
     func setAutomation(unlock: Bool, lock: Bool) {
-        let increases = (unlock && !automaticUnlock) || (lock && !automaticLock)
-        if increases && (!permitNewOperation() || temporarilyPaused) { return }
+        let increasesUnlock = unlock && !automaticUnlock
+        let increasesEffectiveLock = lock && !automaticLock && !temporaryDepartureSuppressed
+        if (increasesUnlock || increasesEffectiveLock) && !permitNewOperation() { return }
+        preferredAutomaticLock = lock
+        if temporaryDepartureSuppressed {
+            UserDefaults.standard.set(lock, forKey: temporaryExitLockKey)
+        }
         do {
-            try coordinator.setAutomation(unlock: unlock, lock: lock)
+            try coordinator.setAutomation(unlock: unlock, lock: temporaryDepartureSuppressed ? false : lock)
             message = ""
         } catch { message = error.localizedDescription }
         refresh()
     }
 
-    func pauseForTemporaryExit() {
-        temporarilyPaused = true
-        coordinator.invalidateVerification()
-        coordinator.link.disconnect()
-        message = "临时下车暂停：已停止扫描、断开并关闭预览；计数与未知结果记录保留。"
+    func pauseForTemporaryExit(durationMinutes: Int = 30) {
+        let duration = min(720, max(1, durationMinutes))
+        let started = Date()
+        let ends = started.addingTimeInterval(TimeInterval(duration * 60))
+        temporaryExitStartedAt = started
+        temporaryExitEndsAt = ends
+        let defaults = UserDefaults.standard
+        defaults.set(started.timeIntervalSince1970, forKey: temporaryExitStartKey)
+        defaults.set(ends.timeIntervalSince1970, forKey: temporaryExitEndKey)
+        refreshTemporaryExitState()
+        message = "已启用临时离车抑制，时长 \(duration) 分钟；扫描、连接、手动操作与走近解锁预览保持可用。"
         refresh()
     }
 
     func resumeAfterTemporaryExit() {
-        temporarilyPaused = false
-        coordinator.invalidateVerification()
-        message = "已结束临时暂停；请显式扫描、选择和连接。预览与发送保持关闭，不自动重连。"
+        finishTemporaryExit(expired: false)
+        message = "已提前结束临时离车抑制；不自动重连。"
         refresh()
     }
 
@@ -403,7 +494,15 @@ final class VehicleKeyModel: ObservableObject {
         refresh()
     }
 
+    private func clearAutomaticLockPreference() {
+        preferredAutomaticLock = false
+        if temporaryDepartureSuppressed {
+            UserDefaults.standard.set(false, forKey: temporaryExitLockKey)
+        }
+    }
+
     func stopAutomation() {
+        clearAutomaticLockPreference()
         coordinator.invalidateVerification()
         message = "阈值预览已关闭；持久事务记录保留，实际锁态仍未知。"
         refresh()
@@ -413,6 +512,7 @@ final class VehicleKeyModel: ObservableObject {
         guard permitNewOperation() else { return }
         do {
             try coordinator.setThresholds(near: near, far: far)
+            clearAutomaticLockPreference()
             message = "阈值已保存；预览已关闭，自动发送保持关闭。"
         } catch { message = error.localizedDescription }
         refresh()
@@ -426,11 +526,16 @@ final class VehicleKeyModel: ObservableObject {
             return
         }
         coordinator.configureBeacon(uuid: parsed.uuidString, major: parsedMajor, minor: parsedMinor)
+        clearAutomaticLockPreference()
         message = "仅匹配此 UUID、major、minor 的真实广播。更改条件会关闭预览，持久事务记录保留。"
         refresh()
     }
 
-    func disableBeacon() { coordinator.disableBeacon(); refresh() }
+    func disableBeacon() {
+        coordinator.disableBeacon()
+        clearAutomaticLockPreference()
+        refresh()
+    }
     func requestNotifications() { coordinator.requestNotifications(); message = "通知权限结果请在系统设置中查看。" }
     func clearMessage() { message = "" }
     func setDiagnosticsPageOpen(_ value: Bool) { diagnosticsPageOpen = value }

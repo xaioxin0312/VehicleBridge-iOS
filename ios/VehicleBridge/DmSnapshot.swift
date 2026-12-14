@@ -4,6 +4,83 @@ import Foundation
 // 把 VehicleState.metrics（平台无关的原始字段）映射成界面需要的展示值。
 // 只做取值和格式化，不推断单位或伪造数据；缺值一律 nil，UI 显示 "--"。
 
+// Local receipt times describe transport freshness, not vehicle sampling time.
+struct DmVehiclePresentation {
+    let snapshot: DmVehicleSnapshot
+    let receivedAt: Date?
+    let oldestFieldReceivedAt: Date?
+    /// Only origins of fields that survive the same merge as the displayed values.
+    let sourceLabel: String
+
+    static func resolve(mqtt: VehicleState?, mqttReceivedAt: Date?,
+                        local: VehicleState?, localReceivedAt: Date?) -> DmVehiclePresentation {
+        var inputs: [(state: VehicleState, receipt: Date, channel: String)] = []
+        if let mqtt, let date = mqttReceivedAt { inputs.append((mqtt, date, "MQTT")) }
+        if let local, let date = localReceivedAt { inputs.append((local, date, "局域网")) }
+        // A local demonstration must never replace real vehicle data.
+        if inputs.contains(where: { $0.0.source != "demo" }) {
+            inputs.removeAll { $0.0.source == "demo" }
+        }
+        // Equal transport receipt times deterministically prefer local; this is
+        // a display tie-break, not a claim about Android command routing.
+        inputs = inputs.enumerated().sorted {
+            $0.element.1 == $1.element.1 ? $0.offset < $1.offset : $0.element.1 < $1.element.1
+        }.map { $0.element }
+        guard let latest = inputs.last else {
+            return .init(snapshot: .empty, receivedAt: nil, oldestFieldReceivedAt: nil, sourceLabel: "--")
+        }
+        // Distinct configured vehicle identities are not a shared aggregation domain.
+        inputs.removeAll { $0.0.vehicleId != latest.0.vehicleId }
+        let aliases = ["power": "airPowerState", "temp": "airTemp", "wind": "airWindLevel",
+                       "cycleMode": "airCycleMode", "frontDefrost": "airFrontDefrost",
+                       "rearDefrost": "airRearDefrost"]
+        let integerKeys: Set<String> = ["airPowerState", "airCycleMode", "airFrontDefrost", "airRearDefrost",
+            "doorLock", "windowLf", "windowRf", "windowLr", "windowRr", "windowMoon",
+            "lampAbs", "lampEps", "lampEsp", "lampSrs", "lampSvs"]
+        let displayKeys = integerKeys.union(["socPct", "batteryRangeKm", "speedKph", "totalMileageKm", "fuelPct",
+            "tempIn", "tempOut", "airTemp", "airWindLevel", "lfTyreP", "rfTyreP", "lbTyreP", "rbTyreP",
+            "locked", "lfTyreT", "rfTyreT", "lbTyreT", "rbTyreT"])
+        var fields: [String: JSONValue] = [:]
+        var dates: [String: Date] = [:]
+        var origins: [String: String] = [:]
+        for (state, receipt, channel) in inputs {
+            var observations: [([String: JSONValue], Date)] = []
+            if state.legacyCategories.isEmpty {
+                observations.append((state.metrics, receipt))
+            } else {
+                observations = state.legacyCategories.map { ($0.metrics, $0.receivedAt) }
+            }
+            for (metrics, date) in observations {
+                for (rawKey, value) in metrics {
+                    let key = aliases[rawKey] ?? rawKey
+                    // Prefer canonical spelling if both forms occur in one frame.
+                    if aliases[rawKey] != nil, metrics[key] != nil { continue }
+                    guard displayKeys.contains(key) else { continue }
+                    if key == "locked" {
+                        guard case .bool = value else { continue }
+                    } else {
+                        guard let number = value.number, number.isFinite else { continue }
+                        if integerKeys.contains(key), Int(exactly: number) == nil { continue }
+                        // Android phone text treats negative moonroof values as unknown.
+                        if key == "windowMoon", number < 0 { continue }
+                    }
+                    if let previous = dates[key], previous > date { continue }
+                    fields[key] = value
+                    dates[key] = date
+                    origins[key] = "\(channel)/\(state.source)"
+                }
+            }
+        }
+        let state = VehicleState(schema: latest.0.schema, vehicleId: latest.0.vehicleId,
+                                 timestamp: nil, sequence: nil, source: latest.0.source,
+                                 metrics: fields, raw: [:], diagnostics: [], legacy: false)
+        let sources = Set(origins.values).sorted()
+        let sourceLabel = sources.isEmpty ? "--" : sources.joined(separator: " + ")
+        return .init(snapshot: .from(state), receivedAt: dates.values.max(),
+                     oldestFieldReceivedAt: dates.values.min(), sourceLabel: sourceLabel)
+    }
+}
+
 struct DmVehicleSnapshot {
     let soc: Double?
     let rangeKm: Double?
@@ -21,6 +98,9 @@ struct DmVehicleSnapshot {
     let acRearDefrost: Int?
 
     let doorLock: Int?
+    /// Android phone summary uses this independent Boolean, not doorLock's enum.
+    let locked: Bool?
+    var lockSummary: String { locked.map { $0 ? "已锁" : "未锁" } ?? "--" }
     let windowLf: Int?
     let windowRf: Int?
     let windowLr: Int?
@@ -43,24 +123,49 @@ struct DmVehicleSnapshot {
     let lampSvs: Int?
 
     var hasAny: Bool {
-        [soc, rangeKm, speedKph, totalMileageKm, fuelPct, insideTempC, outsideTempC,
-         tyreLf, tyreRf, tyreLb, tyreRb].contains { $0 != nil }
+        locked != nil || [soc, rangeKm, speedKph, totalMileageKm, fuelPct, insideTempC, outsideTempC,
+         acTempRaw, acWindLevel, tyreLf, tyreRf, tyreLb, tyreRb,
+         tyreLfT, tyreRfT, tyreLbT, tyreRbT].contains { $0 != nil }
+        || [acPowerState, acCycleMode, acFrontDefrost, acRearDefrost, doorLock,
+            windowLf, windowRf, windowLr, windowRr, windowMoon,
+            lampAbs, lampEps, lampEsp, lampSrs, lampSvs].contains { $0 != nil }
     }
-    /// 五项告警灯全部已知且为 0（正常）时才算自检通过。
-    var lampsAllNormal: Bool {
-        guard let abs = lampAbs, let eps = lampEps, let esp = lampEsp,
-              let srs = lampSrs, let svs = lampSvs else { return false }
-        return abs == 0 && eps == 0 && esp == 0 && srs == 0 && svs == 0
+    /// Android f2/l.Z fallback: all negative/missing is unknown; otherwise
+    /// count strictly positive values. This does not prove all four are reported.
+    var windowsSummary: String {
+        let values = [windowLf, windowRf, windowLr, windowRr].compactMap { $0 }
+        guard values.contains(where: { $0 >= 0 }) else { return "--" }
+        let open = values.filter { $0 > 0 }.count
+        return open == 0 ? "已关" : "开 \(open) 扇"
     }
-    var lampsKnown: Bool {
-        [lampAbs, lampEps, lampEsp, lampSrs, lampSvs].allSatisfy { $0 != nil }
+
+    /// Android phone text: negative is unknown, zero closed, positive open.
+    var moonroofSummary: String {
+        guard let value = windowMoon, value >= 0 else { return "--" }
+        return value == 0 ? "关闭" : "开启"
+    }
+
+    private var lampValues: [Int?] { [lampAbs, lampEps, lampEsp, lampSrs, lampSvs] }
+    var lampsReportedCount: Int { lampValues.compactMap { $0 }.count }
+    /// Preserve the existing contract: 0 is normal; every nonzero value is an alert.
+    var lampsWarningCount: Int { lampValues.compactMap { $0 }.filter { $0 != 0 }.count }
+    var lampsKnown: Bool { lampsReportedCount == lampValues.count }
+    /// All five reported values are 0; asynchronous snapshots are not a vehicle self-test.
+    var lampsAllNormal: Bool { lampsKnown && lampsWarningCount == 0 }
+    var lampsSummary: String {
+        guard lampsReportedCount > 0 else { return "告警灯状态尚未上报（0/5）" }
+        if lampsWarningCount > 0 {
+            return "已上报 \(lampsReportedCount)/5 项告警灯 · \(lampsWarningCount) 项告警，请查看明细"
+        }
+        if lampsAllNormal { return "5 项告警灯已上报 · 全灭" }
+        return "已上报 \(lampsReportedCount)/5 项告警灯 · 已报告项暂无告警"
     }
 
     static let empty = DmVehicleSnapshot(
         soc: nil, rangeKm: nil, speedKph: nil, totalMileageKm: nil, fuelPct: nil,
         insideTempC: nil, outsideTempC: nil, acPowerState: nil, acTempRaw: nil,
         acWindLevel: nil, acCycleMode: nil, acFrontDefrost: nil, acRearDefrost: nil,
-        doorLock: nil, windowLf: nil, windowRf: nil, windowLr: nil, windowRr: nil, windowMoon: nil,
+        doorLock: nil, locked: nil, windowLf: nil, windowRf: nil, windowLr: nil, windowRr: nil, windowMoon: nil,
         tyreLf: nil, tyreRf: nil, tyreLb: nil, tyreRb: nil,
         tyreLfT: nil, tyreRfT: nil, tyreLbT: nil, tyreRbT: nil,
         lampAbs: nil, lampEps: nil, lampEsp: nil, lampSrs: nil, lampSvs: nil
@@ -82,7 +187,7 @@ struct DmVehicleSnapshot {
             acCycleMode: pick(acCycleMode, newer.acCycleMode),
             acFrontDefrost: pick(acFrontDefrost, newer.acFrontDefrost),
             acRearDefrost: pick(acRearDefrost, newer.acRearDefrost),
-            doorLock: pick(doorLock, newer.doorLock),
+            doorLock: pick(doorLock, newer.doorLock), locked: pick(locked, newer.locked),
             windowLf: pick(windowLf, newer.windowLf), windowRf: pick(windowRf, newer.windowRf),
             windowLr: pick(windowLr, newer.windowLr), windowRr: pick(windowRr, newer.windowRr),
             windowMoon: pick(windowMoon, newer.windowMoon),
@@ -97,8 +202,11 @@ struct DmVehicleSnapshot {
     }
 
     static func from(_ state: VehicleState) -> DmVehicleSnapshot {
-        func n(_ key: String) -> Double? { state.metrics[key]?.number }
-        func i(_ key: String) -> Int? { n(key).map { Int($0) } }
+        func n(_ key: String) -> Double? {
+            guard let value = state.metrics[key]?.number, value.isFinite else { return nil }
+            return value
+        }
+        func i(_ key: String) -> Int? { n(key).flatMap { Int(exactly: $0) } }
         return DmVehicleSnapshot(
             soc: n("socPct"), rangeKm: n("batteryRangeKm"), speedKph: n("speedKph"),
             totalMileageKm: n("totalMileageKm"), fuelPct: n("fuelPct"),
@@ -110,9 +218,10 @@ struct DmVehicleSnapshot {
             acFrontDefrost: i("airFrontDefrost") ?? i("frontDefrost"),
             acRearDefrost: i("airRearDefrost") ?? i("rearDefrost"),
             doorLock: i("doorLock"),
+            locked: { if case .bool(let value) = state.metrics["locked"] { return value }; return nil }(),
             windowLf: i("windowLf"), windowRf: i("windowRf"),
             windowLr: i("windowLr"), windowRr: i("windowRr"),
-            windowMoon: i("windowMoon"),
+            windowMoon: i("windowMoon").flatMap { $0 >= 0 ? $0 : nil },
             tyreLf: n("lfTyreP"), tyreRf: n("rfTyreP"),
             tyreLb: n("lbTyreP"), tyreRb: n("rbTyreP"),
             tyreLfT: n("lfTyreT"), tyreRfT: n("rfTyreT"),
@@ -126,12 +235,12 @@ struct DmVehicleSnapshot {
 enum DmFormat {
     static func value(_ v: Double?, unit: String = "", decimals: Int = 0) -> String {
         guard let v, v.isFinite else { return "--" }
-        let text = decimals == 0 ? String(Int(v.rounded())) : String(format: "%.\(decimals)f", v)
+        let text = decimals == 0 ? String(format: "%.0f", v.rounded()) : String(format: "%.\(decimals)f", v)
         return text + unit
     }
     static func tyre(_ v: Double?) -> String {
         guard let v, v.isFinite else { return "--" }
-        return String(Int(v.rounded()))
+        return String(format: "%.0f", v.rounded())
     }
     static func time(_ date: Date?) -> String {
         guard let date else { return "更新时间：--" }

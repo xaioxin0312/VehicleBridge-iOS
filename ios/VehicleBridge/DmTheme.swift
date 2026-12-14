@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Keep the iOS version shown in settings/about tied to the installed bundle.
+enum DmAppInfo {
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+    }
+}
+
 // MARK: - 迪联管家设计系统（双主题）
 // 浅色取自 res/values/colors.xml，深色取自 res/values-night/colors.xml，
 // 圆角/字号/间距取自 dimens.xml。数值均为 1:1 还原。

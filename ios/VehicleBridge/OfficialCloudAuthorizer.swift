@@ -1,4 +1,162 @@
 import Foundation
+#if canImport(Security)
+import Security
+#endif
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+extension Notification.Name {
+    static let officialCloudSessionDidChange = Notification.Name("VehicleBridge.officialCloudSessionDidChange")
+}
+
+private enum OfficialCloudSessionVault {
+    #if canImport(Security)
+    private static let service = "com.vehiclebridge.official-cloud.session.v1"
+    private static let account = "active"
+
+    private static func query() -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account,
+         kSecAttrSynchronizable as String: false,
+         kSecUseDataProtectionKeychain as String: true]
+    }
+
+    static func load() throws -> OfficialAuthorizationSession? {
+        var request = query()
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else {
+            throw OfficialCloudError.persistence(Int32(status))
+        }
+        guard data.count <= 262_144,
+              let session = try? JSONDecoder().decode(OfficialAuthorizationSession.self, from: data),
+              session.isTokenReady, (try? session.validate()) != nil else {
+            throw OfficialCloudError.persistenceCorrupt
+        }
+        return session
+    }
+
+    static func save(_ session: OfficialAuthorizationSession) throws {
+        try session.validate()
+        guard session.isTokenReady else { throw OfficialCloudError.persistenceCorrupt }
+        let data = try JSONEncoder().encode(session)
+        guard data.count <= 262_144 else { throw OfficialCloudError.persistenceCorrupt }
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        var request = query()
+        let status = SecItemUpdate(request as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            request.merge(attributes) { _, next in next }
+            let addStatus = SecItemAdd(request as CFDictionary, nil)
+            guard addStatus == errSecSuccess else { throw OfficialCloudError.persistence(Int32(addStatus)) }
+        } else if status != errSecSuccess {
+            throw OfficialCloudError.persistence(Int32(status))
+        }
+    }
+
+    static func clear() throws {
+        let status = SecItemDelete(query() as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw OfficialCloudError.persistence(Int32(status))
+        }
+    }
+    #else
+    // Linux contract tests inject a session loader. No pretend Keychain persistence.
+    static func load() throws -> OfficialAuthorizationSession? { throw OfficialCloudError.persistence(-4) }
+    static func save(_ session: OfficialAuthorizationSession) throws { throw OfficialCloudError.persistence(-4) }
+    static func clear() throws {}
+    #endif
+}
+
+/// Synchronous, process-local storage coordination. All default authorizers share `production`.
+/// This lock does not coordinate other processes/extensions writing the same Keychain item.
+/// Backend callbacks run under the lock and must not reenter the store; notifications run outside it.
+public final class OfficialCloudSessionStore: @unchecked Sendable {
+    public struct Snapshot: Sendable, Equatable {
+        fileprivate let owner: UUID
+        fileprivate let revision: UInt64
+        public let session: OfficialAuthorizationSession?
+    }
+
+    static let production = OfficialCloudSessionStore(
+        load: { try OfficialCloudSessionVault.load() },
+        save: { try OfficialCloudSessionVault.save($0) },
+        clear: { try OfficialCloudSessionVault.clear() },
+        didChange: { NotificationCenter.default.post(name: .officialCloudSessionDidChange, object: nil) })
+
+    private let lock = NSLock()
+    private let owner = UUID()
+    private var revision: UInt64 = 0
+    private let load: @Sendable () throws -> OfficialAuthorizationSession?
+    private let save: @Sendable (OfficialAuthorizationSession) throws -> Void
+    private let remove: @Sendable () throws -> Void
+    private let didChange: @Sendable () -> Void
+
+    public init(load: @escaping @Sendable () throws -> OfficialAuthorizationSession?,
+                save: @escaping @Sendable (OfficialAuthorizationSession) throws -> Void,
+                clear: @escaping @Sendable () throws -> Void,
+                didChange: @escaping @Sendable () -> Void = {}) {
+        self.load = load; self.save = save; self.remove = clear; self.didChange = didChange
+    }
+
+    public func snapshot() throws -> Snapshot {
+        lock.lock(); defer { lock.unlock() }
+        return Snapshot(owner: owner, revision: revision, session: try load())
+    }
+
+    public func isCurrent(_ expected: Snapshot) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard expected.owner == owner, expected.revision == revision else { return false }
+        return expected.session == (try load())
+    }
+
+    /// Comparison, backend write and revision change are one synchronous critical section.
+    /// A rejected comparison never invokes the backend saver or change notification.
+    public func compareAndSave(_ session: OfficialAuthorizationSession, expected: Snapshot) throws -> Snapshot? {
+        let result: Snapshot? = try lockedCompareAndSave(session, expected: expected)
+        if result != nil { didChange() }
+        return result
+    }
+
+    private func lockedCompareAndSave(_ session: OfficialAuthorizationSession, expected: Snapshot) throws -> Snapshot? {
+        lock.lock(); defer { lock.unlock() }
+        guard expected.owner == owner, expected.revision == revision,
+              expected.session == (try load()) else { return nil }
+        try save(session)
+        revision &+= 1
+        return Snapshot(owner: owner, revision: revision, session: session)
+    }
+
+    public func clear() throws {
+        // Advance even when the item is already nil (or deletion fails): pending work
+        // must not resurrect a session after a user's clear attempt.
+        lock.lock()
+        revision &+= 1
+        do { try remove() }
+        catch { lock.unlock(); throw error }
+        lock.unlock()
+        didChange()
+    }
+}
+
+/// Non-secret presentation state. Association is an identity binding, never a credential.
+public struct OfficialCloudSessionSummary: Sendable, Equatable {
+    public let authorizationID: UUID
+    public let association: OfficialCloudVehicleAssociation?
+    public let hasToken: Bool
+    public let hasCloudPassword: Bool
+    public let canControl: Bool
+    public let maskedVIN: String
+    public let model: String
+    public let alias: String
+}
 
 // MARK: - 官方云扫码授权客户端
 // 端点与请求结构严格照 phone-cloud-disassembly.txt 还原：
@@ -31,6 +189,12 @@ public actor OfficialCloudAuthorizer {
     private let clock: OfficialCloudClock
     private let codec: OfficialCloudOuterCodec
     private var running = false
+    private let sessionLoader: @Sendable () throws -> OfficialAuthorizationSession?
+    private let sessionStore: OfficialCloudSessionStore
+    private let sessionClearer: @Sendable () -> Void
+    private var operationGeneration: UInt64 = 0
+    // Only locally issued receipts can be queried; caller edits cannot retarget a receipt.
+    private var issuedControls: [UUID: OfficialCloudCommandResult] = [:]
     /// 服务器时间校正偏移（毫秒）。原版 timeBase：serverTime - localNow，仅当 |偏移| > timeSpan 时生效。
     private var timeBase: Int64 = 0
     private var calibrated = false
@@ -42,13 +206,90 @@ public actor OfficialCloudAuthorizer {
     private func nowTimestamp() -> String { String(clock.nowMilliseconds() + timeBase) }
 
     public init(transport: OfficialCloudHTTPTransport,
-                clock: OfficialCloudClock = OfficialSystemClock()) {
+                clock: OfficialCloudClock = OfficialSystemClock(),
+                codec: OfficialCloudOuterCodec? = nil,
+                sessionLoader: (@Sendable () throws -> OfficialAuthorizationSession?)? = nil,
+                sessionSaver: (@Sendable (OfficialAuthorizationSession) throws -> Void)? = nil,
+                sessionStore: OfficialCloudSessionStore? = nil) {
         self.transport = transport
         self.clock = clock
-        self.codec = WatchCloudOuterAdapter()
+        self.codec = codec ?? WatchCloudOuterAdapter()
+        let store: OfficialCloudSessionStore
+        if let sessionStore {
+            store = sessionStore
+        } else if sessionLoader != nil || sessionSaver != nil {
+            // Legacy injection remains source-compatible. Share an explicit store when
+            // several authorizers need atomic coordination of an injected backend.
+            store = OfficialCloudSessionStore(
+                load: sessionLoader ?? { try OfficialCloudSessionVault.load() },
+                save: sessionSaver ?? { try OfficialCloudSessionVault.save($0) },
+                clear: {})
+        } else {
+            store = .production
+        }
+        self.sessionStore = store
+        self.sessionLoader = { try store.snapshot().session }
+        if sessionStore == nil && (sessionLoader != nil || sessionSaver != nil) {
+            // Preserve legacy clear semantics (clear production, leave injected value
+            // alone), while invalidating this wrapper's pending snapshots as well.
+            self.sessionClearer = {
+                try? store.clear()
+                try? OfficialCloudSessionStore.production.clear()
+            }
+        } else {
+            self.sessionClearer = { try? store.clear() }
+        }
     }
 
     public var isRunning: Bool { running }
+
+    public func hasStoredSession() -> Bool {
+        (try? sessionLoader()) != nil
+    }
+
+    /// 清除本机保存的云登录态；不触碰已暂存的蓝牙材料或设备绑定。
+    public func clearStoredSession() {
+        operationGeneration &+= 1
+        issuedControls.removeAll()
+        sessionClearer()
+    }
+
+    /// 使用 Keychain 中的登录态拉取最新车辆信息与蓝牙材料，不创建二维码。
+    public func refreshSilently(
+        onEvent: @escaping @Sendable (OfficialQRAuthEvent) -> Void
+    ) async {
+        guard !running else {
+            onEvent(.issue(OfficialCloudIssue(stage: "silentRefresh", category: "authorizationBusy")))
+            return
+        }
+        running = true
+        let generation = operationGeneration
+        defer { running = false }
+
+        var session: OfficialAuthorizationSession
+        let storedSnapshot: OfficialCloudSessionStore.Snapshot
+        do {
+            storedSnapshot = try sessionStore.snapshot()
+            guard let stored = storedSnapshot.session else {
+                onEvent(.issue(OfficialCloudIssue(stage: "silentRefresh", category: "noStoredSession")))
+                return
+            }
+            session = stored
+        } catch {
+            onEvent(.issue(.sanitized(error, stage: "loadSession")))
+            return
+        }
+
+        guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+        timeBase = session.timeBaseMilliseconds
+        calibrated = false
+        do { try await calibrateServerTime(session: &session) }
+        catch { calibrated = true } // 校时失败时继续使用会话中最后保存的偏移
+        guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+        guard (try? sessionStore.isCurrent(storedSnapshot)) == true else { onEvent(.cancelled); return }
+        onEvent(.tokenReady(session))
+        await refreshMaterials(session: &session, round: nil, generation: generation, expectedSnapshot: storedSnapshot, onEvent: onEvent)
+    }
 
     /// 执行一次完整扫码授权：每轮约 110 秒，轮询 2500ms，最多 6 轮。
     public func authorize(device: OfficialCloudDevice,
@@ -58,46 +299,57 @@ public actor OfficialCloudAuthorizer {
             return
         }
         running = true
+        let generation = operationGeneration
         defer { running = false }
 
         var session: OfficialAuthorizationSession
+        let initialSnapshot: OfficialCloudSessionStore.Snapshot
         do {
+            initialSnapshot = try sessionStore.snapshot()
             session = try OfficialAuthorizationSession.new(device: device)
         } catch {
             onEvent(.issue(.sanitized(error, stage: "session")))
             return
         }
 
+        guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+        timeBase = 0
+        calibrated = false
         for round in 1...6 {
-            if Task.isCancelled { onEvent(.cancelled); return }
+            guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
             onEvent(.roundStarted(round))
 
             // 校时失败不阻断主流程：timeBase 保持 0 继续，二维码仍可生成与轮询。
             if !calibrated {
-                if let _ = try? await calibrateServerTime(session: session) {
-                    // 已校时
+                if let _ = try? await calibrateServerTime(session: &session) {
+                    // 已校时并同步保存到会话
                 } else {
                     calibrated = true // 只尝试一次，避免每轮重复失败
                 }
             }
 
+            guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
             let qr: OfficialQRCode
             do {
                 qr = try await createQrCode(session: session, round: round)
             } catch {
+                guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
                 onEvent(.issue(.sanitized(error, stage: "createQrCode", round: round)))
                 continue
             }
+            guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
             onEvent(.qrReady(qr))
 
             var authorized = false
             var polls = 0
             while polls < 44 {
-                if Task.isCancelled { onEvent(.cancelled); return }
+                guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
                 polls += 1
                 do { try await clock.sleep(milliseconds: 2500) } catch { onEvent(.cancelled); return }
+                guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
                 do {
                     let status = try await queryQRStatus(session: session, uuid: qr.uuid)
+                    guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
                     onEvent(.status(round: round, rawCodeStatus: status.codeStatus,
                                     rawAppChannel: status.appChannel, rawKeys: status.rawKeys))
                     if status.appChannelReady {
@@ -106,43 +358,340 @@ public actor OfficialCloudAuthorizer {
                         break
                     }
                 } catch {
+                    guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
                     onEvent(.issue(.sanitized(error, stage: "getQRCodeStatus", round: round)))
                 }
             }
             guard authorized else { continue }
 
+            var persistedSnapshot = initialSnapshot
             do {
                 try await exchangeToken(session: &session, uuid: qr.uuid)
+                guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+                do {
+                    guard let saved = try sessionStore.compareAndSave(session, expected: initialSnapshot) else {
+                        onEvent(.cancelled); return
+                    }
+                    persistedSnapshot = saved
+                } catch {
+                    onEvent(.issue(.sanitized(error, stage: "persistSession", round: round)))
+                    return
+                }
                 onEvent(.tokenReady(session))
             } catch {
+                guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
                 onEvent(.issue(.sanitized(error, stage: "getToken", round: round)))
                 continue
             }
 
-            do {
-                try await fetchVehicleInfo(session: &session)
-            } catch {
-                onEvent(.issue(.sanitized(error, stage: "getVehicleInfo", round: round)))
-            }
-            do {
-                let material = try await fetchBleCredentials(session: session)
-                onEvent(.materialReady(material))
-            } catch {
-                onEvent(.materialUnavailable(OfficialCloudMaterialReport(
-                    session: session,
-                    credentials: nil,
-                    issues: [OfficialCloudIssue.sanitized(error, stage: "getWatchBlueInfo", round: round)])))
-            }
+            await refreshMaterials(session: &session, round: round, generation: generation, expectedSnapshot: persistedSnapshot, onEvent: onEvent)
             return
         }
+        guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
         onEvent(.issue(OfficialCloudIssue(stage: "authorize", category: "authorizationExpired")))
+    }
+
+    private func authorizationIsCurrent(_ generation: UInt64,
+                                        onEvent: @Sendable (OfficialQRAuthEvent) -> Void) -> Bool {
+        guard !Task.isCancelled, generation == operationGeneration else {
+            onEvent(.cancelled)
+            return false
+        }
+        return true
+    }
+
+    private func refreshMaterials(
+        session: inout OfficialAuthorizationSession,
+        round: Int?,
+        generation: UInt64,
+        expectedSnapshot: OfficialCloudSessionStore.Snapshot,
+        onEvent: @escaping @Sendable (OfficialQRAuthEvent) -> Void
+    ) async {
+        guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+        var vehicleInfo: OfficialCloudObject?
+        do {
+            vehicleInfo = try await fetchVehicleInfo(session: &session)
+        } catch {
+            guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+            onEvent(.issue(.sanitized(error, stage: "getVehicleInfo", round: round)))
+        }
+
+        guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+        let persistedSnapshot: OfficialCloudSessionStore.Snapshot
+        do {
+            guard let saved = try sessionStore.compareAndSave(session, expected: expectedSnapshot) else {
+                onEvent(.cancelled); return
+            }
+            persistedSnapshot = saved
+        } catch {
+            onEvent(.issue(.sanitized(error, stage: "persistSession", round: round)))
+            return
+        }
+
+        do {
+            let material = try await fetchBleCredentials(session: session, vehicleInfo: vehicleInfo)
+            guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+            guard (try? sessionStore.isCurrent(persistedSnapshot)) == true else { onEvent(.cancelled); return }
+            onEvent(.materialReady(material))
+        } catch {
+            guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+            guard (try? sessionStore.isCurrent(persistedSnapshot)) == true else { onEvent(.cancelled); return }
+            onEvent(.materialUnavailable(OfficialCloudMaterialReport(
+                session: session,
+                credentials: nil,
+                issues: [OfficialCloudIssue.sanitized(error, stage: "getBleMaterial", round: round)])))
+        }
+    }
+
+    // MARK: - Manual cloud control (phone-cloud-disassembly:1440–1648, 5485–6083)
+
+    public func storedSessionSummary() throws -> OfficialCloudSessionSummary? {
+        guard let session = try sessionLoader() else { return nil }
+        let vin = session.resolvedVIN
+        let masked = vin.count > 8 ? String(vin.prefix(3)) + "••••••••" + String(vin.suffix(4)) : String(repeating: "•", count: vin.count)
+        let validated = session.vehicleAssociation.flatMap {
+            try? controlSession(authorizationID: session.id, association: $0)
+        }
+        return OfficialCloudSessionSummary(authorizationID: session.id, association: session.vehicleAssociation,
+            hasToken: session.isTokenReady, hasCloudPassword: !(session.cloudPassWord ?? "").isEmpty,
+            canControl: validated != nil && !(session.cloudPassWord ?? "").isEmpty,
+            maskedVIN: masked, model: session.vehicle.model, alias: session.vehicle.alias)
+    }
+
+    /// Cooperative cancellation. A transport already sending a POST may still deliver it.
+    /// The caller may also cancel its Task to stop URLSession immediately.
+    public func cancelCurrentOperation() { operationGeneration &+= 1 }
+
+    public func triggerVehicleStatus(authorizationID: UUID,
+                                    association: OfficialCloudVehicleAssociation) async throws -> String {
+        guard !running else { throw OfficialCloudError.operationBusy }
+        running = true
+        defer { running = false }
+        let generation = operationGeneration
+        let session = try controlSession(authorizationID: authorizationID, association: association)
+        return try await triggerSerial(session: session, generation: generation)
+    }
+
+    /// One manual invocation, one control POST. An ambiguous delivery is returned, never replayed.
+    /// Protocol confirmation is deliberately independent of physical execution (always notObserved).
+    public func submitControl(action: OfficialCloudAction, temperature: Int? = nil,
+                              authorizationID: UUID, association: OfficialCloudVehicleAssociation,
+                              maximumReceiptPolls: Int = 10) async throws -> OfficialCloudCommandResult {
+        guard !running else { throw OfficialCloudError.operationBusy }
+        guard (0...10).contains(maximumReceiptPolls) else { throw OfficialCloudError.invalidField("maximumReceiptPolls") }
+        running = true
+        defer { running = false }
+        let generation = operationGeneration
+        let session = try controlSession(authorizationID: authorizationID, association: association)
+        guard let password = session.cloudPassWord, !password.isEmpty else { throw OfficialCloudError.missingCloudPassword }
+        let started = clock.nowMilliseconds()
+        let serial = try await triggerSerial(session: session, generation: generation)
+        // Android awake is best effort; a cancelled or changed identity must still stop submission.
+        do { _ = try await controlRequest(path: "watch/control/rc/remoteAwakeRequest",
+                    params: OfficialCloudObject(strings: [("vin", session.resolvedVIN)]), session: session) }
+        catch { /* No wake retry. Recheck cancellation and current identity below. */ }
+        try checkControlSession(session, generation: generation)
+        let params = OfficialCloudObject(strings: [
+            ("vin", session.resolvedVIN), ("tboxVersion", session.vehicle.tboxVersion),
+            ("requestSerial", serial), ("autoType", session.vehicle.autoType), ("commandPwd", password),
+            ("commandType", action.commandType),
+            ("controlParamsMap", OfficialCloudWireAdapter.controlParams(action: action, temperature: temperature, airType: session.vehicle.airType)),
+            ("source", "watch"), ("version", session.appVersion), ("deviceType", "0")])
+        // Build and seal before entering the ambiguous-send boundary. Never fall back to plaintext.
+        let request = try makeControlRequest(path: "watch/control/rc/remoteControl", params: params, session: session)
+        try checkControlSession(session, generation: generation)
+        var result = OfficialCloudCommandResult(operationID: UUID(), authorizationID: session.id,
+            association: association, action: action, requestSerial: serial, receiptUUID: nil,
+            protocolState: .deliveryUnknown, physicalState: .notObserved, polls: 0, rawReceipt: nil,
+            issue: nil, startedAtMilliseconds: started)
+        let object: OfficialCloudObject
+        do {
+            let response = try await transport.send(request)
+            try checkControlSession(session, generation: generation)
+            let envelope = try controlEnvelope(response)
+            object = try controlObject(envelope, session: session)
+            try checkControlSession(session, generation: generation)
+        } catch {
+            // Even an HTTP error or a damaged response can follow a delivered control command.
+            // A late completion must not revive a cancelled/cleared operation as accepted.
+            var issue = error
+            do { try checkControlSession(session, generation: generation) }
+            catch {
+                issue = error
+                result.protocolState = (error is CancellationError || Task.isCancelled) ? .cancelled : .pollingInterrupted
+            }
+            result.issue = OfficialCloudIssueRecord(.sanitized(issue, stage: "remoteControl"))
+            rememberControl(result, session: session, generation: generation)
+            return result
+        }
+        let uuid = object["uuid"]?.scalarString.flatMap { $0.isEmpty ? nil : $0 }
+        result = OfficialCloudCommandResult(operationID: result.operationID, authorizationID: session.id,
+            association: association, action: action, requestSerial: serial, receiptUUID: uuid,
+            protocolState: .acceptedWithoutReceipt, physicalState: .notObserved, polls: 0, rawReceipt: nil,
+            issue: nil, startedAtMilliseconds: started)
+        rememberControl(result, session: session, generation: generation)
+        guard uuid != nil else { return result }
+        result = await pollControl(result, session: session, generation: generation, maximumPolls: maximumReceiptPolls)
+        rememberControl(result, session: session, generation: generation)
+        return result
+    }
+
+    /// Query only; never sends awake/trigger/control. Retains the original operation identity.
+    public func queryControlReceipt(_ previous: OfficialCloudCommandResult,
+                                    maximumPolls: Int = 10) async throws -> OfficialCloudCommandResult {
+        guard !running else { throw OfficialCloudError.operationBusy }
+        guard (1...10).contains(maximumPolls) else { throw OfficialCloudError.invalidField("maximumPolls") }
+        guard let issued = issuedControls[previous.operationID], issued == previous else {
+            throw OfficialCloudError.staleAuthorization
+        }
+        let session = try controlSession(authorizationID: previous.authorizationID, association: previous.association)
+        guard previous.receiptUUID != nil else { return previous }
+        if previous.protocolState == .confirmedByProtocol || previous.protocolState == .failedByProtocol { return previous }
+        running = true
+        defer { running = false }
+        let generation = operationGeneration
+        let result = await pollControl(previous, session: session, generation: generation, maximumPolls: maximumPolls)
+        rememberControl(result, session: session, generation: generation)
+        return result
+    }
+
+    private func rememberControl(_ result: OfficialCloudCommandResult, session: OfficialAuthorizationSession,
+                                 generation: UInt64) {
+        // A late response must never recreate history after cancellation or session removal.
+        guard !Task.isCancelled, generation == operationGeneration,
+              let current = try? sessionLoader(), current == session else { return }
+        // Bounded, token-free in-memory history. No persistence/logging of requests or receipts.
+        if issuedControls.count >= 32, issuedControls[result.operationID] == nil {
+            if let oldest = issuedControls.values.min(by: { $0.startedAtMilliseconds < $1.startedAtMilliseconds }) {
+                issuedControls.removeValue(forKey: oldest.operationID)
+            }
+        }
+        issuedControls[result.operationID] = result
+    }
+
+    private func controlSession(authorizationID: UUID, association: OfficialCloudVehicleAssociation) throws -> OfficialAuthorizationSession {
+        try Task.checkCancellation()
+        guard let session = try sessionLoader() else { throw OfficialCloudError.missingToken }
+        try session.validate()
+        guard session.isTokenReady else { throw OfficialCloudError.missingToken }
+        guard session.id == authorizationID else { throw OfficialCloudError.staleAuthorization }
+        guard let current = session.vehicleAssociation, !current.identifier.isEmpty else { throw OfficialCloudError.missingVehicle }
+        guard current == association else { throw OfficialCloudError.vehicleMismatch }
+        let vehicleVIN = session.vehicle.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard vehicleVIN.isEmpty || vehicleVIN == current.vin else { throw OfficialCloudError.vehicleMismatch }
+        guard !session.vehicle.tboxVersion.isEmpty, !session.appVersion.isEmpty else { throw OfficialCloudError.missingVehicle }
+        return session
+    }
+
+    private func checkControlSession(_ session: OfficialAuthorizationSession, generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard generation == operationGeneration else { throw CancellationError() }
+        guard let current = try sessionLoader(), current == session else { throw OfficialCloudError.staleAuthorization }
+    }
+
+    private func triggerSerial(session: OfficialAuthorizationSession, generation: UInt64) async throws -> String {
+        try checkControlSession(session, generation: generation)
+        let obj = try await controlRequest(path: "watch/vehicleInfo/vehicle/vehicleRealTimeRequest",
+            params: OfficialCloudObject(strings: [("vin", session.resolvedVIN), ("energyType", session.vehicle.energyType),
+                ("version", session.appVersion), ("tboxVersion", session.vehicle.tboxVersion)]), session: session)
+        try checkControlSession(session, generation: generation)
+        guard let serial = obj["requestSerial"]?.scalarString, !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw OfficialCloudError.missingRequestSerial
+        }
+        return serial
+    }
+
+    private func pollControl(_ previous: OfficialCloudCommandResult, session: OfficialAuthorizationSession,
+                             generation: UInt64, maximumPolls: Int) async -> OfficialCloudCommandResult {
+        var result = previous
+        guard let uuid = result.receiptUUID, maximumPolls > 0 else { return result }
+        for index in 0..<maximumPolls {
+            do {
+                try checkControlSession(session, generation: generation)
+                if index > 0 { try await clock.sleep(milliseconds: 1500) }
+                try checkControlSession(session, generation: generation)
+                let request = try makeControlRequest(path: "watch/control/rc/remoteControlResult",
+                    params: OfficialCloudObject(strings: [("vin", session.resolvedVIN), ("tboxVersion", session.vehicle.tboxVersion),
+                        ("requestSerial", uuid), ("commandType", result.action.commandType), ("version", session.appVersion),
+                        ("source", "watch"), ("deviceType", "0")]), session: session)
+                result.polls += 1
+                let envelope = try controlEnvelope(try await transport.send(request))
+                let plain: String
+                if let cipher = envelope["respondData"]?.scalarString, !cipher.isEmpty {
+                    plain = try OfficialCloudCrypto.decrypt(cipher, base64Key: session.encryToken ?? "")
+                } else { plain = "" }
+                try checkControlSession(session, generation: generation)
+                // Store only a recognized status marker, never the potentially sensitive plaintext.
+                if let state = OfficialCloudWireAdapter.receiptState(plaintext: plain) {
+                    result.protocolState = state
+                    result.rawReceipt = state == .confirmedByProtocol ? "\"res\":2" : "\"res\":3"
+                    result.issue = nil
+                    return result
+                }
+            } catch {
+                result.protocolState = (error is CancellationError || Task.isCancelled) ? .cancelled : .pollingInterrupted
+                result.issue = OfficialCloudIssueRecord(.sanitized(error, stage: "remoteControlResult"))
+                return result
+            }
+        }
+        result.protocolState = .pollingExhausted
+        result.issue = nil
+        return result
+    }
+
+    private func makeControlRequest(path: String, params: OfficialCloudObject,
+                                    session: OfficialAuthorizationSession) throws -> URLRequest {
+        let timestamp = String(clock.nowMilliseconds() + session.timeBaseMilliseconds)
+        // loginBody accepts only the exact endpoint parameters, not watchInfo fields.
+        let body = try OfficialCloudWireAdapter.loginBody(params, session: session, timestamp: timestamp)
+        let sealed = try sealBody(body, session: session)
+        var request = URLRequest(url: URL(string: Self.baseURL + path)!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        request.setValue("android-" + UUID().uuidString, forHTTPHeaderField: "X-Request-id")
+        request.setValue("okhttp/4.9.1", forHTTPHeaderField: "User-Agent")
+        request.httpBody = Data(OfficialCloudWireAdapter.compactJSON(.object(OfficialCloudObject(strings: [("request", sealed)]))).utf8)
+        return request
+    }
+
+    private func controlRequest(path: String, params: OfficialCloudObject,
+                                session: OfficialAuthorizationSession) async throws -> OfficialCloudObject {
+        let request = try makeControlRequest(path: path, params: params, session: session)
+        return try controlObject(controlEnvelope(try await transport.send(request)), session: session)
+    }
+
+    private func controlEnvelope(_ response: OfficialCloudHTTPResponse) throws -> OfficialCloudObject {
+        guard (200...299).contains(response.statusCode) else { throw OfficialCloudError.httpStatus(response.statusCode) }
+        guard response.body.count <= 2_097_152 else { throw OfficialCloudError.oversizedResponse }
+        let raw = String(decoding: response.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let envelope: OfficialCloudObject
+        if let outer = try? OfficialCloudWireAdapter.parseObject(response.body) {
+            if let sealed = outer["response"]?.scalarString, let opened = try? codec.open(sealed) {
+                envelope = try OfficialCloudWireAdapter.parseObject(opened)
+            } else { envelope = outer }
+        } else {
+            envelope = try OfficialCloudWireAdapter.parseObject(codec.open(raw))
+        }
+        if let code = envelope["code"]?.scalarString, !code.isEmpty, code != "0" {
+            throw OfficialCloudError.business(code: code, message: "")
+        }
+        return envelope
+    }
+
+    private func controlObject(_ envelope: OfficialCloudObject, session: OfficialAuthorizationSession) throws -> OfficialCloudObject {
+        if let cipher = envelope["respondData"]?.scalarString, !cipher.isEmpty {
+            let plain = try OfficialCloudCrypto.decrypt(cipher, base64Key: session.encryToken ?? "")
+            return try OfficialCloudWireAdapter.parseObject(Data(plain.utf8))
+        }
+        return envelope
     }
 
     // MARK: - 校时
 
     /// 原版逻辑：取 serverTime 与 timeSpan；
     /// 若 serverTime 有效且 |serverTime - localNow| > timeSpan，则 timeBase = serverTime - localNow，否则 timeBase = 0。
-    private func calibrateServerTime(session: OfficialAuthorizationSession) async throws {
+    private func calibrateServerTime(session: inout OfficialAuthorizationSession) async throws {
         // serverTime() 使用 bodyWatchInfo（明文），并带两个空字段 objective / identifier
         let obj = try await request(path: Path.serverTime, session: session,
                                     extra: [("objective", .string("")), ("identifier", .string(""))],
@@ -156,6 +705,7 @@ public actor OfficialCloudAuthorizer {
         } else {
             timeBase = 0
         }
+        session.timeBaseMilliseconds = timeBase
         calibrated = true
     }
 
@@ -375,35 +925,69 @@ public actor OfficialCloudAuthorizer {
         guard session.isTokenReady else { throw OfficialCloudError.missingToken }
     }
 
-    private func fetchVehicleInfo(session: inout OfficialAuthorizationSession) async throws {
+    private func fetchVehicleInfo(session: inout OfficialAuthorizationSession) async throws -> OfficialCloudObject {
         let obj = try await request(path: Path.vehicleInfo, session: session,
                                     extra: [], mode: .login)
-        var vehicle = OfficialCloudVehicle()
-        vehicle.vin = obj["vin"]?.scalarString ?? ""
-        vehicle.autoType = obj["autoType"]?.scalarString ?? ""
-        vehicle.energyType = obj["energyType"]?.scalarString ?? "0"
-        vehicle.airType = obj["airType"]?.scalarString ?? ""
-        vehicle.plate = obj["plate"]?.scalarString ?? ""
-        vehicle.model = obj["model"]?.scalarString ?? ""
-        vehicle.alias = obj["alias"]?.scalarString ?? ""
+        var vehicle = session.vehicle
+        vehicle.vin = deepFirstString(in: obj, aliases: ["vin", "vehicleVin", "vehicleVIN", "frameNo", "vehicleNo"]) ?? vehicle.vin
+        vehicle.autoType = deepFirstString(in: obj, aliases: ["autoType", "vehicleType", "carType", "type"]) ?? vehicle.autoType
+        vehicle.energyType = deepFirstString(in: obj, aliases: ["energyType", "energy", "powerType"]) ?? vehicle.energyType
+        vehicle.tboxVersion = deepFirstString(in: obj, aliases: ["tboxVersion", "tBoxVersion", "tboxVer"]) ?? vehicle.tboxVersion
+        vehicle.airType = deepFirstString(in: obj, aliases: ["airType", "acType", "airConditionType"]) ?? vehicle.airType
+        vehicle.plate = deepFirstString(in: obj, aliases: ["plate", "plateNo", "licensePlate", "carNumber"]) ?? vehicle.plate
+        vehicle.model = deepFirstString(in: obj, aliases: ["model", "vehicleModel", "carModel", "autoModel"]) ?? vehicle.model
+        vehicle.alias = deepFirstString(in: obj, aliases: ["alias", "vehicleName", "carName", "nickName"]) ?? vehicle.alias
         session.vehicle = vehicle
-        if let objective = obj["objective"]?.scalarString { session.objective = objective }
+        if let objective = deepFirstString(in: obj, aliases: ["objective", "vin", "vehicleVin"]) {
+            session.objective = objective
+        }
+        if let brand = deepFirstString(in: obj, aliases: ["vehicleBrand", "brand", "carBrand"]) {
+            session.vehicleBrand = brand
+        }
+        return obj
     }
 
-    private func fetchBleCredentials(session: OfficialAuthorizationSession) async throws -> BleCredentialSet {
-        // 原版 getWatchBlueInfo 只依赖登录态（bodyLoginParams），不要求 vehicleAssociation。
-        // association 用 getToken 已取得的 identifier/objective 构建；vehicle 为空时用空关联，不阻断材料获取。
+    private func fetchBleCredentials(session: OfficialAuthorizationSession,
+                                     vehicleInfo: OfficialCloudObject?) async throws -> BleCredentialSet {
+        // 安卓先取 vehicleInfo，再取 watchBlueInfo；每个字段均 vehicleInfo 优先，空值才回退。
+        let blueInfo = try await request(path: Path.watchBlueInfo, session: session,
+                                         extra: [], mode: .login)
+        let sources = [vehicleInfo, Optional(blueInfo)]
+        func first(_ aliases: [String]) -> String? {
+            for source in sources {
+                if let source, let value = deepFirstString(in: source, aliases: aliases) { return value }
+            }
+            return nil
+        }
+
+        let dk = first(["dk", "bleDkKey", "ble_dk_key", "bleKaKey", "ble_ka_key", "bleKdKey", "ble_kd_key", "ka", "kd", "bluetoothKey"])
+        let legacy = first(["bluetoothPassword", "password", "passWord", "blePassword", "ble_password", "bluetoothPwd", "pwd", "blePassWord"])
+        let protocolValue = first(["authBluetoothProtocol", "bluetoothProtocol", "bleProtocol", "authProtocol", "protocol"])
+        let protocolState = first(["authBluetoothProtocolState", "bluetoothProtocolState", "bleProtocolState", "protocolState", "state"]) ?? "0"
+        let keyNumber = first(["keyNo", "keyNumber", "keyNum", "keynum", "bleKeyNo", "bleKeyNumber"]).flatMap(parseInteger)
+        let mac = first(["mac", "bluetoothMac", "bluetoothMAC", "bleMac", "ble_mac", "bluetoothAddress", "bleAddress"])
+        let ownerPhone = first(["ownerPhone", "phone", "mobile", "userPhone", "telephone", "phoneNumber"])
+        let phoneAliases = ["ownerPhone", "phone", "mobile", "userPhone", "telephone", "phoneNumber"]
+        var phoneCandidates: [String] = []
+        for source in sources.compactMap({ $0 }) {
+            for value in deepStrings(in: source, aliases: phoneAliases) where !phoneCandidates.contains(value) {
+                phoneCandidates.append(value)
+            }
+        }
+        let family: OfficialBleFamily?
+        if !(dk ?? "").isEmpty {
+            family = .dk
+        } else if !(legacy ?? "").isEmpty || protocolValue == "0" {
+            family = .legacy
+        } else {
+            family = nil
+        }
+        guard let family else { throw OfficialCloudError.invalidField("materialFamily") }
+
         let association = session.vehicleAssociation
             ?? OfficialCloudVehicleAssociation(vin: session.objective ?? "",
                                                identifier: session.identifier ?? "",
                                                vehicleBrand: session.vehicleBrand ?? "")
-        let obj = try await request(path: Path.watchBlueInfo, session: session,
-                                    extra: [], mode: .login)
-        let dk = obj["dk"]?.scalarString
-        let legacy = obj["bluetoothPassword"]?.scalarString ?? obj["password"]?.scalarString
-        let family: OfficialBleFamily = (dk?.isEmpty == false) ? .dk : .legacy
-        let keyNumber = obj["keyNo"]?.scalarString.flatMap(Int.init)
-            ?? obj["keyNumber"]?.scalarString.flatMap(Int.init)
         let material = BleCredentialSet(
             authorizationID: session.id,
             association: association,
@@ -411,17 +995,93 @@ public actor OfficialCloudAuthorizer {
             family: family,
             dk: dk,
             legacyBluetoothPassword: legacy,
-            authBluetoothProtocol: obj["authBluetoothProtocol"]?.scalarString,
-            authBluetoothProtocolState: obj["authBluetoothProtocolState"]?.scalarString ?? "0",
+            authBluetoothProtocol: protocolValue,
+            authBluetoothProtocolState: protocolState,
             keyNumber: keyNumber.map(Int64.init),
-            cloudBluetoothMAC: obj["mac"]?.scalarString ?? obj["bluetoothMac"]?.scalarString,
-            ownerPhone: obj["ownerPhone"]?.scalarString,
-            phoneCandidates: [],
+            cloudBluetoothMAC: mac,
+            ownerPhone: ownerPhone,
+            phoneCandidates: phoneCandidates,
             obtainedAtMilliseconds: clock.nowMilliseconds())
         guard material.hasUsableMaterial else {
             throw OfficialCloudError.invalidField("material")
         }
         return material
+    }
+
+    // Android deepStr/walk：按响应遍历顺序找值，根节点深度为 0，最多递归到 6 层。
+    private func deepFirstString(in object: OfficialCloudObject,
+                                 aliases: [String],
+                                 maxDepth: Int = 6) -> String? {
+        deepFirstString(in: .object(object), aliases: aliases, depth: 0, maxDepth: maxDepth)
+    }
+
+    private func deepStrings(in object: OfficialCloudObject,
+                             aliases: [String],
+                             maxDepth: Int = 6) -> [String] {
+        var result: [String] = []
+        collectStrings(in: .object(object), aliases: Set(aliases.map(normalizeFieldKey)), depth: 0,
+                       maxDepth: maxDepth, into: &result)
+        return result
+    }
+
+    private func deepFirstString(in value: OfficialCloudValue,
+                                 aliases: [String],
+                                 depth: Int,
+                                 maxDepth: Int) -> String? {
+        var values: [String] = []
+        collectStrings(in: value, aliases: Set(aliases.map(normalizeFieldKey)), depth: depth,
+                       maxDepth: maxDepth, into: &values)
+        return values.first
+    }
+
+    private func collectStrings(in value: OfficialCloudValue,
+                                aliases: Set<String>,
+                                depth: Int,
+                                maxDepth: Int,
+                                into result: inout [String]) {
+        guard depth <= maxDepth else { return }
+        switch value {
+        case .object(let object):
+            for field in object.fields {
+                if aliases.contains(normalizeFieldKey(field.key)), let scalar = cleanedScalar(field.value) {
+                    result.append(scalar)
+                }
+                if depth < maxDepth {
+                    collectStrings(in: field.value, aliases: aliases, depth: depth + 1,
+                                   maxDepth: maxDepth, into: &result)
+                }
+            }
+        case .array(let values):
+            guard depth < maxDepth else { return }
+            for child in values {
+                collectStrings(in: child, aliases: aliases, depth: depth + 1,
+                               maxDepth: maxDepth, into: &result)
+            }
+        case .string, .number, .bool, .null:
+            break
+        }
+    }
+
+    private func cleanedScalar(_ value: OfficialCloudValue) -> String? {
+        switch value {
+        case .string(let text), .number(let text):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        case .bool(let flag): return flag ? "true" : "false"
+        case .object, .array, .null: return nil
+        }
+    }
+
+    private func normalizeFieldKey(_ value: String) -> String {
+        value.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    private func parseInteger(_ value: String) -> Int? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let exact = Int(trimmed) { return exact }
+        guard let decimal = Double(trimmed), decimal.isFinite,
+              decimal.rounded(.towardZero) == decimal else { return nil }
+        return Int(exactly: decimal)
     }
 
     private struct QRStatus: Sendable {

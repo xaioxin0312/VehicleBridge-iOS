@@ -215,7 +215,7 @@ struct MqttIOSContractTest {
         check(connectPacket.body[8] == 0 && connectPacket.body[9] == 60, "viewer keepalive is 60 seconds")
         rejects("empty client ID") { _ = try MQTTWire.connect(clientId: "", username: "", password: "") }
         rejects("NUL username") { _ = try MQTTWire.connect(clientId: "test", username: "a\0b", password: "") }
-        rejects("noncharacter username") { _ = try MQTTWire.connect(clientId: "test", username: "\u{FDD0}", password: "") }
+        rejects("noncharacter username") { _ = try MQTTWire.connect(clientId: "test", username: String(UnicodeScalar(0xFDD0)!), password: "") }
         rejects("oversized username") { _ = try MQTTWire.connect(clientId: "test", username: String(repeating: "x", count: 65536), password: "") }
         _ = try MQTTWire.connect(clientId: "test", username: "", password: "p\0w")
         checks += 1 // Password is an MQTT binary field.

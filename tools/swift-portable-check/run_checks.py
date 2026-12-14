@@ -22,7 +22,9 @@ for path in (LOGS, GENERATED, BIN):
 parser = argparse.ArgumentParser()
 parser.add_argument("--swiftc", default=str(HERE / "toolchain" / "usr" / "bin" / "swiftc"))
 args = parser.parse_args()
-SWIFTC = str(Path(args.swiftc).resolve())
+# Preserve the swiftc basename: resolving the official swiftc -> swift-driver
+# symlink changes argv[0] and makes Swift reject its driver invocation name.
+SWIFTC = str(Path(args.swiftc).absolute())
 MANIFEST: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "swiftc": SWIFTC, "language_mode": "Swift 5 (matches SWIFT_VERSION=5.0 in Xcode project)", "scope": "Linux Foundation compilation/runtime only; no iOS SDK/UI/Network/CoreBluetooth/Keychain execution", "steps": [], "source_sha256": {}}
 
 def remember(path: Path):

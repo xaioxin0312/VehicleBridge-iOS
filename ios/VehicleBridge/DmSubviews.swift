@@ -135,6 +135,13 @@ struct DmCarKeyView: View {
     @State private var authProgress = ""
     @State private var authError: String?
     @State private var currentQR: OfficialQRCode?
+    @State private var hasStoredSession = false
+    @State private var silentRefreshActive = false
+    @State private var authWarning: String?
+    @State private var sessionPersistenceWarning = false
+    @State private var authorizationTask: Task<Void, Never>?
+    @State private var authorizationGeneration: UInt64 = 0
+    @State private var sessionReadGeneration: UInt64 = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -159,7 +166,11 @@ struct DmCarKeyView: View {
         }
         .background(DmColor.bg)
         .navigationBarHidden(true)
-        .confirmationDialog("确认指令", isPresented: .constant(confirmCommand != nil), presenting: confirmCommand) { command in
+        .task { refreshStoredSessionState() }
+        .onDisappear { cancelAuthorization() }
+        .confirmationDialog("确认指令", isPresented: Binding(
+            get: { confirmCommand != nil }, set: { if !$0 { confirmCommand = nil } }
+        ), presenting: confirmCommand) { command in
             Button(command.title, role: .destructive) { key.perform(command); confirmCommand = nil }
             Button("取消", role: .cancel) { confirmCommand = nil }
         } message: { command in
@@ -201,13 +212,15 @@ struct DmCarKeyView: View {
                 .foregroundColor(material == nil ? DmColor.textSecondary : DmColor.success)
 
             HStack(spacing: 8) {
-                Button(authorizing ? "授权中…" : "扫码授权") { startAuthorize() }
+                Button(authorizing && !silentRefreshActive ? "授权中…" : "扫码授权") { startAuthorize() }
                     .buttonStyle(DmPrimaryButtonStyle(height: 40))
                     .disabled(authorizing)
-                Button("静默刷新") { startAuthorize() }
+                Button(silentRefreshActive ? "刷新中…" : "静默刷新") { startSilentRefresh() }
                     .buttonStyle(DmSecondaryButtonStyle(height: 40))
-                    .disabled(authorizing)
+                    .disabled(authorizing || !hasStoredSession)
             }
+            Text(hasStoredSession ? "本机已托管云会话，可无需再次扫码刷新" : "本机暂无托管云会话，请先完成一次扫码授权")
+                .font(DmFont.micro()).foregroundColor(hasStoredSession ? DmColor.success : DmColor.textTertiary)
 
             if authorizing {
                 HStack(spacing: 8) {
@@ -217,6 +230,9 @@ struct DmCarKeyView: View {
             }
             if let err = authError {
                 Text(err).font(DmFont.micro()).foregroundColor(DmColor.warning)
+            }
+            if let warning = authWarning {
+                Text(warning).font(DmFont.micro()).foregroundColor(DmColor.warning)
             }
             if let qr = currentQR {
                 Text("请用「厂家官方 App」扫描下方二维码，并在手机上点「确认授权」")
@@ -241,19 +257,74 @@ struct DmCarKeyView: View {
         return material.family == .dk ? "已取得 DK 材料" : "已取得 Legacy 材料"
     }
 
-    private func startAuthorize() {
-        guard !authorizing else { return }
-        authorizing = true
-        authError = nil
-        currentQR = nil
-        authProgress = "正在创建授权二维码…"
+    private func refreshStoredSessionState() {
+        sessionReadGeneration &+= 1
+        let generation = sessionReadGeneration
         let authorizer = OfficialCloudAuthorizer(
             transport: OfficialURLSessionTransport(session: URLSession.shared))
         Task { @MainActor in
-            await authorizer.authorize(device: .current()) { event in
-                Task { @MainActor in handle(event) }
-            }
+            let stored = await authorizer.hasStoredSession()
+            guard generation == sessionReadGeneration else { return }
+            hasStoredSession = stored
         }
+    }
+
+    private func beginAuthorization(silent: Bool) {
+        guard !authorizing else { return }
+        authorizing = true
+        silentRefreshActive = silent
+        authError = nil
+        authWarning = nil
+        sessionPersistenceWarning = false
+        currentQR = nil
+        authProgress = silent ? "正在使用托管会话刷新车辆材料…" : "正在创建授权二维码…"
+        let authorizer = OfficialCloudAuthorizer(
+            transport: OfficialURLSessionTransport(session: URLSession.shared))
+        authorizationGeneration &+= 1
+        let generation = authorizationGeneration
+        authorizationTask = Task { @MainActor in
+            var sink: AsyncStream<OfficialQRAuthEvent>.Continuation!
+            let events = AsyncStream<OfficialQRAuthEvent> { sink = $0 }
+            let continuation = sink!
+            let producer = Task {
+                let deliver: @Sendable (OfficialQRAuthEvent) -> Void = { continuation.yield($0) }
+                if silent {
+                    await authorizer.refreshSilently(onEvent: deliver)
+                } else {
+                    await authorizer.authorize(device: .current(), onEvent: deliver)
+                }
+                continuation.finish()
+            }
+            await withTaskCancellationHandler {
+                for await event in events {
+                    guard !Task.isCancelled, generation == authorizationGeneration else { break }
+                    handle(event)
+                }
+                await producer.value
+            } onCancel: {
+                producer.cancel()
+                continuation.finish()
+            }
+            guard generation == authorizationGeneration else { return }
+            authorizationTask = nil
+        }
+    }
+
+    private func cancelAuthorization() {
+        authorizationGeneration &+= 1
+        authorizationTask?.cancel()
+        authorizationTask = nil
+        authorizing = false
+        silentRefreshActive = false
+        currentQR = nil
+    }
+
+    private func startAuthorize() {
+        beginAuthorization(silent: false)
+    }
+
+    private func startSilentRefresh() {
+        beginAuthorization(silent: true)
     }
 
     private func handle(_ event: OfficialQRAuthEvent) {
@@ -268,21 +339,51 @@ struct DmCarKeyView: View {
             if !keys.isEmpty { line += " keys=[\(keys.joined(separator: ","))]" }
             authProgress = line
         case .tokenReady:
-            authProgress = "已取得云 Token，正在读取车辆信息…"
+            currentQR = nil
+            refreshStoredSessionState()
+            authProgress = silentRefreshActive ? "已恢复托管云 Token，正在读取车辆信息…" : "已取得云 Token，正在读取车辆信息…"
         case .materialReady(let material):
             key.stageOfficialMaterial(material, authorizationID: material.authorizationID)
-            authProgress = "授权成功，已取得蓝牙材料"
+            authError = nil
+            if !sessionPersistenceWarning { authWarning = nil }
+            authProgress = silentRefreshActive ? "静默刷新成功，已更新蓝牙材料" : "授权成功，已取得蓝牙材料"
             authorizing = false
+            silentRefreshActive = false
+            refreshStoredSessionState()
         case .materialUnavailable(let report):
             let reason = report.issues.first.map { "\($0.stage) / \($0.category)" } ?? "未返回蓝牙材料"
             authError = "已授权但未取得蓝牙材料：\(reason)"
+            if !sessionPersistenceWarning { authWarning = nil }
             authorizing = false
+            silentRefreshActive = false
+            refreshStoredSessionState()
         case .issue(let issue):
-            authError = "授权失败：\(issue.stage) / \(issue.category)"
-            if issue.category == "authorizationExpired" { authorizing = false }
+            let terminal = issue.category == "authorizationExpired"
+                || issue.category == "noStoredSession"
+                || issue.category == "authorizationBusy"
+                || issue.stage == "session"
+                || issue.stage == "loadSession"
+                || issue.stage == "silentRefresh"
+            if terminal {
+                authError = "授权失败：\(issue.stage) / \(issue.category)"
+                if !sessionPersistenceWarning { authWarning = nil }
+                currentQR = nil
+                authorizing = false
+                silentRefreshActive = false
+            } else if issue.stage == "persistSession" {
+                sessionPersistenceWarning = true
+                authWarning = "云会话保存未成功，下次可能需要重新扫码。"
+            } else if !sessionPersistenceWarning {
+                authWarning = "正在继续尝试：\(issue.stage) / \(issue.category)"
+            }
+            refreshStoredSessionState()
         case .cancelled:
             authError = "授权已取消"
+            if !sessionPersistenceWarning { authWarning = nil }
+            currentQR = nil
             authorizing = false
+            silentRefreshActive = false
+            refreshStoredSessionState()
         }
     }
 

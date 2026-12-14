@@ -204,7 +204,10 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 }
 - (NSString *)statusDiagnosticText {
     /* No keys, nonces, complete peer identifiers, names, location or raw BLE frames. */
-    return [NSString stringWithFormat:@"Vehicle Bridge 0.2.0 (2) TEST\niOS: %@\n目标: 宋 PLUS DM-i（未实车验证；无默认GATT）\n协议: strict Swift DK16/CRC/SHA256/AES-CMAC；手动会话串行，Legacy未实现\n目标配置: %@\n连接: %@\n密钥已配置: %@\n认证: %@\nRSSI: %@\n阈值: %ld / %ld dBm（近1秒/远5秒/样本4秒过期）\n自动化: %@\niBeacon: %@\n说明: 单会话一条命令；counter写前持久消费；匹配ACK不代表车辆执行，物理状态未知。\n",UIDevice.currentDevice.systemVersion,_link.targetConfigurationStatus,_link.status,_link.hasKey?@"是":@"否",_link.authenticated?@"是":@"否",_link.RSSI?:@"无",(long)_nearRSSI,(long)_farRSSI,_automationStatus,_beaconStatus];
+    NSBundle *bundle = NSBundle.mainBundle;
+    NSString *version = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"--";
+    NSString *build = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"--";
+    return [NSString stringWithFormat:@"迪联管家 iOS %@ (%@)\niOS: %@\n目标: 宋 PLUS DM-i（未实车验证；无默认GATT）\n协议: strict Swift DK16/CRC/SHA256/AES-CMAC；手动会话串行，Legacy未实现\n目标配置: %@\n连接: %@\n密钥已配置: %@\n认证: %@\nRSSI: %@\n阈值: %ld / %ld dBm（近1秒/远5秒/样本4秒过期）\n自动化: %@\niBeacon: %@\n说明: 单会话一条命令；counter写前持久消费；匹配ACK不代表车辆执行，物理状态未知。\n",version,build,UIDevice.currentDevice.systemVersion,_link.targetConfigurationStatus,_link.status,_link.hasKey?@"是":@"否",_link.authenticated?@"是":@"否",_link.RSSI?:@"无",(long)_nearRSSI,(long)_farRSSI,_automationStatus,_beaconStatus];
 }
 
 @end

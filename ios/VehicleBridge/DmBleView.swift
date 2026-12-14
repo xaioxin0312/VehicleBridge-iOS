@@ -16,6 +16,7 @@ struct DmBleView: View {
     @State private var showTune = false
     @State private var showHud = false
     @State private var showQr = false
+    @State private var temporaryExitMinutes = 30
 
     private var detecting: Bool { key.scanning }
     private var connectionText: String {
@@ -44,6 +45,7 @@ struct DmBleView: View {
                         statusCard
                         if totalSwitch && !key.authenticated { locationWarning }
                         autoActionsCard
+                        temporaryExitCard
                         paramEntryCard
                         if !key.authenticated { authPromptCard }
                     }
@@ -162,6 +164,63 @@ struct DmBleView: View {
                 }.frame(minHeight: 56).padding(.horizontal, 14)
             }
         }
+    }
+
+    private var temporaryExitCard: some View {
+        DmCardBox(padding: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: key.temporaryDepartureSuppressed ? "car.side.lock" : "car.side")
+                        .font(.system(size: 17)).foregroundColor(key.temporaryDepartureSuppressed ? t.warning : t.textSecondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("临时下车").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                        Text(key.temporaryExitStatus)
+                            .font(DmFont.micro())
+                            .foregroundColor(key.temporaryDepartureSuppressed ? t.warning : t.textTertiary)
+                    }
+                    Spacer()
+                    if key.temporaryDepartureSuppressed {
+                        Text(temporaryCountdown)
+                            .font(DmFont.caption(.bold)).monospacedDigit().foregroundColor(t.warning)
+                    }
+                }
+
+                Text("仅暂时抑制离开锁车预览；扫描、连接、手动控制及走近解锁预览保持可用。到时恢复原离开锁车预览设置。")
+                    .font(DmFont.micro()).foregroundColor(t.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !key.temporaryDepartureSuppressed {
+                    Stepper(value: $temporaryExitMinutes, in: 1...720) {
+                        HStack {
+                            Text("抑制时长").font(DmFont.caption()).foregroundColor(t.textSecondary)
+                            Spacer()
+                            Text("\(temporaryExitMinutes) 分钟")
+                                .font(DmFont.caption(.bold)).monospacedDigit().foregroundColor(t.textPrimary)
+                        }
+                    }
+                    .tint(t.accent)
+                }
+
+                if key.temporaryDepartureSuppressed {
+                    Button("提前结束临时下车") { key.resumeAfterTemporaryExit() }
+                        .buttonStyle(DmSecondaryButtonStyle(height: 42))
+                } else {
+                    Button("开始临时下车") { key.pauseForTemporaryExit(durationMinutes: temporaryExitMinutes) }
+                        .buttonStyle(DmPrimaryButtonStyle(height: 42))
+                }
+            }
+        }
+    }
+
+    private var temporaryCountdown: String {
+        let seconds = key.temporaryExitRemainingSeconds
+        let hours = seconds / 3600
+        let minutes = (seconds % 3600) / 60
+        let remainder = seconds % 60
+        return hours > 0
+            ? String(format: "%02d:%02d:%02d", hours, minutes, remainder)
+            : String(format: "%02d:%02d", minutes, remainder)
     }
 
     private var paramEntryCard: some View {

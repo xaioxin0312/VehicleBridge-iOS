@@ -1,6 +1,6 @@
 # Vehicle Bridge iOS 0.2.0 (2)
 
-这是 iOS 16+ 的 SwiftUI 开发工程，提供「概览 / 钥匙 / 设置」三页。版本号为 `0.2.0`、build 为 `2`。当前产品目标为 **iOS 版迪联管家 + 精简车机 APK**，以 [双端架构](<../DUAL-APP-ARCHITECTURE.md>) 为准。
+这是 iOS 16+ 的 SwiftUI 开发工程，当前主界面为「车辆 / 蓝牙 / 消息 / 用户」四页。工程版本号为 `0.2.0`、build 为 `2`。当前产品目标为 **iOS 版迪联管家 + 精简车机 APK**，以 [双端架构](<../DUAL-APP-ARCHITECTURE.md>) 为准。
 
 已确认原手机端显示二维码，由比亚迪官方 App 扫码确认；同次会话服务于云车况、云远控和蓝牙材料。此链及原车机配对正在移植，下文手工导入用于现有实验模块联调。当前尚未执行 Xcode 原生编译、签名、安装、真机 CoreBluetooth / Keychain 或实车验证。
 
@@ -70,7 +70,7 @@ journal 在本应用 Keychain 的 `.blekey.journal` service 下按 peripheral UU
 
 默认靠近 `−70 dBm / 持续 1 秒`、远离 `−82 dBm / 持续 5 秒`，样本超过 4 秒过期。阈值范围 `−110…−20 dBm`，靠近至少比远离强 5 dB。使用单调时间，信号断档、无效样本、时间倒退或条件丢失会清除持续计时。阈值保存在本机；预览开关默认关闭。
 
-「临时下车暂停」立即停止扫描、断开连接、关闭预览，并保留 journal。暂停期间模型层阻断新的扫描、只读探查、选择/导入、认证、控制和预览启动，前台恢复也不恢复暂停中的扫描。结束暂停后仍需用户显式扫描、选择和连接；不自动重连、恢复预览或重发。进入后台会终止钥匙连接并关闭预览，工程未声明 Bluetooth/location 后台模式。
+「临时下车」支持 1–720 分钟，只在选定时长内抑制离开锁车阈值预览，保留走近解锁预览、扫描、连接、认证和手动控制入口。开始/结束时间与离开预览偏好保存在本机；倒计时到期、提前结束、回到前台及冷启动时重新检查状态。主动关闭预览或更改阈值/iBeacon 条件会清除待恢复偏好，避免到期重新开启。它不自动重连或重发指令。进入后台仍会终止钥匙连接并关闭预览，工程未声明 Bluetooth/location 后台模式。
 
 可选 iBeacon 只在用户主动配置真实 UUID/major/minor 时请求定位。预览附加条件需 Always 授权、匹配区域和 10 秒内有效测距；它不替代车辆状态、不假定车辆自带 iBeacon，也不单独触发控车。通知权限由独立按钮发起。
 
@@ -93,7 +93,56 @@ xcodebuild -project VehicleBridge.xcodeproj -scheme VehicleBridge \
 
 模拟器构建用于检查 Swift/Objective-C 互操作和 SwiftUI；BLE 权限、连接/通知、Keychain 文件导入、后台撤销与物理结果需后续 iPhone 和实车逐项验证。本轮未执行以上 Xcode 命令。
 
-工程 Sources 共 15 个：11 Swift、2 Objective-C、2 C；链接 Foundation、UIKit、CoreBluetooth、Security、CoreLocation、UserNotifications、Network 七个 framework；CommonCrypto 由 SDK/桥接头提供。资源包含完整开源许可 [KeyThirdPartyNotices.txt](<VehicleBridge/KeyThirdPartyNotices.txt>)。
+当前源码提供 [Mac 原生构建入口](<../tools/build_ios_review.sh>)：在 Mac 工程根目录执行 `bash tools/build_ios_review.sh`，依次运行生产车况/云控契约、模拟器编译、设备 archive，并打包未签名 IPA。每次使用全新输出目录，保留源码 SHA256 清单、Xcode 版本、构建日志和产物 SHA256；构建中输入发生变化则退出且不写成功记录。默认输出位于 `ios/build-review/`。macOS compile-check 工作流调用同一入口，并在失败时上传已产生的日志；初始化输出目录且 Python 可用后，非零退出会生成包含阶段与退出码的 `build-failure.json`。编译和测试运行日志均收集 stdout/stderr；Linux stub 回归验证失败传播，不代表 Xcode 执行成功。此脚本已通过 Bash 语法检查，尚未在 Xcode 环境执行。未签名 IPA 仅用于构建结构核验，设备安装另需适用签名。打包后的 [IPA 校验器](<../tools/verify_unsigned_ipa.py>) 核对源 plist 的显示名／版本／build、已解析的 bundle 标识和可执行文件名、iPhoneOS 平台、thin arm64 Mach-O 完整 64 位头、加载命令边界及唯一的 iOS 设备 `LC_BUILD_VERSION`、执行权限，以及 ZIP 与 Payload 应用目录的逐文件字节和符号链接类型一致性；重复项、路径穿越和额外文件会导致失败。ZIP 使用 `-y` 保留符号链接。校验通过后才写构建成功记录；结果包含 `ipa_structure` 和 bundle 版本信息。[合成归档回归](<../tools/test_verify_unsigned_ipa.py>) 的 19 项检查通过，包括截断头、加载命令截断／尺寸、模拟器平台伪装和符号链接；fixture 仅含结构化测试数据，既不是 Apple 链接产物，也不验证完整链接语义、代码签名或设备兼容性。核验 stderr 保存到 `ipa-verification.log`，工作流同时上传该日志与核验 JSON。
+
+本轮发现 GitHub 签名工作流依赖的仓库 secrets 名单为空，现有成功运行对应旧提交，本地改动尚未提交或推送；Remote Host 发现返回 `REMOTE_DISCOVERY_FAILED`。因此尚无本轮源码对应的 Apple 构建或签名产物。
+
+工程安装显示名已统一为「迪联管家」，当前 bundle 版本为 `0.3.0`、build `3`；设置页和关于页读取 `CFBundleShortVersionString`，避免页面文案与安装包版本分离。以上 plist/SwiftUI 修改尚待 Apple 构建验证。
+
+工程包含 SwiftUI、云授权/云控、MQTT/局域网和钥匙模块，链接 Foundation、UIKit、CoreBluetooth、Security、CoreLocation、UserNotifications、Network 等系统 framework；CommonCrypto 由 SDK/桥接头提供。资源包含完整开源许可 [KeyThirdPartyNotices.txt](<VehicleBridge/KeyThirdPartyNotices.txt>)。
+
+## 车况展示的来源与新鲜度
+
+首页和 HUD 共用 [DmSnapshot.swift](<VehicleBridge/DmSnapshot.swift>) 的展示选择器：按字段本地接收时间选最新有效值，原版分类帧保留各类别时间；时间完全相同按稳定顺序选择本地通道。这是当前 iOS 展示规则，尚未证明等同于 Android 完整来源优先级。不同 vehicleId 不混合，有真实来源时排除演示来源。两通道车辆不同则显示最新接收状态所属车辆；暂未加入跨标识车辆映射。
+
+展示层允许缺失、null 或无效字段回退到另一来源的有效值，并保留回退值原来的接收时间；这不是一次同步车辆采样。首页「数据来源」仅统计最终有效展示字段的获胜输入：例如 `MQTT/byd + 局域网/byd`；被覆盖或排除的 demo、其它车辆和未知字段均不贡献标签，无有效字段显示 `--`。标签中的来源为输入上报值，不证明物理来源。更新时间与两分钟过期提示仅统计快照消费的有效字段，不把车端时间或未展示字段算作新鲜度。系统时钟调整仍可能影响此墙钟判定。仅空调、门窗、胎温或告警数据也视为有数据。
+
+离线回归 [DmSnapshotContractTest.swift](<../tools/DmSnapshotContractTest.swift>) 覆盖字段新旧、等时、跨车辆、演示隔离、别名、缺值回退、分类时间和异常数值；已接入 macOS compile-check 工作流。本轮使用已核验的 Swift 6.0.3 Linux 工具链编译生产 Models + DmSnapshot，110 项检查通过。四窗摘要对齐 Android `f2/l.Z(CarInfo)` 回退及文字分支：全部缺失或负数显示 `--`，否则严格统计正数，0 扇显示 `已关`、正数显示 `开 N 扇`；255/65535 在此分支作为正数计数。部分负数混合 0 同样显示 `已关`，只表示该算法结果，不证明四窗完整上报。Android 优先使用非空缓存 windowsOpen，缓存来源与时效尚待研究；当前 iOS 仍由逐字段合并值计算摘要。天窗文字对齐 Android 手机端：负数为未知、0 为关闭、正数为开启；负数不参与来源或新鲜度统计，允许另一来源有效值回退。18/255 的物理含义仍待核实。门锁核查确认 `doorLock=2` 在 Android 显示锁图标并走 `door_lock` 音频，非 2 隐藏图标并走解锁音频；未发现负数专用未知分支。Android 文字摘要使用独立的 `locked` 布尔值；当前 iOS 详情已按此字段显示：true 为 `已锁`、false 为 `未锁`、缺失/null/非布尔值为 `--`，不从 `doorLock` 推断文字。布尔字段参与相同的逐字段时间、车辆隔离和来源选择，false 保留为有效值；新增回归覆盖枚举冲突、类型拒收、回退时间与来源、等时优先级及 JSON false 解码。此改动仅消费实际收到的 `locked`，尚未补齐 Android 各传输格式产生该布尔字段的所有路径。原先对数组索引 24 的解释已纠正：它是槽位，不是归一化常量；解码在槽位 41 等于 2 时取 2，否则保留槽位 24。验证入口在失败时返回非零退出码；[隔离回归](<../tools/test_display_check_exit_linux.py>) 的编译失败、运行失败、编译器缺失及成功 4 项均通过，使用 stub 不代表 Apple 构建。以下为 macOS 对应命令：
+
+```sh
+xcrun swiftc -O -parse-as-library ios/VehicleBridge/Models.swift \
+  ios/VehicleBridge/DmSnapshot.swift tools/DmSnapshotContractTest.swift \
+  -o /tmp/dm-snapshot-test
+/tmp/dm-snapshot-test
+```
+
+## 官方云会话与手动云控
+
+扫码与静默刷新分离；已获会话保存在本应用 Keychain，摘要只显示 token/口令是否存在及脱敏 VIN。首页空调开关、17–33°C 目标温度、车窗关闭/通风和尾箱开关已接入单次确认的云控调用；即使尚未收到 MQTT/局域网车况，已有完整云会话时仍显示入口。时长按钮保留布局并禁用。Android `Lf2/j.onClick` / `Lf2/l.s0` 确有 10/15/20/25 选择，`Lf2/q.invoke` 组装 temp/min；但厂家云 `OPENAIR` 只读取 temp（默认 22、限制 17–33），`airParams` 对温度减 16 并固定 `timeSpan=1`，尚无证据将 1 解释为分钟或档位。另一个 `BydLocal.command$2` 路径包含 min，故不能将云路径的限制扩大为所有 Android 控制路径不支持时长。当前 iOS 云路径保持固定参数，尚未实现本地时长控制。另已核对 Android 手机 DEX：`mikDmqtt` 偏好 `ctrl_confirm` 为 Boolean，默认 false；主页控制盘按 `danger || ctrl_confirm` 决定确认，开启尾箱／熄火锁车／熄火始终确认，空调开关按该偏好确认。Widget 的 3 秒二次点击为独立逻辑。当前 iOS `dm.confirmControl` 新安装默认 false，主页解锁、上锁与空调开关已读取该偏好；已有保存值继续生效。车窗／尾箱保留动作选择对话框，点击具体动作发送一次，打开尾箱仍需明确确认；钥匙专页仍使用独立确认，尚无证据证明 Android 对应专页也读取同一偏好。SwiftUI 弹窗、偏好持久化及跨页面交互尚待 Apple SDK 和设备验证。
+
+[OfficialCloudAuthorizer.swift](<VehicleBridge/OfficialCloudAuthorizer.swift>) 每次先触发车况并取得真实 requestSerial，尽力唤醒后只提交一次 remoteControl；remoteControlResult 使用控制响应 UUID 查询，单次默认最多 10 次。每次 await 后检查会话/车辆关联，actor 内控制互斥，结果未知不重发。查询恢复仅接受同 actor 最近 32 个已登记操作，重启后不恢复；无 UUID 时只报告结果未知。协议成功仍需核实车辆实际状态。
+
+车辆页在重新选中、回到前台或从钥匙授权页返回时刷新 Keychain 会话摘要；Keychain 成功保存/删除也会发出不含身份或密钥的进程内通知触发重读。钥匙页离开时取消当前扫码／静默刷新任务，使用任务代数丢弃旧流程事件；单一 AsyncStream 消费者按顺序更新 UI，会话存在性异步读取也按代数丢弃旧结果。授权 ID、车辆关联或可控条件变化会清空旧回执、确认选择与提示，并取消旧任务、递增本地任务代数。已发起的有界回执查询跨标签切换继续等待，系统挂起或退出进程仍可能中断，页面不会因此重发控制 POST。旧任务只向匹配的当前授权/车辆写回结果。钥匙页确认框支持交互关闭并清除待选命令。这些 SwiftUI 生命周期行为尚待 Xcode 与设备验证。
+
+[OfficialCloudControlContractTest.swift](<../tools/OfficialCloudControlContractTest.swift>) 的 22 组模拟传输检查已在 Linux 编译、运行通过，覆盖参数、UUID、脱敏、状态、发送歧义、轮询、取消、身份变更和并发互斥，以及 POST 挂起期间的取消/清除/会话变化、迟到回执不回填历史和完整会话就绪条件。授权回归覆盖校时、二维码、扫码状态和 token 请求挂起时取消后晚到成功／失败，以及静默刷新时同 ID token 替换、会话删除和 token 保存后立即被外部替换／清除。此路径编译生产 Authorizer/Types/请求适配器，并注入透明测试加密与会话读写器，不执行 Apple Crypto、Keychain 或真实网络。macOS 工作流已配置原生 codec + crypto 的同一测试，尚待运行。结果见 [云控测试记录](<../tools/official-cloud-control-contract-results.json>)。
+
+授权与静默刷新在网络等待后检查取消、任务代数与完整已存会话快照；token 保存成功后固定使用本次实际保存的 revision 快照作为后续材料刷新基线。默认生产实例共享 `OfficialCloudSessionStore`，同步锁内完成完整值／store 身份／revision 比较与保存；清除空会话或删除失败也推进 revision，使旧任务失效。通知在解锁后发送。新增回归覆盖两个 actor 的 token／材料竞争、nil→clear→nil ABA、失败 CAS 零保存／零通知、32 个并发 CAS 仅一次成功、通知重入与 backend 保存失败中止。此保证限于同一进程和共享 store：旧 loader/saver 注入各有独立包装，多实例自定义 backend 应显式共享 `sessionStore`；跨进程或 extension 直接写 Keychain 不受此锁协调。材料入队与共享会话之间仍无原子关联保证，Apple Keychain 行为待原生验证。
+
+HUD 未接入真实导航或音乐，改为缺失提示；云动态车况、Android 全部路由与 Legacy/KA、自动控车、完整 UI 逐屏比对、iOS 原生构建/安装及实车闭环仍待完成。当前 dist 中旧包不代表本轮源码构建结果。
+
+## 钥匙诊断查看与分享
+
+用户页「运行日志」现读取已有 `VehicleKeyModel.diagnosticText`，展示当前钥匙状态、GATT 清单及内存脱敏事件，支持文本选择和系统分享。「导出诊断日志」也接入同一文本分享；分享入口复用设置行的非按钮标签，避免嵌套按钮。诊断标题从安装 bundle 读取版本和 build。此入口没有新增蓝牙连接或命令，也未接入 MQTT 收发历史或持久日志；重启后的事件重新记录。Swift 语法解析通过，系统分享面板、事件刷新与 Objective-C/UIKit 路径尚待 Apple SDK 和设备验证。
+
+## 设置页状态真实性
+
+用户页 MQTT 行复用传输层 `Status.text`，分别呈现未连接、连接中、已连接并订阅、错误和断开原因。关于入口读取当前 bundle 版本。安卓后台常驻在此 iOS 工程尚无执行后端，原本仅保存本地开关却显示「守护中」的入口改为「待接入」说明页；历史 `dm.keepAlive` 偏好不再用于运行状态判断。通知托管也标为待接入，示例应用开关和全选禁用，页面明确尚未读取或转发其他应用通知。保留对应页面布局；这些修正不等于已移植后台服务或通知转发。SwiftUI 实际显示仍待 Apple SDK 与设备验证。
+
+## 当前源码的构建状态（2026-12-14）
+
+本轮运行 `bash tools/build_ios_review.sh`，停在 preflight：当前 Windows/WSL 缺少 `xcrun` 与 `xcodebuild`。失败记录见 [build-failure.json](<build-review/20261214T014014Z-3855/build-failure.json>)，对应输入哈希见 [source-manifest.json](<build-review/20261214T014014Z-3855/source-manifest.json>)。构建脚本现先记录输入哈希，再检查工具，因此预检失败也可追溯源码。三项模拟失败路径与 19 项 IPA 校验器测试通过；这些测试不构成 Apple 编译或可安装二进制。远程 Host 发现返回 `REMOTE_DISCOVERY_FAILED`，没有获得可用的 Apple 构建节点。
+
+在已选定 Xcode 的 Mac 上，从工程根目录运行 `bash tools/build_ios_review.sh`，成功后输出原生契约、模拟器构建、设备归档及未签名 IPA 校验记录。未签名 IPA 后续仍需签名和安装验证。当前未交付本轮源码生成的 IPA；Apple SDK 编译、签名、安装、后台行为与实车验证均待完成。
 
 ## 可重复的离线验证
 
@@ -113,6 +162,11 @@ sh ios/tools/run_portable_tests.sh
 | 参考 C 自动机 | 44 tests / 236564 checks，25000 deterministic mixed events | 参考离线状态机；不是当前预览或 BLE 自动发送 |
 | 参考 coordinator policy | 97 checks | C policy 时限/撤销/负回包等；不是 UIKit runtime |
 | 当前 RSSI preview | 33 checks | `−70/−82`、near 1s / far 5s / stale 4s、无发送 API |
+| Swift 车况展示 | 110 checks | 生产 Models + DmSnapshot 的字段合并、来源标识、告警灯、Android 四窗/天窗文字回退及独立 locked 布尔门锁摘要 |
+| Swift MQTT | 204 assertions | Foundation 提取版解析合同；未运行 Combine 网络客户端 |
+| Swift 车机配对 | 106 assertions | 生产配对逻辑与 Foundation 支持代码 |
+| Swift LocalFrames | 12 groups | 生产局域网帧边界与输入校验 |
+| Swift WatchCloud | 20 checks | Linux C codec + Swift 适配器；非 Apple Crypto 路径 |
 
 根目录还提供 [VerifiedDkProtocolTest.swift](<../tools/VerifiedDkProtocolTest.swift>)，可在 macOS 直接编译生产 Swift 核心并读取公开合成 fixtures：
 

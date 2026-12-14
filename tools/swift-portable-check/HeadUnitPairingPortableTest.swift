@@ -55,11 +55,11 @@ struct HeadUnitPairingPortableTest {
         for phone in ["mqtt://broker", "ws://broker/mqtt", "wss://u:p@broker/mqtt", "wss://broker/mqtt#secret", "mqtts://broker/path", "mqtts://broker?query=1", "wss://broker:0/mqtt"] {
             try rejects("invalid phone address") { _ = try HeadUnitPairing.parse(fixture(["phoneAddress": .string(phone)])) }
         }
-        for value in ["", "bad/+", "bad/#", "bad\0", "bad\u{FDD0}"] {
+        for value in ["", "bad/+", "bad/#", "bad\0", "bad" + String(UnicodeScalar(0xFDD0)!)] {
             try rejects("invalid concrete topic") { _ = try HeadUnitPairing.parse(fixture(["toHeadUnitTopic": .string(value)])) }
         }
         try rejects("topic collision") { _ = try HeadUnitPairing.parse(fixture(["toHeadUnitTopic": .string("vb/state")])) }
-        for value in [" ", "car/two", "car+", "car#", "car\0", "car\u{FFFF}"] {
+        for value in [" ", "car/two", "car+", "car#", "car\0", "car" + String(UnicodeScalar(0xFFFF)!)] {
             try rejects("invalid vehicle ID") { _ = try HeadUnitPairing.parse(fixture(rootChanges: ["vehicleId": .string(value)])) }
         }
         try HeadUnitPairing.validateConcreteTopic(String(repeating: "x", count: 65535)); checks += 1
@@ -69,10 +69,10 @@ struct HeadUnitPairingPortableTest {
                 try rejects("non-string \(field)") { _ = try HeadUnitPairing.parse(fixture([field: invalid])) }
             }
         }
-        let binaryPassword = "  p\0\u{FFFF}  "
+        let binaryPassword = "  p\0" + String(UnicodeScalar(0xFFFF)!) + "  "
         let exact = try HeadUnitPairing.parse(fixture(["username": .string("  name  "), "password": .string(binaryPassword)]))
         try check(exact.username == "  name  " && exact.password == binaryPassword, "credentials never trim and password is binary")
-        for username in ["name\0", "name\u{FDD0}", "name\u{FFFF}"] {
+        for username in ["name\0", "name" + String(UnicodeScalar(0xFDD0)!), "name" + String(UnicodeScalar(0xFFFF)!)] {
             try rejects("username MQTT validity") { _ = try HeadUnitPairing.parse(fixture(["username": .string(username)])) }
         }
         try rejects("unknown root field") { _ = try HeadUnitPairing.parse(fixture(rootChanges: ["other": .bool(true)])) }

@@ -268,25 +268,33 @@ struct VehicleSettingsView: View {
     @State private var beaconUUID = ""
     @State private var beaconMajor = ""
     @State private var beaconMinor = ""
+    @State private var temporaryExitMinutes = 30
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Toggle("预览靠近解锁门槛（不发送）", isOn: Binding(get: { model.automaticUnlock }, set: { model.setAutomation(unlock: $0, lock: model.automaticLock) }))
-                        .disabled(!model.automaticUnlock && (model.temporarilyPaused || model.blockedByDiagnostics))
-                    Toggle("预览远离上锁门槛（不发送）", isOn: Binding(get: { model.automaticLock }, set: { model.setAutomation(unlock: model.automaticUnlock, lock: $0) }))
-                        .disabled(!model.automaticLock && (model.temporarilyPaused || model.blockedByDiagnostics))
+                        .disabled(model.blockedByDiagnostics)
+                    Toggle("预览离开锁车门槛（不发送）", isOn: Binding(get: { model.automaticLock }, set: { model.setAutomation(unlock: model.automaticUnlock, lock: $0) }))
+                        .disabled(model.blockedByDiagnostics)
                     Text(model.automationStatus).font(.footnote).foregroundStyle(.secondary)
                     Button("关闭阈值预览", role: .destructive, action: model.stopAutomation)
-                    Text("自动发送关闭：静止、六门盖、真实锁态、命令关联与现场验证尚未齐备。协议 ACK 不解锁这些条件。").font(.caption)
-                    if model.temporarilyPaused {
-                        Button("结束临时暂停（不重连）", action: model.resumeAfterTemporaryExit)
+                    if model.temporaryDepartureSuppressed {
+                        LabeledContent("临时下车", value: model.temporaryExitStatus)
+                        Button("提前结束临时下车（不重连）", action: model.resumeAfterTemporaryExit)
                     } else {
-                        Button("临时下车暂停", action: model.pauseForTemporaryExit)
+                        Stepper(value: $temporaryExitMinutes, in: 1...720) {
+                            LabeledContent("临时下车时长", value: "\(temporaryExitMinutes) 分钟")
+                        }
+                        Button("开始临时下车") {
+                            model.pauseForTemporaryExit(durationMinutes: temporaryExitMinutes)
+                        }
                     }
+                    Text("自动发送关闭：车辆静止、六门盖、真实锁态与命令关联尚未齐备。临时下车只抑制离开锁车预览，近场解锁预览及扫描、连接、手动控制保持可用。")
+                        .font(.caption)
                 } header: { Text("前台阈值预览 · 默认关闭") } footer: {
-                    Text("只预览稳定靠近 1 秒与远离 5 秒的信号门槛，RSSI 超过 4 秒即过期，不生成或发送车辆指令。可在钥匙页显式扫描后查看所选设备信号；后台、设备切换或临时暂停均关闭预览。")
+                    Text("只预览稳定靠近 1 秒与远离 5 秒的信号门槛，RSSI 超过 4 秒即过期，不生成或发送车辆指令。可在钥匙页显式扫描后查看所选设备信号。临时下车时长为 1–720 分钟；结束或到时后恢复此前的离开锁车预览偏好，不自动重连。")
                 }
                 Section {
                     LabeledContent("靠近阈值", value: "\(Int(near)) dBm")

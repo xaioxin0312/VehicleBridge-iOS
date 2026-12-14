@@ -241,7 +241,7 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            DmVehicleView(mqtt: mqtt, local: local, key: key)
+            DmVehicleView(isSelected: tab == 0, mqtt: mqtt, local: local, key: key)
                 .tabItem { Label("车辆", systemImage: "car.side.fill") }.tag(0)
             DmBleView(key: key, ble: ble, mqtt: mqtt, local: local)
                 .tabItem { Label("蓝牙", systemImage: "antenna.radiowaves.left.and.right") }.tag(1)

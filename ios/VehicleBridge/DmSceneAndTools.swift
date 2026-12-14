@@ -159,6 +159,7 @@ struct DmNoticeAppsView: View {
             summaryBar
             hintText
             appListScroll
+                .disabled(true)
         }
         .background(t.bg).navigationBarHidden(true)
     }
@@ -185,12 +186,13 @@ struct DmNoticeAppsView: View {
                 .font(.system(size: 12)).foregroundColor(t.textTertiary)
             Spacer()
             Button("全选当前结果") { selected = Set(appList) }
+                .disabled(true)
                 .font(.system(size: 12)).foregroundColor(t.accentText)
         }.padding(.horizontal, 16).padding(.top, 10)
     }
 
     private var hintText: some View {
-        Text("勾选后，息屏时该应用的通知会转发到车机；右侧「播报」单独控制是否让车机念出来。")
+        Text("通知转发尚未接入。下方为安卓原版布局的示例应用列表，当前不读取其他应用通知，也不向车机转发。")
             .font(DmFont.micro()).foregroundColor(t.textTertiary)
             .padding(.horizontal, 16).padding(.top, 8)
     }

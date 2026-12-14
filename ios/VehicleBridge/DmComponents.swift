@@ -140,7 +140,6 @@ extension DmTopBar where Trailing == EmptyView {
 
 /// 设置行：图标 + 标题 + 右侧值/箭头
 struct DmSettingRow: View {
-    @Environment(\.dm) private var t
     let icon: String
     let title: String
     var detail: String? = nil
@@ -152,6 +151,23 @@ struct DmSettingRow: View {
         Button {
             action?()
         } label: {
+            DmSettingRowLabel(icon: icon, title: title, detail: detail,
+                              detailColor: detailColor, showChevron: showChevron)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A noninteractive row label can also be used by ShareLink.
+struct DmSettingRowLabel: View {
+    @Environment(\.dm) private var t
+    let icon: String
+    let title: String
+    var detail: String? = nil
+    var detailColor: Color? = nil
+    var showChevron: Bool = true
+
+    var body: some View {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 16))
@@ -171,8 +187,6 @@ struct DmSettingRow: View {
             }
             .frame(minHeight: 52)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

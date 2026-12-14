@@ -24,11 +24,11 @@ struct LocalHeadUnitLinkTest {
     }
     static func main() throws {
         test("Unicode single-level ID and exact UTF8 boundaries") {
-            let accepted = ["CAR-A", "车辆甲", " 车辆甲 🚙 ", "e\u{301}", "é", "id\t", "\u{feff}车",
+            let accepted: [String] = ["CAR-A", "车辆甲", " 车辆甲 🚙 ", "e\u{301}", "é", "id\t", "\u{feff}车",
                             String(repeating: "a", count: 65535), String(repeating: "车", count: 21845), String(repeating: "🚙", count: 16383) + "abc"]
             for value in accepted { check(LocalTCPFrames.validVehicleId(value), "valid Unicode ID") }
-            let rejected = ["", " ", "\t\r\n", "\u{85}", "\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}",
-                            "car/a", "car+a", "car#a", "car\u{0}", "\u{fdd0}", "\u{fdef}", "\u{fffe}", "\u{ffff}", "\u{1fffe}", "\u{10ffff}",
+            let rejected: [String] = ["", " ", "\t\r\n", "\u{85}", "\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}",
+                            "car/a", "car+a", "car#a", "car\u{0}", String(UnicodeScalar(0xFDD0)!), String(UnicodeScalar(0xFDEF)!), String(UnicodeScalar(0xFFFE)!), String(UnicodeScalar(0xFFFF)!), String(UnicodeScalar(0x1FFFE)!), String(UnicodeScalar(0x10FFFF)!),
                             String(repeating: "a", count: 65536), String(repeating: "车", count: 21845) + "x", String(repeating: "🚙", count: 16384)]
             for value in rejected { check(!LocalTCPFrames.validVehicleId(value), "invalid Unicode ID") }
             let decomposed = Data(" e\u{301} 联动=车辆状态".utf8), composed = Data(" é 联动=车辆状态".utf8)

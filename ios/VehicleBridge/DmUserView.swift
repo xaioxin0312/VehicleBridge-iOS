@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - 用户页（1:1 复刻截图 4/5/6，所有菜单项已接通对应页面）
+// MARK: - 用户页（保留安卓布局，未接入能力明确标记）
 @MainActor
 struct DmUserView: View {
     @Environment(\.dm) private var t
@@ -8,9 +8,8 @@ struct DmUserView: View {
     @ObservedObject var mqtt: VehicleViewModel
     @ObservedObject var local: LocalVehicleModel
     @AppStorage("dm.themeMode") private var themeModeRaw = DmThemeMode.system.rawValue
-    @AppStorage("dm.confirmControl") private var confirmControl = true
+    @AppStorage("dm.confirmControl") private var confirmControl = false
     @AppStorage("dm.cardOpacity") private var cardOpacity = 90.0
-    @AppStorage("dm.keepAlive") private var keepAlive = false
 
     @State private var route: DmRoute?
     @State private var showCarKey = false
@@ -48,15 +47,8 @@ struct DmUserView: View {
 
                     DmSectionHeader(title: "应用常驻")
                     DmCardBox(padding: 0) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "bolt.horizontal").font(.system(size: 16))
-                                .foregroundColor(t.textSecondary).frame(width: 24)
-                            Text("应用常驻").font(DmFont.body()).foregroundColor(t.textPrimary)
-                            Spacer()
-                            Text(keepAlive ? "守护中" : "已关闭").font(DmFont.caption())
-                                .foregroundColor(keepAlive ? t.warning : t.textTertiary)
-                            Toggle("", isOn: $keepAlive).labelsHidden().tint(t.accent)
-                        }.frame(minHeight: 52).padding(.horizontal, 14)
+                        DmSettingRow(icon: "bolt.horizontal", title: "应用常驻",
+                                     detail: "待接入") { route = .keepAlive }
                     }
 
                     DmSectionHeader(title: "显示与控制")
@@ -109,13 +101,13 @@ struct DmUserView: View {
                     DmSectionHeader(title: "通知托管")
                     DmCardBox(padding: 0) {
                         DmSettingRow(icon: "bell.badge", title: "通知托管",
-                                     detail: "托管中 · 0 个应用", detailColor: t.success) { route = .noticeApps }
+                                     detail: "待接入") { route = .noticeApps }
                     }
 
                     DmSectionHeader(title: "连接")
                     DmCardBox(padding: 0) {
                         DmSettingRow(icon: "wifi", title: "MQTT 连接状态",
-                                     detail: mqtt.status == .connected ? "已连接" : "未配置",
+                                     detail: mqtt.status.text,
                                      detailColor: mqtt.status == .connected ? t.success : t.textTertiary) { route = .connection }
                     }
 
@@ -129,14 +121,16 @@ struct DmUserView: View {
                             DmSettingRow(icon: "chart.bar.doc.horizontal", title: "运行日志",
                                          detail: "查看") { route = .logs }
                             sep
-                            DmSettingRow(icon: "doc.text", title: "导出诊断日志", detail: "txt") {}
+                            ShareLink(item: key.diagnosticText) {
+                                DmSettingRowLabel(icon: "doc.text", title: "导出诊断日志", detail: "脱敏文本", showChevron: false)
+                            }.buttonStyle(.plain)
                         }
                     }
 
                     DmSectionHeader(title: "关于")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "info.circle", title: "版本 v1.26.1208", showChevron: false) { route = .about }
+                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)", showChevron: false) { route = .about }
                             sep
                             DmSettingRow(icon: "questionmark.circle", title: "常见问题") { route = .help }
                             sep
@@ -146,7 +140,7 @@ struct DmUserView: View {
                         }
                     }
 
-                    Text("迪联管家 iOS 移植版 0.3.0")
+                    Text("迪联管家 iOS 移植版 \(DmAppInfo.version)")
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         .frame(maxWidth: .infinity).padding(.vertical, 20)
                 }
@@ -169,7 +163,7 @@ struct DmUserView: View {
         case .carManage:   DmCarManageView(mqtt: mqtt)
         case .connection:  DmConnectionView(mqtt: mqtt)
         case .report:      DmReportView()
-        case .logs:        DmLogsView()
+        case .logs:        DmLogsView(key: key)
         case .scene:       DmSceneListView()
         case .noticeApps:  DmNoticeAppsView()
         case .bleTune:     DmBleTuneView()
@@ -179,7 +173,7 @@ struct DmUserView: View {
         case .disclaimer:  DmTextPageView(title: "免责声明", body_: disclaimerText)
         case .hudSettings: DmTextPageView(title: "HUD 设置", body_: "HUD 投屏设置：亮度、镜像、显示项。需车机端支持后启用。")
         case .widgetButtons: DmTextPageView(title: "卡片四个按钮", body_: "选择桌面卡片显示的四个快捷按钮：解锁 / 上锁 / 空调 / 尾箱。")
-        case .keepAlive:   DmTextPageView(title: "应用常驻", body_: "申请后台保活与忽略电池优化。")
+        case .keepAlive:   DmTextPageView(title: "应用常驻", body_: "安卓原版的后台常驻与电池优化设置尚未接入 iOS。当前没有后台持续运行服务；连接与诊断状态以对应页面的实时显示为准。")
         }
     }
 
@@ -199,7 +193,10 @@ struct DmUserView: View {
         需先扫码授权取得钥匙材料，并在蓝牙页选择正确设备后连接认证。
 
         4. 远程空调不可用？
-        需官方云会话；当前版本仅展示车机上报的空调状态。
+        需先在钥匙页完成官方云授权；车辆页支持空调开关和目标温度，并查询协议回执。运行时长设置待接入，车辆实际执行结果需现场核实。
+
+        5. 控车二次确认？
+        默认关闭；开启后主页解锁、上锁及空调开关先弹确认。车窗与尾箱需先选择动作，打开尾箱始终通过确认按钮发送。钥匙专页保留独立确认。
         """
     }
     private var disclaimerText: String {
@@ -264,14 +261,23 @@ struct DmUserView: View {
 struct DmLogsView: View {
     @Environment(\.dm) private var t
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject var key: VehicleKeyModel
 
     var body: some View {
         VStack(spacing: 0) {
             DmTopBar(title: "运行日志", onBack: { dismiss() })
             ScrollView {
-                Text("暂无日志记录。连接车机后将在此显示蓝牙采集与 MQTT 收发事件。")
-                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("当前钥匙会话的脱敏状态、GATT 清单及内存事件；应用重启后事件重新记录。MQTT 收发历史尚未接入。")
+                        .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                    ShareLink(item: key.diagnosticText) {
+                        Label("导出诊断文本", systemImage: "square.and.arrow.up")
+                    }
+                    Text(key.diagnosticText)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(t.textPrimary)
+                        .textSelection(.enabled)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
         }
         .background(t.bg).navigationBarHidden(true)
