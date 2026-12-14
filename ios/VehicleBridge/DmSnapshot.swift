@@ -12,6 +12,11 @@ struct DmVehiclePresentation {
     /// Only origins of fields that survive the same merge as the displayed values.
     let sourceLabel: String
 
+    func isExpired(at now: Date) -> Bool {
+        guard let oldestFieldReceivedAt else { return false }
+        return now.timeIntervalSince(oldestFieldReceivedAt) > 120
+    }
+
     static func resolve(mqtt: VehicleState?, mqttReceivedAt: Date?,
                         local: VehicleState?, localReceivedAt: Date?,
                         cloud: VehicleState? = nil, cloudReceivedAt: Date? = nil,

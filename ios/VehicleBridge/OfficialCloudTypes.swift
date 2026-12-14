@@ -97,7 +97,7 @@ public enum OfficialCloudError: Error, Equatable, Sendable, LocalizedError {
 }
 
 /// Diagnostic events intentionally carry no tokens, passwords, raw responses or key bytes.
-public struct OfficialCloudIssue: Sendable, Equatable {
+public struct OfficialCloudIssue: Error, Sendable, Equatable {
     public let stage: String
     public let category: String
     public let round: Int?
@@ -372,6 +372,11 @@ public struct OfficialCloudTelemetry: Sendable, Equatable {
     public let totalMileageKm: Double?
     public let hybridMileageKm: Double?
     public let receivedAtMilliseconds: Int64
+
+    var hasMeasurements: Bool {
+        elecPercent != nil || evEnduranceKm != nil || oilPercent != nil || oilEnduranceKm != nil
+            || totalMileageKm != nil || hybridMileageKm != nil
+    }
 
     public init(snapshotTimeSeconds: Int64, elecPercent: Double?, evEnduranceKm: Double?,
                 oilPercent: Double?, oilEnduranceKm: Double?, totalMileageKm: Double?,

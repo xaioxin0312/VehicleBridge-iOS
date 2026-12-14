@@ -68,9 +68,7 @@ struct DmVehicleView: View {
             || (cloudSummary?.hasToken == true && cloudSummary?.association != nil)
     }
     private func isExpired(at now: Date) -> Bool {
-        let oldest = presentation.oldestFieldReceivedAt
-        guard let oldest else { return true }
-        return now.timeIntervalSince(oldest) > 120
+        presentation.isExpired(at: now)
     }
     private var channels: [String] {
         var list: [String] = []
@@ -223,6 +221,11 @@ struct DmVehicleView: View {
                     Text("能量").font(DmFont.micro()).foregroundColor(t.textTertiary)
                     Spacer()
                     Text(DmFormat.time(receivedAt)).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    if cloudDataReady {
+                        Button(cloudTelemetryBusy ? "刷新中…" : "刷新") { refresh() }
+                            .font(DmFont.caption(.bold)).buttonStyle(.borderless)
+                            .disabled(cloudTelemetryBusy || cloudBusy)
+                    }
                 }
                 if let info = cloudSummary, info.hasToken, info.association != nil {
                     let title = [info.alias, info.model].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -231,7 +234,7 @@ struct DmVehicleView: View {
                     Text([info.vehicleBrand, info.plate.isEmpty ? "" : "车牌 \(info.plate)", info.maskedVIN]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
-                    if cloudTelemetry == nil, !cloudDataStatus.isEmpty {
+                    if !cloudDataStatus.isEmpty {
                         Text(cloudDataStatus).font(DmFont.micro()).foregroundColor(t.textTertiary)
                     }
                 }
@@ -587,9 +590,18 @@ struct DmVehicleView: View {
                 cloudDataStatus = "云端数据已更新"
             } catch {
                 guard !Task.isCancelled,
+                      cloudTelemetryRequestID == requestID,
                       cloudSummary?.authorizationID == refreshed.authorizationID,
                       cloudSummary?.association == refreshed.association else { return }
-                cloudDataStatus = "车辆数据暂未返回：\(OfficialCloudIssue.sanitized(error, stage: "vehicleTelemetry").category)"
+                let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
+                let previous = cloudTelemetry == nil ? "" : "，保留上次云端读数"
+                if issue.category == "noMeasurements", let round = issue.round {
+                    cloudDataStatus = "查询 \(round) 次仍未收到有效车况\(previous)"
+                } else {
+                    let stage = issue.round.map { "第 \($0) 次查询车况" }
+                        ?? (issue.stage == "vehicleRealTimeRequest" ? "发起车况请求" : "读取车况")
+                    cloudDataStatus = "\(stage)失败（\(issue.category)）\(previous)"
+                }
             }
         } catch {
             guard !Task.isCancelled else { return }

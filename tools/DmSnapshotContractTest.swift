@@ -152,6 +152,10 @@ struct DmSnapshotContractTest {
             local: nil, localReceivedAt: nil, selectedVehicleID: "CAR-B")
         check(!awaitingCloud.snapshot.hasAny && awaitingCloud.sourceLabel == "--", "selected VIN isolates other vehicles while cloud telemetry is pending")
 
+        check(!awaitingCloud.isExpired(at: base.addingTimeInterval(300)), "no first reading means no stale banner")
+        check(!cloudOnly.isExpired(at: base.addingTimeInterval(140)), "exactly two minutes is still current")
+        check(cloudOnly.isExpired(at: base.addingTimeInterval(141)), "real readings become stale after two minutes")
+
         let cloudOlder = DmVehiclePresentation.resolve(
             mqtt: state(["socPct": .integer(70), "speedKph": .integer(11)]), mqttReceivedAt: base.addingTimeInterval(30),
             local: nil, localReceivedAt: nil,

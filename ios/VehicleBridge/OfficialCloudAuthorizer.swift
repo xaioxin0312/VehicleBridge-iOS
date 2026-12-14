@@ -496,9 +496,8 @@ public actor OfficialCloudAuthorizer {
                 ("vin", vin), ("energyType", session.vehicle.energyType),
                 ("tboxVersion", tboxVersion), ("requestSerial", serial),
                 ("version", session.appVersion), ("support", session.support ?? "")])
-            let object = try await controlRequest(path: "watch/vehicleInfo/vehicle/vehicleRealTimeResult",
-                                                 params: params, session: session)
-            try checkTelemetrySession(session, generation: generation)
+            let object = try await telemetryRequest(params: params, session: session,
+                                                    generation: generation, round: index + 1)
             let time = Int64(object["time"]?.scalarString ?? "") ?? 0
             guard time > 0 else { continue }
             func number(_ aliases: [String]) -> Double? {
@@ -509,14 +508,40 @@ public actor OfficialCloudAuthorizer {
                 }
                 return nil
             }
-            return OfficialCloudTelemetry(snapshotTimeSeconds: time,
+            let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
                 elecPercent: number(["elecPercent"]),
                 evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
                 oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
                 totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
                 receivedAtMilliseconds: clock.nowMilliseconds())
+            if telemetry.hasMeasurements { return telemetry }
         }
-        throw OfficialCloudError.invalidField("vehicleTelemetryTimeout")
+        throw OfficialCloudIssue(stage: "vehicleRealTimeResult", category: "noMeasurements", round: maximumPolls)
+    }
+
+    // Only read-only vehicle status calls attach a poll number and check the decoded payload.
+    private func telemetryRequest(params: OfficialCloudObject, session: OfficialAuthorizationSession,
+                                  generation: UInt64, round: Int? = nil) async throws -> OfficialCloudObject {
+        let stage = round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
+        do {
+            let object = try await controlRequest(path: "watch/vehicleInfo/vehicle/\(stage)",
+                                                  params: params, session: session)
+            try checkTelemetrySession(session, generation: generation)
+            if let code = object["code"]?.scalarString, !code.isEmpty, code != "0" {
+                throw OfficialCloudError.business(code: code, message: "")
+            }
+            return object
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try checkTelemetrySession(session, generation: generation)
+            if case OfficialCloudError.business(let code, _) = error {
+                let numeric = (1...8).contains(code.utf8.count) && code.utf8.allSatisfy { (48...57).contains($0) }
+                let safeCode = numeric ? code : "unknown"
+                throw OfficialCloudIssue(stage: stage, category: "business:\(safeCode)", round: round)
+            }
+            throw OfficialCloudIssue.sanitized(error, stage: stage, round: round)
+        }
     }
 
     private func triggerTelemetrySerial(session: OfficialAuthorizationSession, tboxVersion: String,
@@ -526,12 +551,10 @@ public actor OfficialCloudAuthorizer {
         let params = OfficialCloudObject(strings: [
             ("vin", vin), ("energyType", session.vehicle.energyType),
             ("version", session.appVersion), ("tboxVersion", tboxVersion)])
-        let object = try await controlRequest(path: "watch/vehicleInfo/vehicle/vehicleRealTimeRequest",
-                                             params: params, session: session)
-        try checkTelemetrySession(session, generation: generation)
+        let object = try await telemetryRequest(params: params, session: session, generation: generation)
         guard let serial = object["requestSerial"]?.scalarString,
               !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw OfficialCloudError.missingRequestSerial
+            throw OfficialCloudIssue(stage: "vehicleRealTimeRequest", category: "missingRequestSerial")
         }
         return serial
     }

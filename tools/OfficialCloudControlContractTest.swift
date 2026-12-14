@@ -430,6 +430,38 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("telemetry-only readiness, polling, trimmed tbox and Android field mapping without command credentials")
         }
         do {
+            let empty: MockTransport.Reply = .encrypted(#"{"time":1700000000}"#)
+            let scenarios: [([MockTransport.Reply], Int?, String)] = [
+                ([.json(#"{"code":29,"message":"private"}"#)], nil, "business:29"),
+                ([trigger, .json(#"{"code":"29"}"#)], 1, "business:29"),
+                ([trigger, empty, .encrypted(#"{"code":29,"time":1700000000,"oilPercent":45}"#)], 2, "business:29"),
+                ([.encrypted(#"{"code":"TESTVIN1234567890","requestSerial":"private"}"#)], nil, "business:unknown"),
+                ([trigger, empty, empty, empty], 3, "noMeasurements")
+            ]
+            for (replies, round, category) in scenarios {
+                let box = SessionBox(session)
+                let transport = MockTransport(replies, session: session)
+                let client = authorizer(transport, box)
+                do {
+                    _ = try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 3)
+                    throw Failure(message: "expected telemetry failure")
+                } catch let issue as OfficialCloudIssue {
+                    let stage = round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
+                    try expect(issue == OfficialCloudIssue(stage: stage, category: category, round: round), "sanitized telemetry stage and poll count")
+                }
+                let paths = await transport.allRequests().map { $0.url!.lastPathComponent }
+                try expect(paths == ["vehicleRealTimeRequest"] + Array(repeating: "vehicleRealTimeResult", count: round ?? 0), "bounded telemetry with no replay")
+                try expect(box.get() == session, "telemetry failure keeps authorization")
+                try expect(!(await client.isRunning), "telemetry error releases operation lock")
+            }
+            pass("telemetry business errors identify stage, redact untrusted codes and stop without replay")
+            let transport = MockTransport([trigger, empty, .encrypted(#"{"time":1700000001,"oilPercent":0,"elecPercent":0}"#)], session: session)
+            let result = try await authorizer(transport, SessionBox(session)).fetchVehicleStatus(authorizationID: session.id, maximumPolls: 2)
+            try expect(result.oilPercent == 0 && result.elecPercent == 0 && result.evEnduranceKm == nil, "skip timestamp-only, keep valid zeros and missing range")
+            try expect(await transport.allRequests().count == 3, "one trigger and two polls")
+            pass("timestamp-only telemetry waits for usable partial readings including zero")
+        }
+        do {
             var conflicting = session
             conflicting.objective = "OTHER-OBJECTIVE-VIN"
             let transport = MockTransport([], session: conflicting)
