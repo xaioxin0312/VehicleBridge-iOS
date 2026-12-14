@@ -152,10 +152,14 @@ public struct OfficialCloudSessionSummary: Sendable, Equatable {
     public let association: OfficialCloudVehicleAssociation?
     public let hasToken: Bool
     public let hasCloudPassword: Bool
+    public let canReadVehicleData: Bool
     public let canControl: Bool
     public let maskedVIN: String
     public let model: String
     public let alias: String
+    public let plate: String
+    public let energyType: String
+    public let vehicleBrand: String
 }
 
 // MARK: - 官方云扫码授权客户端
@@ -452,10 +456,90 @@ public actor OfficialCloudAuthorizer {
         let validated = session.vehicleAssociation.flatMap {
             try? controlSession(authorizationID: session.id, association: $0)
         }
+        let canReadVehicleData = session.isTokenReady && !vin.isEmpty
+            && !session.vehicle.tboxVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return OfficialCloudSessionSummary(authorizationID: session.id, association: session.vehicleAssociation,
             hasToken: session.isTokenReady, hasCloudPassword: !(session.cloudPassWord ?? "").isEmpty,
+            canReadVehicleData: canReadVehicleData,
             canControl: validated != nil && !(session.cloudPassWord ?? "").isEmpty,
-            maskedVIN: masked, model: session.vehicle.model, alias: session.vehicle.alias)
+            maskedVIN: masked, model: session.vehicle.model, alias: session.vehicle.alias,
+            plate: session.vehicle.plate, energyType: session.vehicle.energyType,
+            vehicleBrand: session.vehicleBrand ?? "")
+    }
+
+    /// Read cloud telemetry without requiring the command-only account identifier or password.
+    public func fetchVehicleStatus(authorizationID: UUID, maximumPolls: Int = 6) async throws -> OfficialCloudTelemetry {
+        while running {
+            try Task.checkCancellation()
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try Task.checkCancellation()
+        guard (1...10).contains(maximumPolls) else { throw OfficialCloudError.invalidField("maximumPolls") }
+        running = true
+        defer { running = false }
+        let generation = operationGeneration
+        guard let session = try sessionLoader() else { throw OfficialCloudError.missingToken }
+        try session.validate()
+        guard session.id == authorizationID else { throw OfficialCloudError.staleAuthorization }
+        guard session.isTokenReady else { throw OfficialCloudError.missingToken }
+        let vin = session.resolvedVIN.trimmingCharacters(in: .whitespacesAndNewlines)
+        let vehicleVIN = session.vehicle.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard vehicleVIN.isEmpty || vehicleVIN == vin else { throw OfficialCloudError.vehicleMismatch }
+        let tboxVersion = session.vehicle.tboxVersion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !vin.isEmpty, !tboxVersion.isEmpty else { throw OfficialCloudError.missingVehicle }
+        let serial = try await triggerTelemetrySerial(session: session, tboxVersion: tboxVersion, generation: generation)
+        for index in 0..<maximumPolls {
+            try checkTelemetrySession(session, generation: generation)
+            if index > 0 { try await clock.sleep(milliseconds: 1200) }
+            try checkTelemetrySession(session, generation: generation)
+            let params = OfficialCloudObject(strings: [
+                ("vin", vin), ("energyType", session.vehicle.energyType),
+                ("tboxVersion", tboxVersion), ("requestSerial", serial),
+                ("version", session.appVersion), ("support", session.support ?? "")])
+            let object = try await controlRequest(path: "watch/vehicleInfo/vehicle/vehicleRealTimeResult",
+                                                 params: params, session: session)
+            try checkTelemetrySession(session, generation: generation)
+            let time = Int64(object["time"]?.scalarString ?? "") ?? 0
+            guard time > 0 else { continue }
+            func number(_ aliases: [String]) -> Double? {
+                for alias in aliases {
+                    for raw in deepStrings(in: object, aliases: [alias]) {
+                        if let value = Double(raw), value.isFinite { return value }
+                    }
+                }
+                return nil
+            }
+            return OfficialCloudTelemetry(snapshotTimeSeconds: time,
+                elecPercent: number(["elecPercent"]),
+                evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
+                oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
+                totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
+                receivedAtMilliseconds: clock.nowMilliseconds())
+        }
+        throw OfficialCloudError.invalidField("vehicleTelemetryTimeout")
+    }
+
+    private func triggerTelemetrySerial(session: OfficialAuthorizationSession, tboxVersion: String,
+                                        generation: UInt64) async throws -> String {
+        try checkTelemetrySession(session, generation: generation)
+        let vin = session.resolvedVIN.trimmingCharacters(in: .whitespacesAndNewlines)
+        let params = OfficialCloudObject(strings: [
+            ("vin", vin), ("energyType", session.vehicle.energyType),
+            ("version", session.appVersion), ("tboxVersion", tboxVersion)])
+        let object = try await controlRequest(path: "watch/vehicleInfo/vehicle/vehicleRealTimeRequest",
+                                             params: params, session: session)
+        try checkTelemetrySession(session, generation: generation)
+        guard let serial = object["requestSerial"]?.scalarString,
+              !serial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw OfficialCloudError.missingRequestSerial
+        }
+        return serial
+    }
+
+    private func checkTelemetrySession(_ session: OfficialAuthorizationSession, generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard generation == operationGeneration else { throw CancellationError() }
+        guard let current = try sessionLoader(), current == session else { throw OfficialCloudError.staleAuthorization }
     }
 
     /// Cooperative cancellation. A transport already sending a POST may still deliver it.
@@ -797,7 +881,7 @@ public actor OfficialCloudAuthorizer {
                 includeSession: true,
                 includeChannel: true)
         }
-        var req = makeRequest(path: path, session: session, body: body)
+        let req = makeRequest(path: path, session: session, body: body)
 
         let response = try await transport.send(req)
         guard (200...299).contains(response.statusCode) else {
@@ -921,6 +1005,7 @@ public actor OfficialCloudAuthorizer {
         session.identifierType = obj["identifierType"]?.scalarString
         session.objective = obj["objective"]?.scalarString
         session.vehicleBrand = obj["vehicleBrand"]?.scalarString
+        session.support = obj["support"]?.scalarString
         if let channel = obj["appChannel"]?.scalarString, !channel.isEmpty { session.appChannel = channel }
         guard session.isTokenReady else { throw OfficialCloudError.missingToken }
     }
@@ -938,8 +1023,17 @@ public actor OfficialCloudAuthorizer {
         vehicle.model = deepFirstString(in: obj, aliases: ["model", "vehicleModel", "carModel", "autoModel"]) ?? vehicle.model
         vehicle.alias = deepFirstString(in: obj, aliases: ["alias", "vehicleName", "carName", "nickName"]) ?? vehicle.alias
         session.vehicle = vehicle
-        if let objective = deepFirstString(in: obj, aliases: ["objective", "vin", "vehicleVin"]) {
+        if let identifier = deepFirstString(in: obj, aliases: ["identifier", "userIdentifier", "accountIdentifier"]), !identifier.isEmpty {
+            session.identifier = identifier
+        }
+        if let identifierType = deepFirstString(in: obj, aliases: ["identifierType", "userIdentifierType"]), !identifierType.isEmpty {
+            session.identifierType = identifierType
+        }
+        if let objective = deepFirstString(in: obj, aliases: ["objective"]) {
             session.objective = objective
+        } else if session.resolvedVIN.isEmpty,
+                  let vin = deepFirstString(in: obj, aliases: ["vin", "vehicleVin", "vehicleVIN", "frameNo", "vehicleNo"]) {
+            session.objective = vin
         }
         if let brand = deepFirstString(in: obj, aliases: ["vehicleBrand", "brand", "carBrand"]) {
             session.vehicleBrand = brand

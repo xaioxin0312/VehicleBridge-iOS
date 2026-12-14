@@ -13,10 +13,17 @@ struct DmVehiclePresentation {
     let sourceLabel: String
 
     static func resolve(mqtt: VehicleState?, mqttReceivedAt: Date?,
-                        local: VehicleState?, localReceivedAt: Date?) -> DmVehiclePresentation {
+                        local: VehicleState?, localReceivedAt: Date?,
+                        cloud: VehicleState? = nil, cloudReceivedAt: Date? = nil,
+                        selectedVehicleID: String? = nil) -> DmVehiclePresentation {
         var inputs: [(state: VehicleState, receipt: Date, channel: String)] = []
         if let mqtt, let date = mqttReceivedAt { inputs.append((mqtt, date, "MQTT")) }
         if let local, let date = localReceivedAt { inputs.append((local, date, "局域网")) }
+        if let cloud, let date = cloudReceivedAt { inputs.append((cloud, date, "官方云")) }
+        // Keep the selected authorized VIN as an identity boundary even while its
+        // first telemetry request is pending; never pair its identity with another car.
+        let selectedIdentity = selectedVehicleID ?? cloud?.vehicleId
+        if let selectedIdentity { inputs.removeAll { $0.0.vehicleId != selectedIdentity } }
         // A local demonstration must never replace real vehicle data.
         if inputs.contains(where: { $0.0.source != "demo" }) {
             inputs.removeAll { $0.0.source == "demo" }
@@ -37,7 +44,7 @@ struct DmVehiclePresentation {
         let integerKeys: Set<String> = ["airPowerState", "airCycleMode", "airFrontDefrost", "airRearDefrost",
             "doorLock", "windowLf", "windowRf", "windowLr", "windowRr", "windowMoon",
             "lampAbs", "lampEps", "lampEsp", "lampSrs", "lampSvs"]
-        let displayKeys = integerKeys.union(["socPct", "batteryRangeKm", "speedKph", "totalMileageKm", "fuelPct",
+        let displayKeys = integerKeys.union(["socPct", "batteryRangeKm", "speedKph", "totalMileageKm", "fuelPct", "oilEnduranceKm", "hybridMileageKm",
             "tempIn", "tempOut", "airTemp", "airWindLevel", "lfTyreP", "rfTyreP", "lbTyreP", "rbTyreP",
             "locked", "lfTyreT", "rfTyreT", "lbTyreT", "rbTyreT"])
         var fields: [String: JSONValue] = [:]
@@ -87,6 +94,8 @@ struct DmVehicleSnapshot {
     let speedKph: Double?
     let totalMileageKm: Double?
     let fuelPct: Double?
+    let fuelRangeKm: Double?
+    let hybridMileageKm: Double?
 
     let insideTempC: Double?
     let outsideTempC: Double?
@@ -123,7 +132,7 @@ struct DmVehicleSnapshot {
     let lampSvs: Int?
 
     var hasAny: Bool {
-        locked != nil || [soc, rangeKm, speedKph, totalMileageKm, fuelPct, insideTempC, outsideTempC,
+        locked != nil || [soc, rangeKm, speedKph, totalMileageKm, fuelPct, fuelRangeKm, hybridMileageKm, insideTempC, outsideTempC,
          acTempRaw, acWindLevel, tyreLf, tyreRf, tyreLb, tyreRb,
          tyreLfT, tyreRfT, tyreLbT, tyreRbT].contains { $0 != nil }
         || [acPowerState, acCycleMode, acFrontDefrost, acRearDefrost, doorLock,
@@ -162,7 +171,7 @@ struct DmVehicleSnapshot {
     }
 
     static let empty = DmVehicleSnapshot(
-        soc: nil, rangeKm: nil, speedKph: nil, totalMileageKm: nil, fuelPct: nil,
+        soc: nil, rangeKm: nil, speedKph: nil, totalMileageKm: nil, fuelPct: nil, fuelRangeKm: nil, hybridMileageKm: nil,
         insideTempC: nil, outsideTempC: nil, acPowerState: nil, acTempRaw: nil,
         acWindLevel: nil, acCycleMode: nil, acFrontDefrost: nil, acRearDefrost: nil,
         doorLock: nil, locked: nil, windowLf: nil, windowRf: nil, windowLr: nil, windowRr: nil, windowMoon: nil,
@@ -178,7 +187,8 @@ struct DmVehicleSnapshot {
             soc: pick(soc, newer.soc), rangeKm: pick(rangeKm, newer.rangeKm),
             speedKph: pick(speedKph, newer.speedKph),
             totalMileageKm: pick(totalMileageKm, newer.totalMileageKm),
-            fuelPct: pick(fuelPct, newer.fuelPct),
+            fuelPct: pick(fuelPct, newer.fuelPct), fuelRangeKm: pick(fuelRangeKm, newer.fuelRangeKm),
+            hybridMileageKm: pick(hybridMileageKm, newer.hybridMileageKm),
             insideTempC: pick(insideTempC, newer.insideTempC),
             outsideTempC: pick(outsideTempC, newer.outsideTempC),
             acPowerState: pick(acPowerState, newer.acPowerState),
@@ -210,6 +220,7 @@ struct DmVehicleSnapshot {
         return DmVehicleSnapshot(
             soc: n("socPct"), rangeKm: n("batteryRangeKm"), speedKph: n("speedKph"),
             totalMileageKm: n("totalMileageKm"), fuelPct: n("fuelPct"),
+            fuelRangeKm: n("oilEnduranceKm"), hybridMileageKm: n("hybridMileageKm"),
             insideTempC: n("tempIn"), outsideTempC: n("tempOut"),
             acPowerState: i("airPowerState") ?? i("power"),
             acTempRaw: n("airTemp") ?? n("temp"),

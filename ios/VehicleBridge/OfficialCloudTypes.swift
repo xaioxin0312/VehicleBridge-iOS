@@ -357,7 +357,32 @@ public struct OfficialCloudBrief: Sendable, Equatable {
     public let association: OfficialCloudVehicleAssociation
     public let requestSerial: String
     public let snapshotTimeSeconds: Int64
+    /// Android reads the vehicle telemetry fields directly from the decrypted result object.
     public let vehicle: OfficialCloudObject
     public let hvac: OfficialCloudObject?
     public let receivedAtMilliseconds: Int64
+}
+
+public struct OfficialCloudTelemetry: Sendable, Equatable {
+    public let snapshotTimeSeconds: Int64
+    public let elecPercent: Double?
+    public let evEnduranceKm: Double?
+    public let oilPercent: Double?
+    public let oilEnduranceKm: Double?
+    public let totalMileageKm: Double?
+    public let hybridMileageKm: Double?
+    public let receivedAtMilliseconds: Int64
+
+    public init(snapshotTimeSeconds: Int64, elecPercent: Double?, evEnduranceKm: Double?,
+                oilPercent: Double?, oilEnduranceKm: Double?, totalMileageKm: Double?,
+                hybridMileageKm: Double?, receivedAtMilliseconds: Int64) {
+        self.snapshotTimeSeconds = snapshotTimeSeconds
+        self.elecPercent = elecPercent
+        self.evEnduranceKm = evEnduranceKm
+        self.oilPercent = oilPercent
+        self.oilEnduranceKm = oilEnduranceKm
+        self.totalMileageKm = totalMileageKm
+        self.hybridMileageKm = hybridMileageKm
+        self.receivedAtMilliseconds = receivedAtMilliseconds
+    }
 }

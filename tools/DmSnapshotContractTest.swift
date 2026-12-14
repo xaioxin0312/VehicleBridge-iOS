@@ -132,6 +132,43 @@ struct DmSnapshotContractTest {
         checkLampPresentation()
         checkWindowPresentation()
         checkMoonroofPresentation()
+        let cloudNew = DmVehiclePresentation.resolve(
+            mqtt: state(["socPct": .integer(20), "speedKph": .integer(11)]), mqttReceivedAt: base,
+            local: nil, localReceivedAt: nil,
+            cloud: state(["socPct": .integer(82), "fuelPct": .integer(55), "oilEnduranceKm": .integer(320), "hybridMileageKm": .integer(900)], source: "official-cloud"),
+            cloudReceivedAt: base.addingTimeInterval(20))
+        check(cloudNew.snapshot.soc == 82 && cloudNew.snapshot.fuelPct == 55, "newer official cloud fields replace stale same-vehicle values")
+        check(cloudNew.snapshot.fuelRangeKm == 320 && cloudNew.snapshot.hybridMileageKm == 900, "cloud fuel range and hybrid mileage enter the shared snapshot")
+        check(cloudNew.sourceLabel == "MQTT/byd + 官方云/official-cloud", "per-field display reports every contributing source")
+        check(cloudNew.oldestFieldReceivedAt == base, "older still-displayed local field remains part of freshness")
+        let cloudOnly = DmVehiclePresentation.resolve(mqtt: nil, mqttReceivedAt: nil,
+            local: nil, localReceivedAt: nil,
+            cloud: state(["socPct": .integer(82)], source: "official-cloud"),
+            cloudReceivedAt: base.addingTimeInterval(20))
+        check(cloudOnly.sourceLabel == "官方云/official-cloud", "cloud-only display reports its origin")
+        check(cloudOnly.oldestFieldReceivedAt == base.addingTimeInterval(20), "cloud-only freshness uses the cloud receipt")
+        let awaitingCloud = DmVehiclePresentation.resolve(
+            mqtt: state(["socPct": .integer(20)], id: "CAR-A"), mqttReceivedAt: base,
+            local: nil, localReceivedAt: nil, selectedVehicleID: "CAR-B")
+        check(!awaitingCloud.snapshot.hasAny && awaitingCloud.sourceLabel == "--", "selected VIN isolates other vehicles while cloud telemetry is pending")
+
+        let cloudOlder = DmVehiclePresentation.resolve(
+            mqtt: state(["socPct": .integer(70), "speedKph": .integer(11)]), mqttReceivedAt: base.addingTimeInterval(30),
+            local: nil, localReceivedAt: nil,
+            cloud: state(["socPct": .integer(82), "fuelPct": .integer(55)], source: "official-cloud"),
+            cloudReceivedAt: base.addingTimeInterval(20))
+        check(cloudOlder.snapshot.soc == 70 && cloudOlder.snapshot.fuelPct == 55, "newer local same-vehicle fields win and cloud fills missing fields")
+        check(cloudOlder.oldestFieldReceivedAt == base.addingTimeInterval(20), "old cloud fallback remains visible to stale-data calculation")
+        check(cloudOlder.sourceLabel == "MQTT/byd + 官方云/official-cloud", "mixed same-vehicle fields report both contributing sources")
+
+        let cloudOtherVehicle = DmVehiclePresentation.resolve(
+            mqtt: state(["socPct": .integer(20), "speedKph": .integer(11)], id: "CAR-A"), mqttReceivedAt: base.addingTimeInterval(30),
+            local: nil, localReceivedAt: nil,
+            cloud: state(["socPct": .integer(82), "fuelPct": .integer(55)], id: "CAR-B", source: "official-cloud"),
+            cloudReceivedAt: base.addingTimeInterval(20))
+        check(cloudOtherVehicle.snapshot.soc == 82 && cloudOtherVehicle.snapshot.speedKph == nil, "official VIN identity isolates other local vehicle fields")
+        check(cloudOtherVehicle.sourceLabel == "官方云/official-cloud", "discarded vehicle source does not leak into origin")
+
         let a = state(["socPct": .integer(80), "speedKph": .integer(10)])
         let b = state(["speedKph": .integer(20)])
         let merged = resolve(a, b)

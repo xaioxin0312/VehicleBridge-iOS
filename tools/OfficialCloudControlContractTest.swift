@@ -164,8 +164,14 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             await withCheckedContinuation { continuation = $0 }
             return OfficialCloudHTTPResponse(statusCode: 200, body: Data(response.utf8))
         }
-        let json = path.hasSuffix("/vehicleRealTimeRequest") ? "{\"requestSerial\":\"real-serial\"}" :
-            (path.hasSuffix("/remoteControl") ? "{\"uuid\":\"receipt-uuid\"}" : "{}")
+        let json: String
+        if path.hasSuffix("/vehicleRealTimeRequest") {
+            json = "{\"requestSerial\":\"real-serial\"}"
+        } else if path.hasSuffix("/vehicleRealTimeResult") {
+            json = "{\"time\":1700000000,\"elecPercent\":81}"
+        } else if path.hasSuffix("/remoteControl") {
+            json = "{\"uuid\":\"receipt-uuid\"}"
+        } else { json = "{}" }
         return OfficialCloudHTTPResponse(statusCode: 200, body: Data(json.utf8))
     }
     func isEntered() -> Bool { entered }
@@ -376,6 +382,121 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             try expect(!(try await client.storedSessionSummary()!.canControl), "summary requires command password")
         }
         pass("summary readiness uses control prerequisites")
+        do {
+            var telemetrySession = session
+            telemetrySession.identifier = nil
+            telemetrySession.cloudPassWord = nil
+            telemetrySession.vehicle.tboxVersion = " tbox "
+            let box = SessionBox(telemetrySession)
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"telemetry-serial\"}"),
+                .encrypted("{\"time\":0}"),
+                .encrypted("{\"time\":1700000000,\"enduranceMileage\":600,\"elecPercent\":82,\"evEndurance\":420,\"oilPercent\":47,\"oilEndurance\":610,\"totalMileage\":18342,\"hevMileage\":1250}"),
+            ], session: telemetrySession)
+            let client = authorizer(transport, box)
+            let summary = try await client.storedSessionSummary()!
+            try expect(summary.hasToken && !summary.hasCloudPassword, "telemetry session token/password summary")
+            try expect(summary.canReadVehicleData && !summary.canControl, "telemetry readiness is independent from command credentials")
+
+            let telemetry = try await client.fetchVehicleStatus(authorizationID: telemetrySession.id, maximumPolls: 3)
+            try expect(telemetry.snapshotTimeSeconds == 1_700_000_000, "telemetry snapshot time")
+            try expect(telemetry.elecPercent == 82 && telemetry.evEnduranceKm == 420, "electric percentage and endurance fallback")
+            try expect(telemetry.oilPercent == 47 && telemetry.oilEnduranceKm == 610, "fuel percentage and endurance")
+            try expect(telemetry.totalMileageKm == 18_342 && telemetry.hybridMileageKm == 1_250, "mileage fields")
+
+            let requests = await transport.allRequests()
+            try expect(requests.map { $0.url!.lastPathComponent } == ["vehicleRealTimeRequest", "vehicleRealTimeResult", "vehicleRealTimeResult"], "telemetry trigger and zero-time retry paths")
+            func telemetryPayload(_ request: URLRequest) throws -> OfficialCloudObject {
+                let outer = try OfficialCloudWireAdapter.parseObject(request.httpBody!)
+                let body = try OfficialCloudWireAdapter.parseObject(PlainOuter().open(outer["request"]!.scalarString!))
+                let plain = try OfficialCloudCrypto.decrypt(body["encryData"]!.scalarString!, base64Key: telemetrySession.encryToken!)
+                return try OfficialCloudWireAdapter.parseObject(Data(plain.utf8))
+            }
+            let triggerParams = try telemetryPayload(requests[0])
+            try expect(Set(triggerParams.fields.map { $0.key }) == Set(["vin", "energyType", "version", "tboxVersion"]), "telemetry trigger exact parameters without account identifier/password")
+            try expect(triggerParams["tboxVersion"]?.scalarString == "tbox", "telemetry trigger trims tbox version")
+            let resultParams = try telemetryPayload(requests[1])
+            try expect(Set(resultParams.fields.map { $0.key }) == Set(["vin", "energyType", "tboxVersion", "requestSerial", "version", "support"]), "telemetry result exact parameters")
+            try expect(resultParams["tboxVersion"]?.scalarString == "tbox", "telemetry result trims tbox version")
+            try expect(resultParams["requestSerial"]?.scalarString == "telemetry-serial" && resultParams["vin"]?.scalarString == telemetrySession.resolvedVIN, "telemetry serial and associated VIN")
+
+            let fallbackTransport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"fallback-serial\"}"),
+                .encrypted("{\"time\":1700000001,\"evEndurance\":\"invalid\",\"enduranceMileage\":315}")
+            ], session: telemetrySession)
+            let fallbackClient = authorizer(fallbackTransport, SessionBox(telemetrySession))
+            let fallbackTelemetry = try await fallbackClient.fetchVehicleStatus(authorizationID: telemetrySession.id, maximumPolls: 1)
+            try expect(fallbackTelemetry.evEnduranceKm == 315, "invalid primary endurance falls back to valid alias")
+            pass("telemetry-only readiness, polling, trimmed tbox and Android field mapping without command credentials")
+        }
+        do {
+            var conflicting = session
+            conflicting.objective = "OTHER-OBJECTIVE-VIN"
+            let transport = MockTransport([], session: conflicting)
+            let client = authorizer(transport, SessionBox(conflicting))
+            do {
+                _ = try await client.fetchVehicleStatus(authorizationID: conflicting.id)
+                throw Failure(message: "expected telemetry VIN/objective mismatch")
+            } catch OfficialCloudError.vehicleMismatch {}
+            try expect(await transport.allRequests().isEmpty, "conflicting objective is rejected before telemetry requests")
+            pass("telemetry rejects conflicting vehicle VIN and objective")
+        }
+        for interruption in 0..<3 {
+            let box = SessionBox(session)
+            let gate = GateTransport(gatedEndpoint: "vehicleRealTimeResult")
+            let client = authorizer(gate, box)
+            let task = Task { try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 2) }
+            while !(await gate.isEntered()) { await Task.yield() }
+            switch interruption {
+            case 0:
+                task.cancel()
+            case 1:
+                await client.cancelCurrentOperation()
+            default:
+                var replacement = session
+                replacement.signToken = "replacement-with-same-authorization-id"
+                box.set(replacement)
+            }
+            await gate.release()
+            if interruption == 2 {
+                do { _ = try await task.value; throw Failure(message: "expected stale telemetry session") }
+                catch OfficialCloudError.staleAuthorization {}
+            } else {
+                do { _ = try await task.value; throw Failure(message: "expected telemetry cancellation") }
+                catch is CancellationError {}
+            }
+            let paths = await gate.allRequests().map { $0.url!.lastPathComponent }
+            try expect(paths == ["vehicleRealTimeRequest", "vehicleRealTimeResult"], "interrupted telemetry never polls again")
+            try expect(!(await client.isRunning), "interrupted telemetry releases operation lock")
+        }
+        pass("telemetry Task/cancelCurrentOperation/session replacement stop late result and release lock")
+        do {
+            let gate = ControlGateTransport(response: "{}")
+            let client = authorizer(gate, SessionBox(session))
+            let controlTask = Task { try await submit(client, session, polls: 0) }
+            while !(await gate.isEntered()) { await Task.yield() }
+
+            let cancelledWait = Task { try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 1) }
+            try await Task.sleep(nanoseconds: 250_000_000)
+            try expect(await gate.allRequests().count == 3, "telemetry waits without sending while control owns lock")
+            cancelledWait.cancel()
+            do { _ = try await cancelledWait.value; throw Failure(message: "expected cancelled queued telemetry") }
+            catch is CancellationError {}
+
+            let replacementRefresh = Task { try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 1) }
+            try await Task.sleep(nanoseconds: 250_000_000)
+            try expect(await gate.allRequests().count == 3, "replacement telemetry remains queued behind control")
+            await client.cancelCurrentOperation()
+            await gate.release()
+            let controlResult = try await controlTask.value
+            try expect(controlResult.protocolState == .cancelled, "cancelled control completes before queued refresh")
+            let telemetry = try await replacementRefresh.value
+            try expect(telemetry.snapshotTimeSeconds == 1_700_000_000, "queued replacement telemetry executes after control unlock")
+            let paths = await gate.allRequests().map { $0.url!.lastPathComponent }
+            try expect(paths == ["vehicleRealTimeRequest", "remoteAwakeRequest", "remoteControl", "vehicleRealTimeRequest", "vehicleRealTimeResult"], "queued refresh sends only after control operation ends")
+            try expect(!(await client.isRunning), "queued telemetry releases lock")
+            pass("cancelled queued telemetry exits; replacement refresh waits through control cancellation then executes")
+        }
         // Every interruption occurs while the transport is suspended, before its late
         // calibration response (or error) reaches the authorizer's continuation.
         for silent in [false, true] {
