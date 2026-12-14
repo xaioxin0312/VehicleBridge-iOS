@@ -334,7 +334,7 @@ struct VehicleSettingsView: View {
                 }
                 if !model.message.isEmpty { Section("操作提示") { Text(model.message).font(.footnote).foregroundStyle(.orange) } }
                 Section("关于") {
-                    LabeledContent("版本", value: "0.2.0 (2) · 测试集成")
+                    LabeledContent("版本", value: "\(DmAppInfo.version) · 测试集成")
                     Text("严格 Swift DK 核心接入单次手动会话，参考 C codec 保留作离线比较；自动化仅阈值预览。Legacy/KA 未实现。Xcode、签名安装、真机 BLE 和实车兼容性待验证。")
                         .font(.footnote).foregroundStyle(.secondary)
                     NavigationLink("开源许可与来源") { VehicleKeyNoticesView() }

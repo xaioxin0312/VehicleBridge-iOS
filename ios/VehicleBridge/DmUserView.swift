@@ -18,7 +18,7 @@ struct DmUserView: View {
 
     enum DmRoute: String, Identifiable {
         case carManage, connection, report, logs, scene, noticeApps, bleTune,
-             cloudData, about, help, disclaimer, hudSettings, widgetButtons, keepAlive
+             cloudData, about, releaseNotes, help, disclaimer, hudSettings, widgetButtons, keepAlive
         var id: String { rawValue }
     }
 
@@ -130,7 +130,9 @@ struct DmUserView: View {
                     DmSectionHeader(title: "关于")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)", showChevron: false) { route = .about }
+                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)") { route = .about }
+                            sep
+                            DmSettingRow(icon: "doc.text", title: "更新说明") { route = .releaseNotes }
                             sep
                             DmSettingRow(icon: "questionmark.circle", title: "常见问题") { route = .help }
                             sep
@@ -169,6 +171,8 @@ struct DmUserView: View {
         case .bleTune:     DmBleTuneView()
         case .cloudData:   DmCloudDataView()
         case .about:       DmAboutView()
+        case .releaseNotes:
+            DmTextPageView(title: "更新说明", body_: "版本 \(DmAppInfo.version)\n\n\(DmAppInfo.releaseNotes)")
         case .help:        DmTextPageView(title: "常见问题", body_: helpText)
         case .disclaimer:  DmTextPageView(title: "免责声明", body_: disclaimerText)
         case .hudSettings: DmTextPageView(title: "HUD 设置", body_: "HUD 投屏设置：亮度、镜像、显示项。需车机端支持后启用。")
@@ -188,6 +192,11 @@ struct DmUserView: View {
 
         2. 没有车况数据？
         车机端采集服务需在运行；本机需已订阅车况主题。顶部显示「数据已过期」时点击刷新。
+
+        2.1 官方云车况提示 business:29？
+        本机只接入「扫码/手表通道」，该通道要求车辆在线由车机回传实时快照；车辆离线时车机不推数据，查询会返回 business:29 且无读数。
+        安卓版另有独立的「账号通道」（读服务端保存的最后一次上报），本机尚未接入，所以安卓登录后离线可见、本机不行。这是通道差异，重试次数再多也不会变成有数据。
+        失败提示里现在会直接显示服务端原文与两步回退结果，便于判断是离线、限流还是参数问题。
 
         3. 蓝牙钥匙无法认证？
         需先扫码授权取得钥匙材料，并在蓝牙页选择正确设备后连接认证。
