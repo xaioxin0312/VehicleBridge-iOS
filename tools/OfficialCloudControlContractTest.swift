@@ -479,6 +479,24 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("timestamp-only telemetry waits for usable partial readings including zero")
         }
         do {
+            var partial = session
+            partial.vehicle.tboxVersion = ""
+            let transport = MockTransport([.encrypted(#"{"data":{"time":1700000001000,"oilPercent":101,"elecPercent":0}}"#),
+                .encrypted(#"{"time":1700000002,"vin":"OTHER","oilPercent":15}"#)], session: partial)
+            let client = authorizer(transport, SessionBox(partial))
+            let summary = try await client.storedSessionSummary()!
+            let report = try await client.reportedStatus(for: summary, metadata: false)
+            try expect(report?.snapshotTimeSeconds == 1700000001 && report?.elecPercent == 0 && report?.oilPercent == nil, "status time and valid values")
+            let restored = try JSONDecoder().decode(OfficialCloudTelemetry.self, from: JSONEncoder().encode(report!))
+            try expect(restored == report, "cache round trip")
+            do {
+                _ = try await client.reportedStatus(for: summary, metadata: true)
+                throw Failure(message: "wrong vehicle accepted")
+            } catch OfficialCloudError.vehicleMismatch {}
+            try expect(await transport.allRequests().map { $0.url!.lastPathComponent } == ["getStatusNow", "getVehicleInfo"], "report paths")
+            pass("reported status without T-box, nested milliseconds, cache round trip and metadata VIN mismatch")
+        }
+        do {
             let pending: MockTransport.Reply = .json(#"{"code":29}"#)
             let ready: MockTransport.Reply = .encrypted(#"{"time":1700000001,"oilPercent":42}"#)
             for first in [pending, .encrypted(#"{"code":29,"message":"处理中"}"#), .json(#"{"code":29,"message":"unknown"}"#)] {

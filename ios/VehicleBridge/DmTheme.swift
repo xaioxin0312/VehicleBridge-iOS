@@ -3,8 +3,12 @@ import SwiftUI
 /// Keep the iOS version shown in settings/about tied to the installed bundle.
 enum DmAppInfo {
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "--"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "--"
+        return "\(version) (Build \(build))"
     }
+
+    static let releaseNotes = "• 实时查询无结果或缺少 T-box 参数时，尝试从云端状态和车辆资料读取已有车况。\n\n• 在本机保留当前授权车辆最近一次有效读数，显示来源和上报时间。\n\n• 设置、关于和钥匙页同步显示版本号和构建号。"
 }
 
 // MARK: - 迪联管家设计系统（双主题）

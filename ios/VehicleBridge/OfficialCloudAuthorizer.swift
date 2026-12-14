@@ -513,31 +513,64 @@ public actor OfficialCloudAuthorizer {
                 continue
             }
             delay = 1200
-            let time = Int64(object["time"]?.scalarString ?? "") ?? 0
-            guard time > 0 else { continue }
-            func number(_ aliases: [String]) -> Double? {
-                for alias in aliases {
-                    for raw in deepStrings(in: object, aliases: [alias]) {
-                        if let value = Double(raw), value.isFinite { return value }
-                    }
-                }
-                return nil
-            }
-            let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
-                elecPercent: number(["elecPercent"]),
-                evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
-                oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
-                totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
-                receivedAtMilliseconds: clock.nowMilliseconds())
-            if telemetry.hasMeasurements { return telemetry }
+            if let result = try measurement(object, vin: vin) { return result }
         }
         throw OfficialCloudIssue(stage: "vehicleRealTimeResult", category: "noMeasurements", round: maximumPolls)
     }
 
+    private func measurement(_ object: OfficialCloudObject, vin: String, requireVIN: Bool = false) throws -> OfficialCloudTelemetry? {
+        let identities = Set(deepStrings(in: object, aliases: ["vin", "vehicleVin", "frameNo", "vehicleNo"]))
+        guard identities.isEmpty ? !requireVIN : identities == Set([vin]) else { throw OfficialCloudError.vehicleMismatch }
+        guard let raw = object["time"]?.scalarString ?? deepFirstString(in: object, aliases: ["time"]),
+              let stamp = Int64(raw), stamp > 0 else { return nil }
+        let time = stamp >= 100_000_000_000 ? stamp / 1000 : stamp
+        guard time < 32_503_680_000 else { return nil }
+        func number(_ aliases: [String]) -> Double? {
+            for alias in aliases {
+                for raw in deepStrings(in: object, aliases: [alias]) {
+                    if let value = Double(raw), value.isFinite, value >= 0,
+                   !alias.hasSuffix("Percent") || value <= 100 { return value }
+                }
+            }
+            return nil
+        }
+        let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
+            elecPercent: number(["elecPercent"]),
+            evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
+            oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
+            totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
+            receivedAtMilliseconds: clock.nowMilliseconds())
+        return telemetry.hasMeasurements ? telemetry : nil
+    }
+
+    func reportedStatus(for summary: OfficialCloudSessionSummary, metadata: Bool) async throws -> OfficialCloudTelemetry? {
+        try Task.checkCancellation()
+        guard !running, let session = try sessionLoader(), session.id == summary.authorizationID,
+              session.isTokenReady, let association = session.vehicleAssociation, association == summary.association
+        else { throw OfficialCloudError.staleAuthorization }
+        try session.validate()
+        let vin = association.vin
+        let declared = session.vehicle.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !vin.isEmpty, declared.isEmpty || declared == vin else { throw OfficialCloudError.vehicleMismatch }
+        running = true
+        defer { running = false }
+        let generation = operationGeneration
+        let object: OfficialCloudObject
+        if metadata {
+            object = try await request(path: Path.vehicleInfo, session: session, extra: [], mode: .login)
+        } else {
+            object = try await telemetryRequest(params: OfficialCloudObject(strings: [("vin", vin)]),
+                                                session: session, generation: generation, statusNow: true)
+        }
+        try checkTelemetrySession(session, generation: generation)
+        if let code = object["code"]?.scalarString, !code.isEmpty, code != "0" { return nil }
+        return try measurement(object, vin: vin, requireVIN: metadata)
+    }
+
     // Only read-only vehicle status calls attach a poll number and check the decoded payload.
     private func telemetryRequest(params: OfficialCloudObject, session: OfficialAuthorizationSession,
-                                  generation: UInt64, round: Int? = nil) async throws -> OfficialCloudObject {
-        let stage = round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
+                                  generation: UInt64, round: Int? = nil, statusNow: Bool = false) async throws -> OfficialCloudObject {
+        let stage = statusNow ? "getStatusNow" : round == nil ? "vehicleRealTimeRequest" : "vehicleRealTimeResult"
         func validateResponse(_ object: OfficialCloudObject, layer: OfficialCloudIssue.TelemetryLayer) throws {
             guard let code = object["code"]?.scalarString, !code.isEmpty, code != "0" else { return }
             let numeric = (1...8).contains(code.utf8.count) && code.utf8.allSatisfy { (48...57).contains($0) }
@@ -546,7 +579,7 @@ public actor OfficialCloudAuthorizer {
                                      telemetryHint: .init(response: object), telemetryLayer: layer)
         }
         do {
-            let request = try makeControlRequest(path: "watch/vehicleInfo/vehicle/\(stage)", params: params, session: session)
+            let request = try makeControlRequest(path: statusNow ? "watch/control/rc/getStatusNow" : "watch/vehicleInfo/vehicle/\(stage)", params: params, session: session)
             let response = try await transport.send(request)
             try checkTelemetrySession(session, generation: generation)
             let envelope = try unpackEnvelope(response)

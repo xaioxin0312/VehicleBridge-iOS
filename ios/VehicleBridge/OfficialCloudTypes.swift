@@ -392,7 +392,7 @@ public struct OfficialCloudBrief: Sendable, Equatable {
     public let receivedAtMilliseconds: Int64
 }
 
-public struct OfficialCloudTelemetry: Sendable, Equatable {
+public struct OfficialCloudTelemetry: Sendable, Equatable, Codable {
     public let snapshotTimeSeconds: Int64
     public let elecPercent: Double?
     public let evEnduranceKm: Double?

@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 // MARK: - 车辆页（1:1 复刻截图 1：品牌栏 + 空态添加车辆 + 能量 + 控制 + 局域网 + 远程空调 + 环境 + 胎压）
@@ -23,6 +24,7 @@ struct DmVehicleView: View {
     @State private var cloudClient = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
     @State private var cloudSummary: OfficialCloudSessionSummary?
     @State private var cloudTelemetry: OfficialCloudTelemetry?
+    @State private var reportOrigin = ""
     @State private var cloudDataStatus = ""
     @State private var cloudAction: OfficialCloudAction?
     @State private var cloudMenu: String?
@@ -60,7 +62,7 @@ struct DmVehicleView: View {
             metrics: metrics, raw: [:], diagnostics: [], legacy: false)
     }
     private var cloudReceivedAt: Date? {
-        cloudTelemetry.map { Date(timeIntervalSince1970: Double($0.receivedAtMilliseconds) / 1000) }
+        cloudTelemetry.map { Date(timeIntervalSince1970: min(Double($0.snapshotTimeSeconds), Double($0.receivedAtMilliseconds) / 1000)) }
     }
     private var receivedAt: Date? { presentation.receivedAt }
     private var hasData: Bool {
@@ -234,6 +236,10 @@ struct DmVehicleView: View {
                     Text([info.vehicleBrand, info.plate.isEmpty ? "" : "车牌 \(info.plate)", info.maskedVIN]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    if let date = cloudReceivedAt {
+                        Text("\(reportOrigin) · 上报于 \(date.formatted(date: .numeric, time: .standard))")
+                            .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    }
                     if !cloudDataStatus.isEmpty {
                         Text(cloudDataStatus).font(DmFont.micro()).foregroundColor(t.textTertiary)
                     }
@@ -533,7 +539,7 @@ struct DmVehicleView: View {
     }
 
     private var cloudDataReady: Bool {
-        cloudSummary?.canReadVehicleData == true
+        cloudSummary?.hasToken == true && cloudSummary?.association != nil
     }
 
     private var cloudReady: Bool {
@@ -566,7 +572,7 @@ struct DmVehicleView: View {
                 cloudStatus = ""
             }
             cloudSummary = refreshed
-            guard let refreshed, refreshed.canReadVehicleData else {
+            guard let refreshed, refreshed.hasToken, let association = refreshed.association else {
                 cloudTelemetry = nil
                 cloudDataStatus = refreshed?.hasToken == true && refreshed?.association != nil
                     ? "车辆已关联，VIN/T-box 数据参数未齐；请在钥匙页静默刷新车辆信息"
@@ -579,21 +585,64 @@ struct DmVehicleView: View {
             defer {
                 if cloudTelemetryRequestID == requestID { cloudTelemetryBusy = false }
             }
+            let cacheKey = "vehicle.lastReport.v1"
+            let identity = [refreshed.authorizationID.uuidString, association.vin, association.identifier, association.vehicleBrand]
+            let digest = Data(SHA256.hash(data: try JSONEncoder().encode(identity)))
+            if cloudTelemetry == nil, let data = UserDefaults.standard.data(forKey: cacheKey),
+               data.starts(with: digest),
+               let cached = try? JSONDecoder().decode(OfficialCloudTelemetry.self, from: Data(data.dropFirst(digest.count))),
+               cached.hasMeasurements {
+                cloudTelemetry = cached
+                reportOrigin = "本机缓存"
+            }
+            func display(_ value: OfficialCloudTelemetry, origin: String) {
+                guard value.snapshotTimeSeconds >= (cloudTelemetry?.snapshotTimeSeconds ?? 0) else {
+                    cloudDataStatus = "云端返回了更早的记录，保留已有读数"
+                    return
+                }
+                cloudTelemetry = value
+                reportOrigin = origin
+                if let bytes = try? JSONEncoder().encode(value) {
+                    UserDefaults.standard.set(digest + bytes, forKey: cacheKey)
+                }
+                cloudDataStatus = ""
+            }
             cloudDataStatus = "正在读取车辆数据…"
             do {
+                guard refreshed.canReadVehicleData else { throw OfficialCloudIssue(stage: "summary", category: "缺少 T-box 参数") }
                 let telemetry = try await cloudClient.fetchVehicleStatus(authorizationID: refreshed.authorizationID)
                 guard !Task.isCancelled,
                       cloudTelemetryRequestID == requestID,
                       cloudSummary?.authorizationID == refreshed.authorizationID,
                       cloudSummary?.association == refreshed.association else { return }
-                cloudTelemetry = telemetry
-                cloudDataStatus = "云端数据已更新"
+                display(telemetry, origin: "云端车况")
             } catch {
                 guard !Task.isCancelled,
                       cloudTelemetryRequestID == requestID,
                       cloudSummary?.authorizationID == refreshed.authorizationID,
                       cloudSummary?.association == refreshed.association else { return }
                 let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
+                if (issue.category == "business:29" || issue.category == "noMeasurements" || !refreshed.canReadVehicleData),
+                   issue.telemetryHint != .authorization, issue.telemetryHint != .throttled, issue.telemetryHint != .parameters {
+                    cloudDataStatus = "正在查询云端已有记录…"
+                    for metadata in [false, true] {
+                        do {
+                            let report = try await cloudClient.reportedStatus(for: refreshed, metadata: metadata)
+                            guard !Task.isCancelled, cloudTelemetryRequestID == requestID,
+                                  cloudSummary == refreshed else { return }
+                            if let report {
+                                display(report, origin: metadata ? "车辆资料" : "云端状态")
+                                return
+                            }
+                        } catch {
+                            guard !Task.isCancelled, cloudTelemetryRequestID == requestID, cloudSummary == refreshed else { return }
+                            if !metadata, let failure = error as? OfficialCloudIssue,
+                               failure.category == "business:29", failure.telemetryHint != .authorization,
+                               failure.telemetryHint != .throttled, failure.telemetryHint != .parameters { continue }
+                            break
+                        }
+                    }
+                }
                 let previous = cloudTelemetry == nil ? "" : "，保留上次云端读数"
                 if issue.category == "noMeasurements", let round = issue.round {
                     cloudDataStatus = "查询 \(round) 次仍未收到有效车况\(previous)"
@@ -609,6 +658,7 @@ struct DmVehicleView: View {
         } catch {
             guard !Task.isCancelled else { return }
             interruptCloudTask()
+            cloudTelemetry = nil
             cloudSummary = nil
             lastCloudResult = nil
             cloudAction = nil

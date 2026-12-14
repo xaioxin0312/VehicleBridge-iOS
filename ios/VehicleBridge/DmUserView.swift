@@ -18,7 +18,7 @@ struct DmUserView: View {
 
     enum DmRoute: String, Identifiable {
         case carManage, connection, report, logs, scene, noticeApps, bleTune,
-             cloudData, about, help, disclaimer, hudSettings, widgetButtons, keepAlive
+             cloudData, about, releaseNotes, help, disclaimer, hudSettings, widgetButtons, keepAlive
         var id: String { rawValue }
     }
 
@@ -130,7 +130,9 @@ struct DmUserView: View {
                     DmSectionHeader(title: "关于")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)", showChevron: false) { route = .about }
+                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)") { route = .about }
+                            sep
+                            DmSettingRow(icon: "doc.text", title: "更新说明") { route = .releaseNotes }
                             sep
                             DmSettingRow(icon: "questionmark.circle", title: "常见问题") { route = .help }
                             sep
@@ -169,6 +171,8 @@ struct DmUserView: View {
         case .bleTune:     DmBleTuneView()
         case .cloudData:   DmCloudDataView()
         case .about:       DmAboutView()
+        case .releaseNotes:
+            DmTextPageView(title: "更新说明", body_: "版本 \(DmAppInfo.version)\n\n\(DmAppInfo.releaseNotes)")
         case .help:        DmTextPageView(title: "常见问题", body_: helpText)
         case .disclaimer:  DmTextPageView(title: "免责声明", body_: disclaimerText)
         case .hudSettings: DmTextPageView(title: "HUD 设置", body_: "HUD 投屏设置：亮度、镜像、显示项。需车机端支持后启用。")
