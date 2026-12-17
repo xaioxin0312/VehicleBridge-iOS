@@ -218,6 +218,7 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         let outer = try OfficialCloudWireAdapter.parseObject(request.httpBody!)
         let body = try OfficialCloudWireAdapter.parseObject(PlainOuter().open(outer["request"]!.scalarString!))
         try expect(body["identifier"]?.scalarString == session.identifier, "session identity envelope")
+        try expect(body["userType"]?.scalarString == (session.userType ?? "0"), "owner user type in checked outer envelope")
         let plain = try OfficialCloudCrypto.decrypt(body["encryData"]!.scalarString!, base64Key: session.encryToken!)
         return try OfficialCloudWireAdapter.parseObject(Data(plain.utf8))
     }
@@ -541,9 +542,19 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
                 }
             }
             pass("telemetry recovers after transient 29 using the original serial and VIN")
+            do {
+                let clock = PollClock()
+                let noData: MockTransport.Reply = .json(#"{"code":29,"message":"暂无车况数据"}"#)
+                let transport = MockTransport([trigger, noData, ready], session: session)
+                let client = authorizer(transport, SessionBox(session), clock: clock)
+                let result = try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 3)
+                try expect(result.oilPercent == 42, "recover from first poll no-data response")
+                try expect(await clock.delays() == [1500, 3000], "no-data response uses bounded backoff")
+                try expect(await transport.allRequests().map { $0.url!.lastPathComponent } == ["vehicleRealTimeRequest", "vehicleRealTimeResult", "vehicleRealTimeResult"], "no-data retry reuses result endpoint")
+            }
             let cases: [(String, OfficialCloudIssue.TelemetryHint, Int, [Int64])] = [
                 ("", .absent, 6, [1500, 2500, 5000]), ("", .absent, 2, [1500, 2500]),
-                ("\u{6682}\u{65e0}\u{8f66}\u{51b5}\u{6570}\u{636e}", .noVehicleData, 6, [1500]),
+                ("\u{6682}\u{65e0}\u{8f66}\u{51b5}\u{6570}\u{636e}", .noVehicleData, 6, [1500, 3000, 4000, 4000, 4000]),
                 ("车辆离线", .offline, 6, [1500]), ("请求频繁", .throttled, 6, [1500]),
                 ("授权过期", .authorization, 6, [1500]), ("参数错误", .parameters, 6, [1500])
             ]

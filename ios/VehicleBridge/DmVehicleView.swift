@@ -701,7 +701,11 @@ struct DmVehicleView: View {
                 let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
                 var fallbackNotes: [String] = []
                 if issue.telemetryHint == .noVehicleData {
-                    cloudDataStatus = "云端暂未收到车辆上报的车况，请确认车辆已联网后重试。"
+                    let stage = issue.round.map { "车况结果第 \($0) 次轮询" }
+                        ?? (issue.stage == "vehicleRealTimeRequest" ? "发起车况请求" : "读取车况")
+                    let layer = issue.telemetryLayer.map { "（\($0.rawValue)）" } ?? ""
+                    let server = issue.serverText.map { "；服务端：\($0)" } ?? ""
+                    cloudDataStatus = "\(stage)返回“云端暂无车况数据” [\(issue.category)]\(layer)\(server)"
                     return
                 }
                 if (issue.category == "business:29" || issue.category == "noMeasurements" || !refreshed.canReadVehicleData),

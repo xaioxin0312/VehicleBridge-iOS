@@ -228,6 +228,7 @@ public struct OfficialAuthorizationSession: Codable, Sendable, Equatable {
     public var signToken: String?
     public var encryToken: String?
     public var appChannel: String?
+    public var userType: String?
     public var identifier: String?
     public var identifierType: String?
     public var objective: String?
