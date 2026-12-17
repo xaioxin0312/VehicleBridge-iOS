@@ -301,7 +301,7 @@ struct ContentView: View {
 }
 
 @MainActor
-private struct MQTTView: View {
+struct MQTTView: View {
     @ObservedObject var model: VehicleViewModel
     var onClose: (() -> Void)? = nil
     @State private var pairingPresented = false
