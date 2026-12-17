@@ -1,5 +1,54 @@
 import SwiftUI
 
+/// Shared presentation of the saved cloud session; reading it sends no network request.
+@MainActor
+final class DmCloudSessionModel: ObservableObject {
+    @Published private(set) var summary: OfficialCloudSessionSummary?
+    @Published private(set) var errorText = ""
+    private let client = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
+    private var generation: UInt64 = 0
+
+    var hasAuthorization: Bool { summary?.hasToken == true }
+    var vehicleTitle: String? {
+        guard let summary, summary.hasToken else { return nil }
+        for value in [summary.alias, summary.model] where !value.isEmpty { return value }
+        return summary.association == nil ? "云端车辆资料待补全" : "云端车辆 \(summary.maskedVIN)"
+    }
+
+    func reload() async {
+        generation &+= 1
+        let current = generation
+        do {
+            let value = try await client.storedSessionSummary()
+            guard !Task.isCancelled, generation == current else { return }
+            summary = value
+            errorText = ""
+        } catch {
+            guard !Task.isCancelled, generation == current else { return }
+            summary = nil
+            errorText = "会话读取失败：\(OfficialCloudIssue.sanitized(error, stage: "summary").category)"
+        }
+    }
+}
+
+@MainActor
+struct DmCloudSessionRefresh: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject var model: DmCloudSessionModel
+    var refreshID = ""
+    @State private var revision: UInt64 = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .officialCloudSessionDidChange)
+                .receive(on: RunLoop.main)) { _ in revision &+= 1 }
+            .task(id: "\(scenePhase == .active)-\(revision)-\(refreshID)") {
+                guard scenePhase == .active else { return }
+                await model.reload()
+            }
+    }
+}
+
 // MARK: - HUD（1:1 复刻 activity_hud.xml：黑底全屏，左侧车速+胎压，右侧导航/音乐/限速）
 @MainActor
 struct DmHudView: View {
@@ -118,33 +167,80 @@ struct DmCarManageView: View {
     @Environment(\.dm) private var t
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var mqtt: VehicleViewModel
+    @ObservedObject var key: VehicleKeyModel
+    @StateObject private var cloud = DmCloudSessionModel()
+    @State private var showCloudAuthorization = false
+    @State private var showPairing = false
 
     var body: some View {
         VStack(spacing: 0) {
             DmTopBar(title: "车辆管理", onBack: { dismiss() })
             ScrollView {
                 VStack(spacing: 10) {
-                    if mqtt.pairing == nil {
-                        VStack(spacing: 12) {
-                            Image(systemName: "car.side").font(.system(size: 40)).foregroundColor(t.textDisabled)
-                            Text("尚未添加车辆").font(DmFont.body()).foregroundColor(t.textSecondary)
-                            Text("扫车机配对二维码即可添加").font(DmFont.micro()).foregroundColor(t.textTertiary)
-                        }.frame(maxWidth: .infinity).padding(.vertical, 60)
-                    } else {
+                    if !cloud.errorText.isEmpty {
+                        Text(cloud.errorText).font(DmFont.caption()).foregroundColor(t.warning)
+                    }
+                    if cloud.hasAuthorization, let summary = cloud.summary {
                         DmCardBox(padding: 14) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("已添加车辆").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
-                                Text("车辆 ID：\(mqtt.pairing?.vehicleId ?? "--")")
-                                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
-                                Text("Broker：\(mqtt.pairing?.displayAddress(mqtt.pairing?.phoneAddress ?? "") ?? "--")")
-                                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                                Text(cloud.vehicleTitle ?? "云端车辆")
+                                    .font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                                vehicleDetail("官方云授权", "已保存")
+                                vehicleDetail("车牌", summary.plate.isEmpty ? "未获取" : summary.plate)
+                                vehicleDetail("VIN", summary.maskedVIN)
+                                vehicleDetail("品牌", summary.vehicleBrand.isEmpty ? "未获取" : summary.vehicleBrand)
+                                vehicleDetail("云车况", summary.canReadVehicleData ? "查询条件齐备" : "车辆参数待补全")
+                                vehicleDetail("云远控", summary.canControl ? "控制条件齐备" : "控制参数待补全")
+                                Button("管理云授权与钥匙") { showCloudAuthorization = true }
+                                    .buttonStyle(DmSecondaryButtonStyle(height: 42))
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+                    if mqtt.pairing == nil && !cloud.hasAuthorization {
+                        VStack(spacing: 12) {
+                            Image(systemName: "car.side").font(.system(size: 40)).foregroundColor(t.textDisabled)
+                            Text("尚未添加车辆").font(DmFont.body()).foregroundColor(t.textSecondary)
+                            Text("通过官方 App 扫码授权，或导入车机配对二维码")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 60)
+                    }
+                    if let pairing = mqtt.pairing {
+                        DmCardBox(padding: 14) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("已配对车机").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                                Text("车辆 ID：\(pairing.vehicleId)")
+                                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                                Text("Broker：\(pairing.displayAddress(pairing.phoneAddress))")
+                                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                                vehicleDetail("连接状态", mqtt.status.text)
+                                Button("连接已保存的车机") { mqtt.connectPairing() }
+                                    .buttonStyle(DmSecondaryButtonStyle(height: 42))
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    Button(cloud.hasAuthorization ? "重新查看官方云授权" : "官方 App 扫码授权") {
+                        showCloudAuthorization = true
+                    }.buttonStyle(DmPrimaryButtonStyle(height: 48))
+                    Button(mqtt.pairing == nil ? "扫码或导入车机配对" : "更换车机配对") {
+                        showPairing = true
+                    }.buttonStyle(DmSecondaryButtonStyle(height: 48))
+                    Text("云端车辆与车机配对分别显示。请核对车辆身份后连接；此页不自动发送控车指令。")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
                 }.padding(16)
             }
         }
         .background(t.bg).navigationBarHidden(true)
+        .modifier(DmCloudSessionRefresh(model: cloud, refreshID: "\(showCloudAuthorization)"))
+        .navigationDestination(isPresented: $showCloudAuthorization) { DmCarKeyView(key: key) }
+        .sheet(isPresented: $showPairing) { HeadUnitPairingView(model: mqtt) }
+    }
+
+    private func vehicleDetail(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top) {
+            Text(title).foregroundColor(t.textTertiary)
+            Spacer()
+            Text(value).foregroundColor(t.textSecondary).multilineTextAlignment(.trailing)
+        }.font(DmFont.caption())
     }
 }
 
@@ -153,9 +249,8 @@ struct DmCarManageView: View {
 struct DmCloudDataView: View {
     @Environment(\.dm) private var t
     @Environment(\.dismiss) private var dismiss
-    @State private var summary: OfficialCloudSessionSummary?
-    @State private var status = "正在读取本机云会话…"
-    @State private var client = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
+    @StateObject private var cloud = DmCloudSessionModel()
+    private var summary: OfficialCloudSessionSummary? { cloud.summary }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -170,21 +265,19 @@ struct DmCloudDataView: View {
                     infoRow("控制密码", summary?.hasCloudPassword == true ? "已保存（隐藏）" : "无")
                     infoRow("车辆 VIN", summary?.maskedVIN ?? "--")
                     infoRow("车型", summary?.model.isEmpty == false ? (summary?.model ?? "--") : "--")
-                    Text(status)
+                    infoRow("车牌", summary?.plate.isEmpty == false ? (summary?.plate ?? "--") : "--")
+                    infoRow("云车况", summary?.canReadVehicleData == true ? "查询条件齐备" : "待授权或补全参数")
+                    infoRow("云远控", summary?.canControl == true ? "控制条件齐备" : "待授权或补全参数")
+                    Text(cloud.errorText.isEmpty
+                         ? (summary == nil ? "请在钥匙页完成官方云扫码授权。" : "仅显示本机保存状态；云端有效性以请求结果为准。")
+                         : cloud.errorText)
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         .padding(.top, 8)
                 }.padding(16)
             }
         }
         .background(t.bg).navigationBarHidden(true)
-        .task {
-            do {
-                summary = try await client.storedSessionSummary()
-                status = summary == nil ? "请在钥匙页完成官方云扫码授权。" : "仅显示本机保存状态；云端有效性以请求结果为准。"
-            } catch {
-                status = "会话读取失败：\(OfficialCloudIssue.sanitized(error, stage: "summary").category)"
-            }
-        }
+        .modifier(DmCloudSessionRefresh(model: cloud))
     }
     private func infoRow(_ k: String, _ v: String) -> some View {
         DmCardBox(padding: 0) {
@@ -198,6 +291,7 @@ struct DmCloudDataView: View {
 struct DmAboutView: View {
     @Environment(\.dm) private var t
     @Environment(\.dismiss) private var dismiss
+    @State private var page: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -208,23 +302,34 @@ struct DmAboutView: View {
                         VStack(spacing: 8) {
                             Image(systemName: "car.side.fill").font(.system(size: 44)).foregroundColor(t.accent)
                             Text("迪联管家 iOS").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
-                            Text("版本 v1.26.1208（iOS 移植 \(DmAppInfo.version)）")
+                            Text("版本 \(DmAppInfo.version)")
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }.frame(maxWidth: .infinity)
                     }
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "questionmark.circle", title: "常见问题")
+                            DmSettingRow(icon: "questionmark.circle", title: "常见问题") { page = "常见问题" }
                             Divider().overlay(t.divider).padding(.leading, 36)
-                            DmSettingRow(icon: "doc.plaintext", title: "免责声明")
+                            DmSettingRow(icon: "doc.plaintext", title: "免责声明") { page = "免责声明" }
                             Divider().overlay(t.divider).padding(.leading, 36)
-                            DmSettingRow(icon: "doc.text", title: "开源许可")
+                            DmSettingRow(icon: "doc.text", title: "开源许可") { page = "开源许可" }
                         }
                     }
                 }.padding(16)
             }
         }
         .background(t.bg).navigationBarHidden(true)
+        .navigationDestination(isPresented: Binding(
+            get: { page != nil }, set: { if !$0 { page = nil } }
+        )) {
+            if let page {
+                if page == "开源许可" { VehicleKeyNoticesView() }
+                else {
+                    DmTextPageView(title: page, body_: page == "常见问题"
+                                   ? DmSupportText.help : DmSupportText.disclaimer)
+                }
+            }
+        }
     }
 }
 

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct DmUserView: View {
     @Environment(\.dm) private var t
+    @StateObject private var cloud = DmCloudSessionModel()
     @ObservedObject var key: VehicleKeyModel
     @ObservedObject var mqtt: VehicleViewModel
     @ObservedObject var local: LocalVehicleModel
@@ -15,10 +16,23 @@ struct DmUserView: View {
     @State private var showCarKey = false
 
     private var themeMode: DmThemeMode { DmThemeMode(rawValue: themeModeRaw) ?? .system }
+    private var vehicleTitle: String { cloud.vehicleTitle ?? mqtt.pairing?.vehicleId ?? "未添加车辆" }
+    private var vehicleSummary: String {
+        var parts: [String] = []
+        if cloud.hasAuthorization { parts.append("云授权已保存") }
+        if mqtt.pairing != nil { parts.append("已配对车机") }
+        if !cloud.errorText.isEmpty { parts.append("云会话读取失败") }
+        return parts.isEmpty ? "添加车辆后开始控车" : parts.joined(separator: " · ")
+    }
+    private var authorizationText: String {
+        if !cloud.errorText.isEmpty { return "读取失败" }
+        if cloud.hasAuthorization { return "云授权已保存" }
+        return key.authenticated ? "蓝牙已认证" : "未授权"
+    }
 
     enum DmRoute: String, Identifiable {
         case carManage, connection, report, logs, scene, noticeApps, bleTune,
-             cloudData, about, help, disclaimer, hudSettings, widgetButtons, keepAlive
+             cloudData, about, releaseNotes, help, disclaimer, hudSettings, widgetButtons, keepAlive, backup
         var id: String { rawValue }
     }
 
@@ -32,16 +46,17 @@ struct DmUserView: View {
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
                             DmSettingRow(icon: "car.2", title: "车辆管理",
-                                         detail: mqtt.pairing == nil ? "0 辆" : "1 辆") { route = .carManage }
+                                         detail: cloud.hasAuthorization ? "已保存云授权" : (mqtt.pairing == nil ? "未添加" : "已配对车机")) { route = .carManage }
                             sep
                             DmSettingRow(icon: "qrcode", title: "扫码授权钥匙",
-                                         detail: key.authenticated ? "已授权" : "未授权",
-                                         detailColor: key.authenticated ? t.success : t.textTertiary) { showCarKey = true }
+                                         detail: authorizationText,
+                                         detailColor: cloud.hasAuthorization || key.authenticated ? t.success : t.textTertiary) { showCarKey = true }
                             sep
-                            DmSettingRow(icon: "car", title: "车牌号", detail: "未设置") { route = .carManage }
+                            DmSettingRow(icon: "car", title: "车牌号",
+                                         detail: cloud.summary?.plate.isEmpty == false ? cloud.summary?.plate : "未获取") { route = .carManage }
                             sep
                             DmSettingRow(icon: "signature", title: "车辆名称",
-                                         detail: mqtt.pairing?.vehicleId ?? "未获取") { route = .carManage }
+                                         detail: vehicleTitle) { route = .carManage }
                         }
                     }
 
@@ -57,7 +72,7 @@ struct DmUserView: View {
                             themeRow
                             sep
                             DmSettingRow(icon: "rectangle.on.rectangle", title: "HUD 设置",
-                                         detail: "已关闭") { route = .hudSettings }
+                                         detail: "打开 HUD") { route = .hudSettings }
                             sep
                             HStack(spacing: 12) {
                                 Image(systemName: "lock.shield").font(.system(size: 16))
@@ -72,7 +87,7 @@ struct DmUserView: View {
                     DmSectionHeader(title: "桌面卡片")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "paintpalette", title: "卡片配色", detail: "跟随主题") {}
+                            DmSettingRow(icon: "paintpalette", title: "卡片配色", detail: "待接入") { route = .widgetButtons }
                             sep
                             HStack(spacing: 12) {
                                 Image(systemName: "square.on.square.dashed").font(.system(size: 16))
@@ -82,13 +97,14 @@ struct DmUserView: View {
                                 Text("\(Int(cardOpacity))%").font(DmFont.caption()).foregroundColor(t.textTertiary)
                             }.frame(minHeight: 52).padding(.horizontal, 14)
                             Slider(value: $cardOpacity, in: 20...100, step: 5).tint(t.accent)
+                                .disabled(true)
                                 .padding(.horizontal, 14).padding(.bottom, 8)
                             sep
                             DmSettingRow(icon: "plus.rectangle.on.rectangle", title: "添加卡片到桌面",
-                                         detail: "点击添加") {}
+                                         detail: "待接入") { route = .widgetButtons }
                             sep
                             DmSettingRow(icon: "square.grid.2x2", title: "卡片四个按钮",
-                                         detail: "进入编辑") { route = .widgetButtons }
+                                         detail: "待接入") { route = .widgetButtons }
                         }
                     }
 
@@ -114,9 +130,9 @@ struct DmUserView: View {
                     DmSectionHeader(title: "数据")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "square.and.arrow.down", title: "导入数据", detail: "备份 .zip") {}
+                            DmSettingRow(icon: "square.and.arrow.down", title: "导入数据", detail: "待接入") { route = .backup }
                             sep
-                            DmSettingRow(icon: "square.and.arrow.up", title: "导出数据", detail: "备份 .zip") {}
+                            DmSettingRow(icon: "square.and.arrow.up", title: "导出数据", detail: "待接入") { route = .backup }
                             sep
                             DmSettingRow(icon: "chart.bar.doc.horizontal", title: "运行日志",
                                          detail: "查看") { route = .logs }
@@ -130,7 +146,9 @@ struct DmUserView: View {
                     DmSectionHeader(title: "关于")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)", showChevron: false) { route = .about }
+                            DmSettingRow(icon: "info.circle", title: "版本 \(DmAppInfo.version)") { route = .about }
+                            sep
+                            DmSettingRow(icon: "doc.text", title: "更新说明") { route = .releaseNotes }
                             sep
                             DmSettingRow(icon: "questionmark.circle", title: "常见问题") { route = .help }
                             sep
@@ -147,6 +165,7 @@ struct DmUserView: View {
                 .padding(.horizontal, 16)
             }
             .background(t.bg).navigationBarHidden(true)
+            .modifier(DmCloudSessionRefresh(model: cloud, refreshID: "\(showCarKey)-\(route?.rawValue ?? "root")"))
             .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
             .navigationDestination(isPresented: Binding(
                 get: { route != nil },
@@ -160,7 +179,7 @@ struct DmUserView: View {
     @ViewBuilder
     private func destination(_ r: DmRoute) -> some View {
         switch r {
-        case .carManage:   DmCarManageView(mqtt: mqtt)
+        case .carManage:   DmCarManageView(mqtt: mqtt, key: key)
         case .connection:  DmConnectionView(mqtt: mqtt)
         case .report:      DmReportView()
         case .logs:        DmLogsView(key: key)
@@ -169,47 +188,18 @@ struct DmUserView: View {
         case .bleTune:     DmBleTuneView()
         case .cloudData:   DmCloudDataView()
         case .about:       DmAboutView()
-        case .help:        DmTextPageView(title: "常见问题", body_: helpText)
-        case .disclaimer:  DmTextPageView(title: "免责声明", body_: disclaimerText)
-        case .hudSettings: DmTextPageView(title: "HUD 设置", body_: "HUD 投屏设置：亮度、镜像、显示项。需车机端支持后启用。")
-        case .widgetButtons: DmTextPageView(title: "卡片四个按钮", body_: "选择桌面卡片显示的四个快捷按钮：解锁 / 上锁 / 空调 / 尾箱。")
+        case .releaseNotes:
+            DmTextPageView(title: "更新说明", body_: "版本 \(DmAppInfo.version)\n\n\(DmAppInfo.releaseNotes)")
+        case .help:        DmTextPageView(title: "常见问题", body_: DmSupportText.help)
+        case .disclaimer:  DmTextPageView(title: "免责声明", body_: DmSupportText.disclaimer)
+        case .hudSettings: DmHudView(mqtt: mqtt, local: local)
+        case .widgetButtons: DmTextPageView(title: "桌面卡片", body_: "桌面组件尚未接入。当前版本无法添加桌面卡片，配色、透明度和快捷按钮设置暂不可用。")
         case .keepAlive:   DmTextPageView(title: "应用常驻", body_: "安卓原版的后台常驻与电池优化设置尚未接入 iOS。当前没有后台持续运行服务；连接与诊断状态以对应页面的实时显示为准。")
+        case .backup:      DmTextPageView(title: "数据备份", body_: "安卓 .zip 数据导入导出尚未接入。当前可通过「导出诊断日志」分享脱敏诊断文本。")
         }
     }
 
     private var sep: some View { Divider().overlay(t.divider).padding(.leading, 36) }
-
-    private var helpText: String {
-        """
-        常见问题
-
-        1. 连不上车机？
-        确认手机与车机在同一局域网，或在「连接设置」中填写正确的 Broker 地址、端口、用户名与主题。
-
-        2. 没有车况数据？
-        车机端采集服务需在运行；本机需已订阅车况主题。顶部显示「数据已过期」时点击刷新。
-
-        3. 蓝牙钥匙无法认证？
-        需先扫码授权取得钥匙材料，并在蓝牙页选择正确设备后连接认证。
-
-        4. 远程空调不可用？
-        需先在钥匙页完成官方云授权；车辆页支持空调开关和目标温度，并查询协议回执。运行时长设置待接入，车辆实际执行结果需现场核实。
-
-        5. 控车二次确认？
-        默认关闭；开启后主页解锁、上锁及空调开关先弹确认。车窗与尾箱需先选择动作，打开尾箱始终通过确认按钮发送。钥匙专页保留独立确认。
-        """
-    }
-    private var disclaimerText: String {
-        """
-        免责声明
-
-        本应用为个人学习与技术研究用途的原型移植，非官方发布版本，与比亚迪及迪联管家官方无关联。
-
-        车辆控制存在风险。所有控车操作请在现场确认安全后执行；协议回包不代表车辆已实际执行。
-
-        因使用本应用造成的任何车辆损坏、人身伤害或数据丢失，使用者自行承担。
-        """
-    }
 
     private var vehicleHeaderCard: some View {
         HStack(spacing: 12) {
@@ -218,13 +208,13 @@ struct DmUserView: View {
                 .frame(width: 44, height: 44).background(t.surfaceSunken)
                 .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
             VStack(alignment: .leading, spacing: 2) {
-                Text(mqtt.pairing?.vehicleId ?? "未添加车辆")
+                Text(vehicleTitle)
                     .font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
-                Text(mqtt.pairing == nil ? "添加车辆后开始控车" : "已配对车机")
+                Text(vehicleSummary)
                     .font(DmFont.micro()).foregroundColor(t.textTertiary)
             }
             Spacer()
-            Button("切换车辆 ›") { route = .carManage }
+            Button("管理车辆 ›") { route = .carManage }
                 .font(DmFont.caption()).foregroundColor(t.accentText)
         }
         .padding(14)
@@ -254,6 +244,36 @@ struct DmUserView: View {
         }
         .frame(minHeight: 52).padding(.horizontal, 14)
     }
+}
+
+enum DmSupportText {
+    static let help = """
+    1. 如何添加车辆？
+    在「用户 → 车辆管理」选择官方 App 扫码授权，或扫码导入车机配对。云端车辆与车机配对分别显示，请核对车辆身份。
+
+    2. 已授权为什么仍显示蓝牙未连接？
+    云授权保存、钥匙材料就绪和蓝牙认证是独立状态。取得钥匙材料后，还需在蓝牙页选择正确设备并连接认证。
+
+    3. 官方云车况提示 business:29？
+    请查看服务端原文和回退查询结果。该错误本身不能确定车辆离线；也需核对授权、车辆参数及请求通道。已有缓存会保留并显示来源与时间。
+
+    4. 连不上车机或没有车况？
+    先确认车机采集服务运行、配对摘要与车辆一致，再点击连接。局域网连接需处于同一网络；MQTT 需正确的 Broker 地址、账号和主题。超过两分钟未更新会提示过期。
+
+    5. 远程空调与控车二次确认？
+    云远控需要完整授权和车辆参数。主页支持空调开关与目标温度，时长尚未接入。二次确认默认关闭；开启后解锁、上锁和空调开关先确认。打开尾箱始终需要确认。协议回执需结合车辆实际状态核实。
+
+    6. 桌面卡片与备份在哪里？
+    桌面组件、安卓 ZIP 备份、后台常驻和通知托管仍待接入。诊断文本可在用户页直接分享。
+    """
+
+    static let disclaimer = """
+    本应用为个人学习与技术研究用途的原型移植，非官方发布版本，与比亚迪及迪联管家官方无关联。
+
+    车辆控制存在风险。所有控车操作请在现场确认安全后执行；协议回包不代表车辆已实际执行。
+
+    因使用本应用造成的任何车辆损坏、人身伤害或数据丢失，使用者自行承担。
+    """
 }
 
 // MARK: - 运行日志

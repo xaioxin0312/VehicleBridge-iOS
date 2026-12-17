@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 // MARK: - 车辆页（1:1 复刻截图 1：品牌栏 + 空态添加车辆 + 能量 + 控制 + 局域网 + 远程空调 + 环境 + 胎压）
@@ -22,9 +23,14 @@ struct DmVehicleView: View {
     @State private var showHud = false
     @State private var cloudClient = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
     @State private var cloudSummary: OfficialCloudSessionSummary?
+    @State private var cloudTelemetry: OfficialCloudTelemetry?
+    @State private var reportOrigin = ""
+    @State private var cloudDataStatus = ""
     @State private var cloudAction: OfficialCloudAction?
     @State private var cloudMenu: String?
     @State private var cloudBusy = false
+    @State private var cloudTelemetryBusy = false
+    @State private var cloudTelemetryRequestID: UUID?
     @State private var cloudStatus = ""
     @State private var lastCloudResult: OfficialCloudCommandResult?
     @State private var cloudTask: Task<Void, Never>?
@@ -35,14 +41,42 @@ struct DmVehicleView: View {
     }
     private var presentation: DmVehiclePresentation {
         .resolve(mqtt: mqtt.state, mqttReceivedAt: mqtt.receivedAt,
-                 local: local.state, localReceivedAt: local.receivedAt)
+                 local: local.state, localReceivedAt: local.receivedAt,
+                 cloud: cloudState, cloudReceivedAt: cloudReceivedAt,
+                 selectedVehicleID: cloudSummary?.association?.vin)
     }
-    private var snapshot: DmVehicleSnapshot { presentation.snapshot }
+    private var snapshot: DmVehicleSnapshot {
+        presentation.snapshot
+    }
+    private var cloudState: VehicleState? {
+        guard let cloudTelemetry, let vin = cloudSummary?.association?.vin else { return nil }
+        var metrics: [String: JSONValue] = [:]
+        if let value = cloudTelemetry.elecPercent { metrics["socPct"] = .number(value) }
+        if let value = cloudTelemetry.evEnduranceKm { metrics["batteryRangeKm"] = .number(value) }
+        if let value = cloudTelemetry.oilPercent { metrics["fuelPct"] = .number(value) }
+        if let value = cloudTelemetry.totalMileageKm { metrics["totalMileageKm"] = .number(value) }
+        if let value = cloudTelemetry.oilEnduranceKm { metrics["oilEnduranceKm"] = .number(value) }
+        if let value = cloudTelemetry.hybridMileageKm { metrics["hybridMileageKm"] = .number(value) }
+        return VehicleState(schema: "cloud/1", vehicleId: vin,
+            timestamp: Double(cloudTelemetry.snapshotTimeSeconds), sequence: nil, source: "official-cloud",
+            metrics: metrics, raw: [:], diagnostics: [], legacy: false)
+    }
+    private var cloudReceivedAt: Date? {
+        // snapshotTimeSeconds == 0 表示服务端未给时间戳；此时只用本机接收时间，不伪造上报时间。
+        cloudTelemetry.map { telemetry in
+            let received = Double(telemetry.receivedAtMilliseconds) / 1000
+            let reported = Double(telemetry.snapshotTimeSeconds)
+            return Date(timeIntervalSince1970: reported > 0 ? min(reported, received) : received)
+        }
+    }
+    private var cloudReportTimeKnown: Bool { (cloudTelemetry?.snapshotTimeSeconds ?? 0) > 0 }
     private var receivedAt: Date? { presentation.receivedAt }
-    private var hasData: Bool { snapshot.hasAny }
+    private var hasData: Bool {
+        snapshot.hasAny || cloudDataReady
+            || (cloudSummary?.hasToken == true && cloudSummary?.association != nil)
+    }
     private func isExpired(at now: Date) -> Bool {
-        guard let oldest = presentation.oldestFieldReceivedAt else { return true }
-        return now.timeIntervalSince(oldest) > 120
+        presentation.isExpired(at: now)
     }
     private var channels: [String] {
         var list: [String] = []
@@ -195,20 +229,50 @@ struct DmVehicleView: View {
                     Text("能量").font(DmFont.micro()).foregroundColor(t.textTertiary)
                     Spacer()
                     Text(DmFormat.time(receivedAt)).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    if cloudDataReady {
+                        Button(cloudTelemetryBusy ? "刷新中…" : "刷新") { refresh() }
+                            .font(DmFont.caption(.bold)).buttonStyle(.borderless)
+                            .disabled(cloudTelemetryBusy || cloudBusy)
+                    }
+                }
+                if let info = cloudSummary, info.hasToken, info.association != nil {
+                    let title = [info.alias, info.model].filter { !$0.isEmpty }.joined(separator: " · ")
+                    Text(title.isEmpty ? "云端车辆 \(info.maskedVIN)" : title)
+                        .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
+                    let subtitle = [info.vehicleBrand, info.plate.isEmpty ? "" : "车牌 \(info.plate)", info.maskedVIN]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
+                    Text(subtitle.isEmpty ? "车辆资料待补全" : subtitle)
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    if let date = cloudReceivedAt {
+                        let stamp = cloudReportTimeKnown
+                            ? "上报于 \(date.formatted(date: .numeric, time: .standard))"
+                            : "收到于 \(date.formatted(date: .numeric, time: .standard))·服务端未给上报时间"
+                        Text("\(reportOrigin) · \(stamp)")
+                            .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    }
+                    if !cloudDataStatus.isEmpty {
+                        Text(cloudDataStatus).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    }
                 }
                 HStack(alignment: .lastTextBaseline, spacing: 4) {
                     Text(DmFormat.value(snapshot.soc))
                         .font(DmFont.display()).foregroundColor(t.textPrimary)
                     Text("%").font(DmFont.caption()).foregroundColor(t.textTertiary)
                     Spacer()
-                    Text("续航 \(DmFormat.value(snapshot.rangeKm, unit: " km"))")
+                    Text("纯电续航 \(DmFormat.value(snapshot.rangeKm, unit: " km"))")
                         .font(DmFont.caption()).foregroundColor(t.textTertiary)
                 }
-                HStack(spacing: 16) {
-                    smallMetric("车速", DmFormat.value(snapshot.speedKph, unit: " km/h"))
-                    smallMetric("总里程", DmFormat.value(snapshot.totalMileageKm, unit: " km"))
+                HStack(spacing: 12) {
                     smallMetric("燃油", DmFormat.value(snapshot.fuelPct, unit: "%"))
+                    smallMetric("燃油续航", DmFormat.value(snapshot.fuelRangeKm, unit: " km"))
+                    smallMetric("总里程", DmFormat.value(snapshot.totalMileageKm, unit: " km"))
                 }.padding(.top, 6)
+                if let hybrid = snapshot.hybridMileageKm {
+                    HStack(spacing: 12) {
+                        smallMetric("混动里程", DmFormat.value(hybrid, unit: " km"))
+                        Spacer(minLength: 0)
+                    }.padding(.top, 4)
+                }
             }
         }.padding(.bottom, 10)
     }
@@ -260,13 +324,13 @@ struct DmVehicleView: View {
                 ZStack {
                     Circle().fill(t.keyBg).frame(width: 56, height: 56)
                     Image(systemName: icon).font(.system(size: 24))
-                        .foregroundColor((command == nil ? cloudReady && !cloudBusy : key.canControl) ? t.accent : t.textDisabled)
+                        .foregroundColor((command == nil ? cloudReady && !cloudBusy && !cloudTelemetryBusy : key.canControl) ? t.accent : t.textDisabled)
                 }
                 Text(title).font(DmFont.micro()).foregroundColor(t.textPrimary)
             }.frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
-        .disabled(command == nil ? (!cloudReady || cloudBusy) : !key.canControl)
+        .disabled(command == nil ? (!cloudReady || cloudBusy || cloudTelemetryBusy) : !key.canControl)
     }
 
     private var lanCard: some View {
@@ -342,21 +406,23 @@ struct DmVehicleView: View {
                             .background(LinearGradient(colors: [t.btnTop, t.btnBottom], startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
                             .overlay(RoundedRectangle(cornerRadius: DmRadius.md).strokeBorder(t.border, lineWidth: 0.75))
-                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy)
+                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
                     Button { requestCloud(.acOn) } label: {
-                        Text(cloudBusy ? "查询回执中…" : "立即开启").font(DmFont.body(.bold)).foregroundColor(.white)
+                        Text(cloudTelemetryBusy ? "读取车辆数据中…" : (cloudBusy ? "查询回执中…" : "立即开启")).font(DmFont.body(.bold)).foregroundColor(.white)
                             .frame(maxWidth: .infinity).frame(height: 44)
                             .background(LinearGradient(colors: [t.accentTop, t.accentBottom], startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
-                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy)
+                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
                 }
                 if let result = lastCloudResult,
                    [.pollingExhausted, .acceptedWithoutReceipt, .pollingInterrupted, .cancelled].contains(result.protocolState),
                    result.receiptUUID != nil {
                     Button("继续查询上次回执") { resumeCloudReceipt(result) }
-                        .font(DmFont.caption()).disabled(cloudBusy)
+                        .font(DmFont.caption()).disabled(cloudBusy || cloudTelemetryBusy)
                 }
-                Text(cloudStatus.isEmpty ? (cloudReady ? "云端车辆 \(cloudSummary?.maskedVIN ?? "--")" : "请先在钥匙页完成官方云授权") : cloudStatus)
+                Text(cloudStatus.isEmpty
+                    ? cloudAvailabilityText
+                    : cloudStatus)
                     .font(DmFont.micro()).foregroundColor(t.textTertiary)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.bottom, 10)
@@ -466,43 +532,164 @@ struct DmVehicleView: View {
                     Spacer()
                     Text("单位 kPa").font(DmFont.micro()).foregroundColor(t.textTertiary)
                 }
-                HStack(spacing: 12) {
-                    tyre("左前", snapshot.tyreLf); tyre("右前", snapshot.tyreRf)
-                    tyre("左后", snapshot.tyreLb); tyre("右后", snapshot.tyreRb)
+                HStack(spacing: 8) {
+                    VStack(spacing: 12) {
+                        tyre("左前", snapshot.tyreLf, temperature: snapshot.tyreLfT)
+                        tyre("左后", snapshot.tyreLb, temperature: snapshot.tyreLbT)
+                    }.frame(maxWidth: .infinity)
+                    Image(systemName: "car.top.door.front.left.and.front.right.and.rear.left.and.rear.right.closed")
+                        .resizable().scaledToFit().frame(width: 70, height: 140)
+                        .foregroundColor(t.textTertiary)
+                        .accessibilityLabel("车辆，四周为对应轮胎的胎压与温度")
+                    VStack(spacing: 12) {
+                        tyre("右前", snapshot.tyreRf, temperature: snapshot.tyreRfT)
+                        tyre("右后", snapshot.tyreRb, temperature: snapshot.tyreRbT)
+                    }.frame(maxWidth: .infinity)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-    private func tyre(_ title: String, _ value: Double?) -> some View {
+    private func tyre(_ title: String, _ value: Double?, temperature: Double?) -> some View {
         VStack(spacing: 4) {
             Text(DmFormat.tyre(value)).font(.system(size: 18, weight: .bold)).foregroundColor(t.textPrimary)
+            Text(DmFormat.value(temperature, unit: "°C")).font(DmFont.micro()).foregroundColor(t.textSecondary)
             Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
     }
 
+    private var cloudDataReady: Bool {
+        cloudSummary?.hasToken == true && cloudSummary?.association != nil
+    }
+
     private var cloudReady: Bool {
         cloudSummary?.canControl == true
+    }
+
+    private var cloudAvailabilityText: String {
+        if cloudDataReady {
+            return "云端车辆 \(cloudSummary?.maskedVIN ?? "--") · 数据已关联，控车条件单独校验"
+        }
+        if let cloudSummary, cloudSummary.hasToken {
+            return "云会话已保存 · 车辆 VIN/T-box 信息未齐，请在钥匙页静默刷新"
+        }
+        return "请先在钥匙页完成官方云授权"
     }
 
     private func reloadCloudSummary() async {
         do {
             let refreshed = try await cloudClient.storedSessionSummary()
             guard !Task.isCancelled else { return }
-            if cloudSummary?.authorizationID != refreshed?.authorizationID
+            let identityChanged = cloudSummary?.authorizationID != refreshed?.authorizationID
                 || cloudSummary?.association != refreshed?.association
-                || cloudSummary?.canControl != refreshed?.canControl {
+                || cloudSummary?.canReadVehicleData != refreshed?.canReadVehicleData
+            if identityChanged {
                 interruptCloudTask()
                 lastCloudResult = nil
+                cloudTelemetry = nil
                 cloudAction = nil
                 cloudMenu = nil
                 cloudStatus = ""
             }
             cloudSummary = refreshed
+            guard let refreshed, refreshed.hasToken, let association = refreshed.association else {
+                cloudTelemetry = nil
+                cloudDataStatus = refreshed?.hasToken == true && refreshed?.association != nil
+                    ? "车辆已关联，VIN/T-box 数据参数未齐；请在钥匙页静默刷新车辆信息"
+                    : ""
+                return
+            }
+            let requestID = UUID()
+            cloudTelemetryRequestID = requestID
+            cloudTelemetryBusy = true
+            defer {
+                if cloudTelemetryRequestID == requestID { cloudTelemetryBusy = false }
+            }
+            let cacheKey = "vehicle.lastReport.v1"
+            let identity = [refreshed.authorizationID.uuidString, association.vin, association.identifier, association.vehicleBrand]
+            let digest = Data(SHA256.hash(data: try JSONEncoder().encode(identity)))
+            if cloudTelemetry == nil, let data = UserDefaults.standard.data(forKey: cacheKey),
+               data.starts(with: digest),
+               let cached = try? JSONDecoder().decode(OfficialCloudTelemetry.self, from: Data(data.dropFirst(digest.count))),
+               cached.hasMeasurements {
+                cloudTelemetry = cached
+                reportOrigin = "本机缓存"
+            }
+            func display(_ value: OfficialCloudTelemetry, origin: String) {
+                // 时间为 0 表示服务端未给时间戳：仍展示，但不与已知更晚的数据比较先后。
+                if value.snapshotTimeSeconds > 0,
+                   let current = cloudTelemetry?.snapshotTimeSeconds, current > 0,
+                   value.snapshotTimeSeconds < current {
+                    cloudDataStatus = "云端返回了更早的记录，保留已有读数"
+                    return
+                }
+                cloudTelemetry = value
+                reportOrigin = origin
+                if let bytes = try? JSONEncoder().encode(value) {
+                    UserDefaults.standard.set(digest + bytes, forKey: cacheKey)
+                }
+                cloudDataStatus = value.snapshotTimeSeconds > 0 ? "" : "服务端未提供上报时间，读数时间以本机收到为准"
+            }
+            cloudDataStatus = "正在读取车辆数据…"
+            do {
+                guard refreshed.canReadVehicleData else { throw OfficialCloudIssue(stage: "summary", category: "缺少 T-box 参数") }
+                let telemetry = try await cloudClient.fetchVehicleStatus(authorizationID: refreshed.authorizationID)
+                guard !Task.isCancelled,
+                      cloudTelemetryRequestID == requestID,
+                      cloudSummary?.authorizationID == refreshed.authorizationID,
+                      cloudSummary?.association == refreshed.association else { return }
+                display(telemetry, origin: "云端车况")
+            } catch {
+                guard !Task.isCancelled,
+                      cloudTelemetryRequestID == requestID,
+                      cloudSummary?.authorizationID == refreshed.authorizationID,
+                      cloudSummary?.association == refreshed.association else { return }
+                let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
+                var fallbackNotes: [String] = []
+                if (issue.category == "business:29" || issue.category == "noMeasurements" || !refreshed.canReadVehicleData),
+                   issue.telemetryHint != .authorization, issue.telemetryHint != .throttled, issue.telemetryHint != .parameters {
+                    cloudDataStatus = "正在查询云端已有记录…"
+                    for metadata in [false, true] {
+                        let label = metadata ? "车辆资料" : "云端状态"
+                        do {
+                            let report = try await cloudClient.reportedStatus(for: refreshed, metadata: metadata)
+                            guard !Task.isCancelled, cloudTelemetryRequestID == requestID,
+                                  cloudSummary == refreshed else { return }
+                            if let report {
+                                display(report, origin: label)
+                                return
+                            }
+                            fallbackNotes.append("\(label)无读数")
+                        } catch {
+                            guard !Task.isCancelled, cloudTelemetryRequestID == requestID, cloudSummary == refreshed else { return }
+                            let failure = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: label)
+                            fallbackNotes.append("\(label)失败（\(failure.category)）")
+                            // 授权/限流是终态，两步都不必再试；其余（含 29）继续下一步。
+                            if failure.telemetryHint == .authorization || failure.telemetryHint == .throttled
+                                || failure.telemetryHint == .parameters { break }
+                        }
+                    }
+                }
+                let previous = cloudTelemetry == nil ? "" : "，保留上次云端读数"
+                let fallback = fallbackNotes.isEmpty ? "" : "，回退：\(fallbackNotes.joined(separator: "、"))"
+                if issue.category == "noMeasurements", let round = issue.round {
+                    cloudDataStatus = "查询 \(round) 次仍未收到有效车况\(fallback)\(previous)"
+                } else {
+                    let stage = issue.round.map { "第 \($0) 次查询车况" }
+                        ?? (issue.stage == "vehicleRealTimeRequest" ? "发起车况请求" : "读取车况")
+                    let detail = [issue.telemetryLayer?.rawValue, issue.telemetryHint?.rawValue]
+                        .compactMap { $0 }.joined(separator: " · ")
+                    let hint = detail.isEmpty ? "" : " · \(detail)"
+                    // code 未知时直接展示服务端原文，避免“未识别”吞掉排查线索。
+                    let server = issue.serverText.map { " · 服务端：\($0)" } ?? ""
+                    cloudDataStatus = "\(stage)失败（\(issue.category)）\(hint)\(server)\(fallback)\(previous)"
+                }
+            }
         } catch {
             guard !Task.isCancelled else { return }
             interruptCloudTask()
+            cloudTelemetry = nil
             cloudSummary = nil
             lastCloudResult = nil
             cloudAction = nil
@@ -536,7 +723,7 @@ struct DmVehicleView: View {
     }
 
     private func requestCloud(_ action: OfficialCloudAction) {
-        guard cloudReady, !cloudBusy else { return }
+        guard cloudReady, !cloudBusy, !cloudTelemetryBusy else { return }
         if confirmControl || action == .trunkOpen {
             cloudAction = action
         } else {
@@ -546,7 +733,7 @@ struct DmVehicleView: View {
 
     private func sendCloud(_ action: OfficialCloudAction) {
         guard isSelected, scenePhase == .active, !showCarKey,
-              !cloudBusy, cloudReady, let summary = cloudSummary, let association = summary.association else { return }
+              !cloudBusy, !cloudTelemetryBusy, cloudReady, let summary = cloudSummary, let association = summary.association else { return }
         let temperature = Int(acTemp)
         cloudAction = nil
         cloudBusy = true
@@ -570,7 +757,7 @@ struct DmVehicleView: View {
     }
 
     private func resumeCloudReceipt(_ previous: OfficialCloudCommandResult) {
-        guard !cloudBusy, cloudReady, let summary = cloudSummary else { return }
+        guard !cloudBusy, !cloudTelemetryBusy, cloudReady, let summary = cloudSummary else { return }
         cloudBusy = true
         cloudStatus = "正在查询上次指令回执…"
         let generation = cloudGeneration
@@ -604,5 +791,6 @@ struct DmVehicleView: View {
     private func refresh() {
         if mqtt.canQuery { mqtt.querySnapshot() }
         if local.running { local.querySnapshot() }
+        cloudSessionRevision &+= 1
     }
 }
