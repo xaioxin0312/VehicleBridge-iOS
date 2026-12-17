@@ -107,6 +107,7 @@ public struct OfficialCloudIssue: Error, Sendable, Equatable {
         case authorization = "请检查云端授权"
         case parameters = "请求参数有误"
         case offline = "车辆离线"
+        case noVehicleData = "云端暂无车况数据"
         case unrecognized = "未识别的云端提示"
         case absent = "云端未附说明"
 
@@ -121,6 +122,7 @@ public struct OfficialCloudIssue: Error, Sendable, Equatable {
             else if contains(["登录失效", "登录过期", "重新登录", "授权过期", "无权限", "未授权", "无权访问", "token失效", "token expired", "unauthorized"]) { self = .authorization }
             else if contains(["参数错误", "参数异常", "参数不正确", "无效参数", "invalid parameter"]) { self = .parameters }
             else if contains(["车辆离线", "车辆不在线", "vehicle offline"]) { self = .offline }
+            else if contains(["暂无车况数据", "暂无车辆数据", "暂无车况", "no vehicle data", "no telemetry data"]) { self = .noVehicleData }
             else if contains(["处理中", "尚未就绪", "结果未返回", "等待车辆", "not ready", "pending"]) { self = .waiting }
             else { self = .unrecognized }
         }

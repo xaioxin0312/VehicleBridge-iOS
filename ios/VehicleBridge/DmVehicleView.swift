@@ -700,6 +700,10 @@ struct DmVehicleView: View {
                       cloudSummary?.association == refreshed.association else { return }
                 let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
                 var fallbackNotes: [String] = []
+                if issue.telemetryHint == .noVehicleData {
+                    cloudDataStatus = "云端暂未收到车辆上报的车况，请确认车辆已联网后重试。"
+                    return
+                }
                 if (issue.category == "business:29" || issue.category == "noMeasurements" || !refreshed.canReadVehicleData),
                    issue.telemetryHint != .authorization, issue.telemetryHint != .throttled, issue.telemetryHint != .parameters {
                     cloudDataStatus = "正在查询云端已有记录…"
