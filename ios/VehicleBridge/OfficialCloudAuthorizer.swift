@@ -1161,8 +1161,8 @@ public actor OfficialCloudAuthorizer {
         let vin = vehicleVin(in: obj) ?? vehicle.vin
         vehicle.vin = vin
         if let value = vehicleField(in: obj, aliases: ["autoType"], rejectingEqual: vin) { vehicle.autoType = value }
-        if let value = vehicleField(in: obj, aliases: ["energyType"], rejectingEqual: vin) { vehicle.energyType = value }
-        if let value = vehicleField(in: obj, aliases: ["tboxVersion", "tBoxVersion"], rejectingEqual: vin) { vehicle.tboxVersion = value }
+        if let value = vehicleField(in: obj, aliases: ["energyType"], rejectingEqual: vin, allowNumeric: true) { vehicle.energyType = value }
+        if let value = vehicleField(in: obj, aliases: ["tboxVersion", "tBoxVersion"], rejectingEqual: vin, allowNumeric: true) { vehicle.tboxVersion = value }
         if let value = vehicleField(in: obj, aliases: ["airType"], rejectingEqual: vin) { vehicle.airType = value }
         if let value = vehicleField(in: obj, aliases: ["plateNo", "plate", "licensePlate"], rejectingEqual: vin) { vehicle.plate = value }
         if let value = vehicleModel(in: obj, vin: vin) { vehicle.model = value }
@@ -1199,16 +1199,17 @@ public actor OfficialCloudAuthorizer {
         return nil
     }
 
-    /// 精确键取值：命中别名后仍要过滤明显非该字段的内容（纯数字、空串、与 VIN 相同）。
+    /// 精确键取值：过滤空串与 VIN 回显；展示字段默认过滤纯数字，协议枚举可显式放行。
     private func vehicleField(in object: OfficialCloudObject,
                              aliases: [String],
-                             rejectingEqual vin: String) -> String? {
+                             rejectingEqual vin: String,
+                             allowNumeric: Bool = false) -> String? {
         for alias in aliases {
             guard let raw = deepFirstString(in: object, aliases: [alias]) else { continue }
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !value.isEmpty else { continue }
             if value.uppercased() == vin.uppercased() { continue }
-            guard value.contains(where: { $0.isLetter }) else { continue }
+            guard allowNumeric || value.contains(where: { $0.isLetter }) else { continue }
             return value
         }
         return nil
