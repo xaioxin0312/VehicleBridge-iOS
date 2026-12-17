@@ -20,6 +20,7 @@ struct DmUserView: View {
     private var vehicleSummary: String {
         var parts: [String] = []
         if cloud.hasAuthorization { parts.append("云授权已保存") }
+        if let vin = cloud.summary?.maskedVIN, !vin.isEmpty { parts.append("VIN \(vin)") }
         if mqtt.pairing != nil { parts.append("已配对车机") }
         if !cloud.errorText.isEmpty { parts.append("云会话读取失败") }
         return parts.isEmpty ? "添加车辆后开始控车" : parts.joined(separator: " · ")

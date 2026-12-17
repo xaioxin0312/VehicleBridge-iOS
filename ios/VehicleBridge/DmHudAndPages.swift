@@ -12,7 +12,7 @@ final class DmCloudSessionModel: ObservableObject {
     var vehicleTitle: String? {
         guard let summary, summary.hasToken else { return nil }
         for value in [summary.alias, summary.model] where !value.isEmpty { return value }
-        return summary.association == nil ? "云端车辆资料待补全" : "云端车辆 \(summary.maskedVIN)"
+        return "云端车辆"
     }
 
     func reload() async {

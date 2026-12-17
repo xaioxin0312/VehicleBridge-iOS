@@ -32,6 +32,7 @@ struct DmVehicleView: View {
     @State private var cloudTelemetryBusy = false
     @State private var cloudTelemetryRequestID: UUID?
     @State private var cloudStatus = ""
+    private enum CloudTelemetryReadError: Error { case timedOut }
     @State private var lastCloudResult: OfficialCloudCommandResult?
     @State private var cloudTask: Task<Void, Never>?
     @State private var cloudGeneration: UInt64 = 0
@@ -71,10 +72,7 @@ struct DmVehicleView: View {
     }
     private var cloudReportTimeKnown: Bool { (cloudTelemetry?.snapshotTimeSeconds ?? 0) > 0 }
     private var receivedAt: Date? { presentation.receivedAt }
-    private var hasData: Bool {
-        snapshot.hasAny || cloudDataReady
-            || (cloudSummary?.hasToken == true && cloudSummary?.association != nil)
-    }
+    private var hasData: Bool { snapshot.hasAny }
     private func isExpired(at now: Date) -> Bool {
         presentation.isExpired(at: now)
     }
@@ -92,10 +90,10 @@ struct DmVehicleView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     if !hasData {
-                        emptyCard
-                        if cloudReady {
-                            controlCard
-                            acCard
+                        if cloudSummary?.hasToken == true {
+                            cloudPendingCard
+                        } else {
+                            emptyCard
                         }
                     } else {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -182,6 +180,30 @@ struct DmVehicleView: View {
     }
 
     // 空态卡（截图1：添加车辆后查看车辆状态 + 添加车辆按钮）
+    private var cloudPendingCard: some View {
+        DmCardBox(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "car.side.fill").foregroundColor(t.textSecondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(cloudDisplayTitle).font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                        Text(cloudDisplaySubtitle).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    }
+                    Spacer()
+                }
+                Text(cloudDataStatus.isEmpty ? "正在读取云端车况…" : cloudDataStatus)
+                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                Text(cloudSummary?.association == nil
+                    ? "云端授权已保存，但车辆资料尚未完成关联。"
+                    : "云端授权已保存；当前还没有可展示的有效车况。")
+                    .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                Button(cloudTelemetryBusy ? "读取中…" : "重新读取车况") { refresh() }
+                    .buttonStyle(DmSecondaryButtonStyle(height: 42))
+                    .disabled(cloudTelemetryBusy || cloudBusy)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.top, 10).padding(.bottom, 10)
+    }
+
     private var emptyCard: some View {
         VStack(spacing: 12) {
             Image(systemName: "car.side").font(.system(size: 40))
@@ -236,12 +258,9 @@ struct DmVehicleView: View {
                     }
                 }
                 if let info = cloudSummary, info.hasToken, info.association != nil {
-                    let title = [info.alias, info.model].filter { !$0.isEmpty }.joined(separator: " · ")
-                    Text(title.isEmpty ? "云端车辆 \(info.maskedVIN)" : title)
+                    Text(cloudDisplayTitle(for: info))
                         .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
-                    let subtitle = [info.vehicleBrand, info.plate.isEmpty ? "" : "车牌 \(info.plate)", info.maskedVIN]
-                        .filter { !$0.isEmpty }.joined(separator: " · ")
-                    Text(subtitle.isEmpty ? "车辆资料待补全" : subtitle)
+                    Text(cloudDisplaySubtitle(for: info))
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
                     if let date = cloudReceivedAt {
                         let stamp = cloudReportTimeKnown
@@ -276,6 +295,30 @@ struct DmVehicleView: View {
             }
         }.padding(.bottom, 10)
     }
+    private var cloudDisplayTitle: String {
+        guard let info = cloudSummary else { return "云端车辆" }
+        return cloudDisplayTitle(for: info)
+    }
+
+    private var cloudDisplaySubtitle: String {
+        guard let info = cloudSummary else { return "" }
+        return cloudDisplaySubtitle(for: info)
+    }
+
+    private func cloudDisplayTitle(for info: OfficialCloudSessionSummary) -> String {
+        let value = [info.alias, info.model, info.vehicleBrand].first {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return value ?? "云端车辆"
+    }
+
+    private func cloudDisplaySubtitle(for info: OfficialCloudSessionSummary) -> String {
+        [info.maskedVIN.isEmpty ? "" : "VIN \(info.maskedVIN)",
+         info.plate.isEmpty ? "" : "车牌 \(info.plate)",
+         info.hasToken ? "云端授权已保存" : "未授权"]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     private func smallMetric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
@@ -634,13 +677,23 @@ struct DmVehicleView: View {
             cloudDataStatus = "正在读取车辆数据…"
             do {
                 guard refreshed.canReadVehicleData else { throw OfficialCloudIssue(stage: "summary", category: "缺少 T-box 参数") }
-                let telemetry = try await cloudClient.fetchVehicleStatus(authorizationID: refreshed.authorizationID)
+                let telemetry = try await fetchCloudTelemetryWithTimeout(authorizationID: refreshed.authorizationID)
                 guard !Task.isCancelled,
                       cloudTelemetryRequestID == requestID,
                       cloudSummary?.authorizationID == refreshed.authorizationID,
                       cloudSummary?.association == refreshed.association else { return }
                 display(telemetry, origin: "云端车况")
             } catch {
+                if error is CloudTelemetryReadError {
+                    guard !Task.isCancelled,
+                          cloudTelemetryRequestID == requestID,
+                          cloudSummary?.authorizationID == refreshed.authorizationID,
+                          cloudSummary?.association == refreshed.association else { return }
+                    cloudDataStatus = cloudTelemetry == nil
+                        ? "读取车况超时，服务端暂未返回有效数据"
+                        : "读取车况超时，保留上次有效读数"
+                    return
+                }
                 guard !Task.isCancelled,
                       cloudTelemetryRequestID == requestID,
                       cloudSummary?.authorizationID == refreshed.authorizationID,
@@ -695,6 +748,20 @@ struct DmVehicleView: View {
             cloudAction = nil
             cloudMenu = nil
             cloudStatus = "云会话读取失败：\(OfficialCloudIssue.sanitized(error, stage: "summary").category)"
+        }
+    }
+
+    private func fetchCloudTelemetryWithTimeout(authorizationID: UUID) async throws -> OfficialCloudTelemetry {
+        let client = cloudClient
+        return try await withThrowingTaskGroup(of: OfficialCloudTelemetry.self) { group in
+            group.addTask { try await client.fetchVehicleStatus(authorizationID: authorizationID) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: 20_000_000_000)
+                throw CloudTelemetryReadError.timedOut
+            }
+            defer { group.cancelAll() }
+            guard let result = try await group.next() else { throw CloudTelemetryReadError.timedOut }
+            return result
         }
     }
 
