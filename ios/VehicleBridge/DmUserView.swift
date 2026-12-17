@@ -180,7 +180,7 @@ struct DmUserView: View {
     private func destination(_ r: DmRoute) -> some View {
         switch r {
         case .carManage:   DmCarManageView(mqtt: mqtt, key: key)
-        case .connection:  DmConnectionView(mqtt: mqtt)
+        case .connection:  DmConnectionView(mqtt: mqtt, local: local)
         case .report:      DmReportView()
         case .logs:        DmLogsView(key: key)
         case .scene:       DmSceneListView()
