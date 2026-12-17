@@ -249,7 +249,8 @@ public enum OfficialCloudWireAdapter {
         // 外层设备字段必须与厂家协议一致：ostype 固定 and（服务器按 ANDROID 校验），
         // 其余字段沿用会话里的真实值；mac 无对应硬件则留空，不伪造。
         ["ostype": "and", "imei": session.watchImei, "mac": "",
-         "model": session.device.model, "sdk": session.device.systemVersion, "mod": session.device.brand]
+         "model": session.device.model, "sdk": session.device.systemVersion, "mod": session.device.brand,
+         "userType": session.userType ?? "0"]
     }
     /// Exact appendField behavior: no serialization, escaping or space normalization after WatchPy.value.
     public static func appendField(body: String, key: String, value: String) throws -> String {
@@ -271,6 +272,9 @@ public enum OfficialCloudWireAdapter {
         }
         wrapped = try appendField(body: wrapped, key: "serviceTime", value: serviceTime)
         wrapped = try appendField(body: wrapped, key: "mod", value: device["mod"] ?? "")
+        if let userType = device["userType"], !userType.isEmpty {
+            wrapped = try appendField(body: wrapped, key: "userType", value: userType)
+        }
         let checkcode = OfficialCloudCrypto.obfuscatedMD5(Data(wrapped.utf8))
         return Data(try appendField(body: wrapped, key: "checkcode", value: checkcode).utf8)
     }
