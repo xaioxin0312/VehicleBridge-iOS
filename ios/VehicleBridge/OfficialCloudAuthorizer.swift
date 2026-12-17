@@ -504,13 +504,15 @@ public actor OfficialCloudAuthorizer {
         guard !vin.isEmpty, !tboxVersion.isEmpty else { throw OfficialCloudError.missingVehicle }
         var serial = try await triggerTelemetrySerial(session: session, tboxVersion: tboxVersion, generation: generation)
         // A serial can arrive before the snapshot. Keep all extra reads within the original poll budget.
-        var delay: Int64 = 1500
+        // Android starts the first result lookup immediately after it receives the serial.
+        // Only later polls sleep; Android's normal cadence is about 1.2 seconds.
+        var delay: Int64?
         var extraReads = 0
         var staleSnapshots = 0
         var retriggered = false
         for index in 0..<maximumPolls {
             try checkTelemetrySession(session, generation: generation)
-            try await clock.sleep(milliseconds: delay)
+            if let delay { try await clock.sleep(milliseconds: delay) }
             try checkTelemetrySession(session, generation: generation)
             let params = OfficialCloudObject(strings: [
                 ("vin", vin), ("energyType", session.vehicle.energyType),
@@ -522,11 +524,17 @@ public actor OfficialCloudAuthorizer {
                                                     generation: generation, round: index + 1)
             } catch let issue as OfficialCloudIssue {
                 // 29 has no confirmed meaning. Never repeat the trigger or a vehicle command.
-                guard issue.category == "business:29", extraReads < 2, index + 1 < maximumPolls,
-                      let hint = issue.telemetryHint, [.absent, .waiting, .unrecognized].contains(hint)
+                guard issue.category == "business:29", index + 1 < maximumPolls,
+                      let hint = issue.telemetryHint,
+                      [.absent, .waiting, .unrecognized, .noVehicleData].contains(hint)
                 else { throw issue }
-                extraReads += 1
-                delay = extraReads == 1 ? 2500 : 5000
+                if hint != .noVehicleData {
+                    guard extraReads < 2 else { throw issue }
+                    extraReads += 1
+                }
+                let previousDelay = delay ?? 1500
+                delay = hint == .noVehicleData ? min(previousDelay * 2, 4000)
+                    : (extraReads == 1 ? 2500 : 5000)
                 continue
             }
             delay = 1200
@@ -1135,6 +1143,7 @@ public actor OfficialCloudAuthorizer {
         session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
+        if let userType = obj["userType"]?.scalarString, !userType.isEmpty { session.userType = userType }
         session.identifier = obj["identifier"]?.scalarString
         session.identifierType = obj["identifierType"]?.scalarString
         session.objective = obj["objective"]?.scalarString
@@ -1161,8 +1170,8 @@ public actor OfficialCloudAuthorizer {
         let vin = vehicleVin(in: obj) ?? vehicle.vin
         vehicle.vin = vin
         if let value = vehicleField(in: obj, aliases: ["autoType"], rejectingEqual: vin) { vehicle.autoType = value }
-        if let value = vehicleField(in: obj, aliases: ["energyType"], rejectingEqual: vin) { vehicle.energyType = value }
-        if let value = vehicleField(in: obj, aliases: ["tboxVersion", "tBoxVersion"], rejectingEqual: vin) { vehicle.tboxVersion = value }
+        if let value = vehicleField(in: obj, aliases: ["energyType"], rejectingEqual: vin, allowNumeric: true) { vehicle.energyType = value }
+        if let value = vehicleField(in: obj, aliases: ["tboxVersion", "tBoxVersion"], rejectingEqual: vin, allowNumeric: true) { vehicle.tboxVersion = value }
         if let value = vehicleField(in: obj, aliases: ["airType"], rejectingEqual: vin) { vehicle.airType = value }
         if let value = vehicleField(in: obj, aliases: ["plateNo", "plate", "licensePlate"], rejectingEqual: vin) { vehicle.plate = value }
         if let value = vehicleModel(in: obj, vin: vin) { vehicle.model = value }
@@ -1199,16 +1208,17 @@ public actor OfficialCloudAuthorizer {
         return nil
     }
 
-    /// 精确键取值：命中别名后仍要过滤明显非该字段的内容（纯数字、空串、与 VIN 相同）。
+    /// 精确键取值：过滤空串与 VIN 回显；展示字段默认过滤纯数字，协议枚举可显式放行。
     private func vehicleField(in object: OfficialCloudObject,
                              aliases: [String],
-                             rejectingEqual vin: String) -> String? {
+                             rejectingEqual vin: String,
+                             allowNumeric: Bool = false) -> String? {
         for alias in aliases {
             guard let raw = deepFirstString(in: object, aliases: [alias]) else { continue }
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !value.isEmpty else { continue }
             if value.uppercased() == vin.uppercased() { continue }
-            guard value.contains(where: { $0.isLetter }) else { continue }
+            guard allowNumeric || value.contains(where: { $0.isLetter }) else { continue }
             return value
         }
         return nil

@@ -701,7 +701,11 @@ struct DmVehicleView: View {
                 let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
                 var fallbackNotes: [String] = []
                 if issue.telemetryHint == .noVehicleData {
-                    cloudDataStatus = "云端暂未收到车辆上报的车况，请确认车辆已联网后重试。"
+                    let stage = issue.round.map { "车况结果第 \($0) 次轮询" }
+                        ?? (issue.stage == "vehicleRealTimeRequest" ? "发起车况请求" : "读取车况")
+                    let layer = issue.telemetryLayer.map { "（\($0.rawValue)）" } ?? ""
+                    let server = issue.serverText.map { "；服务端：\($0)" } ?? ""
+                    cloudDataStatus = "\(stage)返回“云端暂无车况数据” [\(issue.category)]\(layer)\(server)"
                     return
                 }
                 if (issue.category == "business:29" || issue.category == "noMeasurements" || !refreshed.canReadVehicleData),
@@ -760,7 +764,9 @@ struct DmVehicleView: View {
         return try await withThrowingTaskGroup(of: OfficialCloudTelemetry.self) { group in
             group.addTask { try await client.fetchVehicleStatus(authorizationID: authorizationID) }
             group.addTask {
-                try await Task.sleep(nanoseconds: 20_000_000_000)
+                // Six no-data polls can back off for about 20.5 seconds before network time.
+                // Keep this outer deadline long enough for the bounded request sequence to finish.
+                try await Task.sleep(nanoseconds: 60_000_000_000)
                 throw CloudTelemetryReadError.timedOut
             }
             defer { group.cancelAll() }

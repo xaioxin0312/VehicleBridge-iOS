@@ -216,8 +216,19 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         try expect(request.httpMethod == "POST", "POST required")
         try expect(request.url?.host == "dilinkwatchapp-cn.byd.auto", "official host")
         let outer = try OfficialCloudWireAdapter.parseObject(request.httpBody!)
-        let body = try OfficialCloudWireAdapter.parseObject(PlainOuter().open(outer["request"]!.scalarString!))
+        let checked = String(decoding: try PlainOuter().open(outer["request"]!.scalarString!), as: UTF8.self)
+        let body = try OfficialCloudWireAdapter.parseObject(Data(checked.utf8))
         try expect(body["identifier"]?.scalarString == session.identifier, "session identity envelope")
+        try expect(body["userType"] == nil, "Android does not append userType")
+        for (key, value) in [("ostype", "and"), ("imei", "BANGCLE01234"), ("mac", "00:00:00:00:00:00"),
+                              ("model", "WATCH"), ("sdk", "35"), ("mod", "Xiaomi")] {
+            try expect(body[key]?.scalarString == value, "Android default outer field: \(key)")
+        }
+        try expect(body["watchImei"]?.scalarString == session.watchImei, "inner watch identity preserved")
+        let suffix = ",\"checkcode\":\"" + body["checkcode"]!.scalarString! + "\"}"
+        try expect(checked.hasSuffix(suffix), "checkcode appended last")
+        let unsigned = String(checked.dropLast(suffix.count)) + "}"
+        try expect(body["checkcode"]?.scalarString == OfficialCloudCrypto.obfuscatedMD5(Data(unsigned.utf8)), "checkcode covers exact outer bytes")
         let plain = try OfficialCloudCrypto.decrypt(body["encryData"]!.scalarString!, base64Key: session.encryToken!)
         return try OfficialCloudWireAdapter.parseObject(Data(plain.utf8))
     }
@@ -526,13 +537,23 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         do {
             let pending: MockTransport.Reply = .json(#"{"code":29}"#)
             let ready: MockTransport.Reply = .encrypted(#"{"time":1700000001,"oilPercent":42}"#)
+            do {
+                let clock = PollClock()
+                let transport = MockTransport([trigger, ready], session: session)
+                let result = try await authorizer(transport, SessionBox(session), clock: clock)
+                    .fetchVehicleStatus(authorizationID: session.id)
+                let waits = await clock.delays()
+                try expect(result.oilPercent == 42 && waits.isEmpty, "first ready result has no artificial delay")
+                _ = try decoded((await transport.allRequests())[1], session: session)
+                pass("immediate first telemetry result and Android outer defaults/checkcode")
+            }
             for first in [pending, .encrypted(#"{"code":29,"message":"处理中"}"#), .json(#"{"code":29,"message":"unknown"}"#)] {
                 let clock = PollClock()
                 let transport = MockTransport([trigger, first, ready], session: session)
                 let client = authorizer(transport, SessionBox(session), clock: clock)
                 let result = try await client.fetchVehicleStatus(authorizationID: session.id)
                 try expect(result.oilPercent == 42, "recover after 29")
-                try expect(await clock.delays() == [1500, 2500], "first retry delay")
+                try expect(await clock.delays() == [2500], "first result request is immediate; retry is delayed")
                 let requests = await transport.allRequests()
                 try expect(requests.map { $0.url!.lastPathComponent } == ["vehicleRealTimeRequest", "vehicleRealTimeResult", "vehicleRealTimeResult"], "one trigger across retries")
                 for request in requests.dropFirst() {
@@ -541,30 +562,40 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
                 }
             }
             pass("telemetry recovers after transient 29 using the original serial and VIN")
+            do {
+                let clock = PollClock()
+                let noData: MockTransport.Reply = .json(#"{"code":29,"message":"暂无车况数据"}"#)
+                let transport = MockTransport([trigger, noData, ready], session: session)
+                let client = authorizer(transport, SessionBox(session), clock: clock)
+                let result = try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 3)
+                try expect(result.oilPercent == 42, "recover from first poll no-data response")
+                try expect(await clock.delays() == [3000], "no-data response uses bounded backoff after an immediate first request")
+                try expect(await transport.allRequests().map { $0.url!.lastPathComponent } == ["vehicleRealTimeRequest", "vehicleRealTimeResult", "vehicleRealTimeResult"], "no-data retry reuses result endpoint")
+            }
             let cases: [(String, OfficialCloudIssue.TelemetryHint, Int, [Int64])] = [
-                ("", .absent, 6, [1500, 2500, 5000]), ("", .absent, 2, [1500, 2500]),
-                ("\u{6682}\u{65e0}\u{8f66}\u{51b5}\u{6570}\u{636e}", .noVehicleData, 6, [1500]),
-                ("车辆离线", .offline, 6, [1500]), ("请求频繁", .throttled, 6, [1500]),
-                ("授权过期", .authorization, 6, [1500]), ("参数错误", .parameters, 6, [1500])
+                ("", .absent, 6, [2500, 5000]), ("", .absent, 2, [2500]),
+                ("\u{6682}\u{65e0}\u{8f66}\u{51b5}\u{6570}\u{636e}", .noVehicleData, 6, [3000, 4000, 4000, 4000, 4000]),
+                ("车辆离线", .offline, 6, []), ("请求频繁", .throttled, 6, []),
+                ("授权过期", .authorization, 6, []), ("参数错误", .parameters, 6, [])
             ]
             for (message, hint, limit, waits) in cases {
                 let clock = PollClock()
                 let reply: MockTransport.Reply = message.isEmpty ? pending : .json(#"{"code":29,"message":"\#(message)"}"#)
-                let transport = MockTransport([trigger] + Array(repeating: reply, count: waits.count), session: session)
+                let transport = MockTransport([trigger] + Array(repeating: reply, count: waits.count + 1), session: session)
                 let client = authorizer(transport, SessionBox(session), clock: clock)
                 do {
                     _ = try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: limit)
                     throw Failure(message: "expected terminal 29")
                 } catch let issue as OfficialCloudIssue {
-                    try expect(issue.category == "business:29" && issue.round == waits.count && issue.telemetryHint == hint, "terminal 29 classification and poll count")
+                    try expect(issue.category == "business:29" && issue.round == waits.count + 1 && issue.telemetryHint == hint, "terminal 29 classification and poll count")
                 }
                 try expect(await clock.delays() == waits, "bounded retry delays")
-                try expect(await transport.allRequests().count == waits.count + 1, "stop at retry or poll limit")
+                try expect(await transport.allRequests().count == waits.count + 2, "immediate first read then bounded retry or poll limit")
             }
             pass("telemetry caps 29 retries and stops on explicit terminal hints")
             let box = SessionBox(session)
             let replacement = try fixture()
-            let clock = PollClock { if $0 == 2 { box.set(replacement) } }
+            let clock = PollClock { if $0 == 1 { box.set(replacement) } }
             let transport = MockTransport([trigger, pending, ready], session: session)
             let client = authorizer(transport, box, clock: clock)
             do {

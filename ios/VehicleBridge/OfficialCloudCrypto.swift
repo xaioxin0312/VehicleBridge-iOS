@@ -246,10 +246,11 @@ public enum OfficialCloudWireAdapter {
                        timestamp: timestamp, includeSession: true, includeChannel: true)
     }
     public static func deviceFields(session: OfficialAuthorizationSession) -> [String: String] {
-        // 外层设备字段必须与厂家协议一致：ostype 固定 and（服务器按 ANDROID 校验），
-        // 其余字段沿用会话里的真实值；mac 无对应硬件则留空，不伪造。
-        ["ostype": "and", "imei": session.watchImei, "mac": "",
-         "model": session.device.model, "sdk": session.device.systemVersion, "mod": session.device.brand]
+        // The recovered Android WatchCloud client constructs WatchApiClient with a null
+        // device map. WatchChan.wrapDevice therefore uses its baked-in defaults. Keep the
+        // outer identity separate from the randomized watchImei used by the inner sign.
+        _ = session
+        return [:]
     }
     /// Exact appendField behavior: no serialization, escaping or space normalization after WatchPy.value.
     public static func appendField(body: String, key: String, value: String) throws -> String {
