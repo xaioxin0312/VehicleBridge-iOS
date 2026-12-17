@@ -543,6 +543,7 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("telemetry recovers after transient 29 using the original serial and VIN")
             let cases: [(String, OfficialCloudIssue.TelemetryHint, Int, [Int64])] = [
                 ("", .absent, 6, [1500, 2500, 5000]), ("", .absent, 2, [1500, 2500]),
+                ("\u{6682}\u{65e0}\u{8f66}\u{51b5}\u{6570}\u{636e}", .noVehicleData, 6, [1500]),
                 ("车辆离线", .offline, 6, [1500]), ("请求频繁", .throttled, 6, [1500]),
                 ("授权过期", .authorization, 6, [1500]), ("参数错误", .parameters, 6, [1500])
             ]
