@@ -143,7 +143,7 @@ static void test_frames_and_sessions(void) {
     equals_hex(out, 20, "5bb59a560c98cc1c5118283a38a8346a1b4bf5fa"); CHECK(s.sequence == 2);
     memcpy(&snapshot, &s, sizeof(s));
     for (unsigned c = 0; c <= 255; ++c) {
-        if (c == SK_LOCK || c == SK_UNLOCK) continue;
+        if (sk_control_command_allowed((uint8_t)c)) continue;
         FAIL_ZERO(sk_control_frame(&s, (uint8_t)c, out), out);
         CHECK(memcmp(&s, &snapshot, sizeof(s)) == 0);
     }
@@ -275,7 +275,7 @@ static void test_fuzz(void) {
 int main(void) {
     test_primitives(); test_hex(); test_frames_and_sessions(); test_assembler(); test_fuzz();
     printf("PASS C: %lu assertions; SHA256=4; AES-NIST=3; CMAC-RFC4493=4; "
-           "sequences=65535; invalid-controls=254; RX-bit-corruptions=320; "
+           "sequences=65535; invalid-controls=244; RX-bit-corruptions=320; "
            "RX-split-cases=42; fuzz-bytes=%zu; fuzz-frames=%zu\n", checks, fuzz_bytes, fuzz_emits);
     return 0;
 }

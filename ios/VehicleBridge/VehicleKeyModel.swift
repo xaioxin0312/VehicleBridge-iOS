@@ -31,12 +31,61 @@ struct VehicleKeyDevice: Identifiable {
     }
 }
 
-enum VehicleKeyCommand: UInt8, Identifiable {
+enum VehicleKeyCommand: UInt8, Identifiable, CaseIterable {
     case unlock = 0x05
     case lock = 0x07
+    case trunkOpen = 0x06
+    case rearDoorOpen = 0x1A
+    case rearDoorClose = 0x18
+    case windowsClose = 0x0C
+    case acOn = 0x03
+    case acOff = 0x08
+    case engineStart = 0x02
+    case engineStop = 0x09
+    case flash = 0x16
+    case find = 0x0A
+
+    static let allowed: Set<UInt8> = Set(allCases.map(\.rawValue))
     var id: UInt8 { rawValue }
-    var title: String { self == .unlock ? "手动解锁" : "手动上锁" }
-    var symbol: String { self == .unlock ? "lock.open.fill" : "lock.fill" }
+    var title: String {
+        switch self {
+        case .unlock: return "解锁"
+        case .lock: return "上锁"
+        case .trunkOpen: return "开尾门"
+        case .rearDoorOpen: return "开电尾门"
+        case .rearDoorClose: return "关电尾门"
+        case .windowsClose: return "升窗"
+        case .acOn: return "开空调"
+        case .acOff: return "关空调"
+        case .engineStart: return "启动"
+        case .engineStop: return "熄火"
+        case .flash: return "闪灯"
+        case .find: return "寻车"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .unlock: return "lock.open.fill"
+        case .lock: return "lock.fill"
+        case .trunkOpen: return "car.side.fill"
+        case .rearDoorOpen: return "door.garage.open"
+        case .rearDoorClose: return "door.garage.closed"
+        case .windowsClose: return "rectangle.on.rectangle"
+        case .acOn: return "snowflake"
+        case .acOff: return "wind"
+        case .engineStart: return "power"
+        case .engineStop: return "power.circle"
+        case .flash: return "light.max"
+        case .find: return "location.viewfinder"
+        }
+    }
+    /// High-impact actions always require the explicit confirmation dialog.
+    var requiresConfirmation: Bool {
+        switch self {
+        case .trunkOpen, .rearDoorOpen, .rearDoorClose, .engineStart, .engineStop: return true
+        default: return false
+        }
+    }
 }
 
 struct VehicleKeyResult: Identifiable {
@@ -69,6 +118,7 @@ final class VehicleKeyModel: ObservableObject {
     private let coordinator = SKCoordinator()
     private let diagnostics: BLEDiagnosticsManager
     private var diagnosticSubscription: AnyCancellable?
+    private var credentialFamily: String? { coordinator.link.credentialFamily }
     private var temporaryExitTimer: Timer?
     private var temporaryExitStartedAt: Date?
     private var preferredAutomaticLock = false
@@ -85,8 +135,17 @@ final class VehicleKeyModel: ObservableObject {
                   !self.blockedByDiagnostics, UIApplication.shared.applicationState == .active,
                   let sessionID = UUID(uuidString: sessionText) else { return nil }
             do {
-                let reservation = try self.journal.reserve(sessionID: sessionID, command: command,
+                let reservation: VehicleCommandJournal.Reservation
+                if self.credentialFamily == "legacy" {
+                    let operation = UUID()
+                    let sequence = try self.journal.reserveLegacy(operationID: operation)
+                    let now = ProcessInfo.processInfo.systemUptime
+                    reservation = .init(operationID: operation, sessionID: sessionID, command: command,
+                                        counter: sequence, startedUptime: now)
+                } else {
+                    reservation = try self.journal.reserve(sessionID: sessionID, command: command,
                                                            uptime: ProcessInfo.processInfo.systemUptime)
+                }
                 self.liveReservation = reservation
                 self.objectWillChange.send()
                 return ["counter": NSNumber(value: reservation.counter),
@@ -107,7 +166,11 @@ final class VehicleKeyModel: ObservableObject {
                   reservation.sessionID == UUID(uuidString: sessionText),
                   reservation.command == command, reservation.counter == counter else { return false }
             do {
-                try self.journal.recordProtocolACK(reservation, receivedUptime: uptime)
+                if self.credentialFamily == "legacy" {
+                    try self.journal.recordLegacyProtocolACK(reservation.operationID)
+                } else {
+                    try self.journal.recordProtocolACK(reservation, receivedUptime: uptime)
+                }
                 self.objectWillChange.send()
                 return true
             } catch {
@@ -139,16 +202,40 @@ final class VehicleKeyModel: ObservableObject {
     var canScan: Bool { !hasOutstandingOperations && !blockedByDiagnostics }
     var canInspect: Bool { selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
     var canImport: Bool { selectedDevice != nil && !busy && !hasOutstandingOperations && !blockedByDiagnostics }
-    var canAuthenticate: Bool { protocolSendEnabled && journal.ready && targetConfigurationComplete && bindingMatchesSelection && selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
-    var canControl: Bool { protocolSendEnabled && journal.ready && authenticated && !busy && !blockedByDiagnostics }
+    var canAuthenticate: Bool {
+        credentialFamily == "dk" && protocolSendEnabled && journal.ready && targetConfigurationComplete
+            && bindingMatchesSelection && selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics
+    }
+    var canControl: Bool {
+        if credentialFamily == "legacy" {
+            return protocolSendEnabled && journal.legacyReady && authenticated && !busy && !blockedByDiagnostics
+        }
+        return protocolSendEnabled && journal.ready && authenticated && !busy && !blockedByDiagnostics
+    }
     var canConfigureOriginalProfile: Bool {
         canImport && bindingMatchesSelection && selectedDevice?.matchesOriginalKeyProfile == true
     }
     var canBindOfficialDK: Bool {
         canImport && stagedOfficialMaterial?.family == .dk && stagedOfficialMaterial?.hasUsableMaterial == true
     }
-    var journalStatus: String { journal.status }
-    var needsPhysicalReview: Bool { journal.needsPhysicalReview }
+    var canBindOfficialLegacy: Bool {
+        canImport && stagedOfficialMaterial?.family == .legacy
+            && stagedOfficialMaterial?.hasUsableMaterial == true
+            && legacyUID(from: stagedOfficialMaterial) != nil
+    }
+    private func legacyUID(from material: BleCredentialSet?) -> String? {
+        guard let material, material.family == .legacy else { return nil }
+        let phone = material.ownerPhone ?? material.phoneCandidates.first ?? ""
+        let digits = phone.filter { $0.isNumber }
+        return digits.count == 11 && digits.first == "1" ? digits : nil
+    }
+    var canAuthenticateLegacy: Bool {
+        protocolSendEnabled && credentialFamily == "legacy"
+            && targetConfigurationComplete && bindingMatchesSelection && selectedDevice != nil
+            && !hasOutstandingOperations && !blockedByDiagnostics
+    }
+    var journalStatus: String { credentialFamily == "legacy" ? journal.legacyStatus : journal.status }
+    var needsPhysicalReview: Bool { credentialFamily == "legacy" ? journal.legacyNeedsReview : journal.needsPhysicalReview }
     var manualACKsConfirmed: Bool { coordinator.manualACKsConfirmed }
     var protocolSendEnabled: Bool { coordinator.link.protocolSendEnabled }
     var targetConfigurationComplete: Bool { coordinator.link.targetConfigurationComplete }
@@ -164,6 +251,19 @@ final class VehicleKeyModel: ObservableObject {
     var signalRSSI: Int? {
         guard let number = coordinator.link.signalRSSI?.intValue, (-127 ... -1).contains(number) else { return nil }
         return number
+    }
+    var vehicleStatusText: String {
+        guard let status = coordinator.link.vehicleStatusObservation, coordinator.link.vehicleStatusObservationAt > 0 else {
+            return "尚未收到车辆 0x3D 状态帧"
+        }
+        let age = max(0, Int(ProcessInfo.processInfo.systemUptime - coordinator.link.vehicleStatusObservationAt))
+        let locks: String
+        if (status["locksLocked"] as? NSNumber)?.boolValue == true { locks = "已上锁" }
+        else if (status["locksUnlocked"] as? NSNumber)?.boolValue == true { locks = "已解锁" }
+        else { locks = "锁态未知/混合" }
+        let closures = (status["closuresClosed"] as? NSNumber)?.boolValue == true ? "门盖已关" : "门盖未全关/未知"
+        let gear = (status["powerGearRaw"] as? NSNumber)?.intValue ?? -1
+        return "\(closures) · \(locks) · 档位原始值 \(gear)（不作驻车推断） · \(age) 秒前"
     }
     var gattText: String { coordinator.gattDiagnosticText() }
     var diagnosticText: String { coordinator.diagnosticText() }
@@ -385,6 +485,54 @@ final class VehicleKeyModel: ObservableObject {
         refresh()
     }
 
+    func bindStagedOfficialLegacy() {
+        guard permitNewOperation(), canBindOfficialLegacy,
+              let material = stagedOfficialMaterial, let identifier = selectedIdentifier else { return }
+        guard let uidText = legacyUID(from: material) else {
+            message = "云材料未返回可用的 11 位手机号/UID；Legacy 认证保持不变。"
+            refresh(); return
+        }
+        guard let password = material.legacyBluetoothPassword,
+              let pwd14 = try? LegacyKeyCore.password14(hex: password) else {
+            message = "Legacy 蓝牙密码不是有效的 28/32 位十六进制；认证保持不变。"
+            refresh(); return
+        }
+        var uid = Data(uidText.utf8)
+        var checked = pwd14
+        defer {
+            uid.resetBytes(in: 0..<uid.count)
+            checked.resetBytes(in: 0..<checked.count)
+        }
+        do {
+            try coordinator.link.importLegacyCredential(uid: uid, password14: checked)
+            coordinator.invalidateVerification()
+            liveReservation = nil
+            lastResult = nil
+            officialBinding = OfficialCloudPeripheralBinding(
+                material: material, peripheralIdentifier: UUID(uuidString: identifier)!,
+                boundAtMilliseconds: Int64(Date().timeIntervalSince1970 * 1000))
+            if let binding = officialBinding { onOfficialBinding?(binding) }
+            message = "Legacy 凭据已绑定所选本机设备；请在钥匙页生成或导入匹配的 Legacy 目标配置，再显式认证。"
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription ?? "Legacy 材料绑定失败；认证保持不变。"
+        }
+        refresh()
+    }
+
+    func configureLegacyTarget() {
+        guard permitNewOperation(), canImport, let identifier = selectedIdentifier else { return }
+        do {
+            let data = try OriginalBydKeyProfile.legacyTargetJSON(peripheralIdentifier: identifier)
+            try coordinator.link.importTarget(json: data)
+            coordinator.invalidateVerification()
+            lastResult = nil
+            message = "已为所选设备生成 Legacy/KA 目标配置；仍是未验证声明，需真机联调确认服务与参数。"
+        } catch {
+            message = (error as? LocalizedError)?.errorDescription ?? "Legacy 目标配置生成失败；发送保持未就绪。"
+        }
+        refresh()
+    }
+
     func configureOriginalTarget(counter: String) {
         guard permitNewOperation(), canConfigureOriginalProfile, let identifier = selectedIdentifier else { return }
         do {
@@ -413,7 +561,7 @@ final class VehicleKeyModel: ObservableObject {
     }
 
     func connect() {
-        guard permitNewOperation(), canAuthenticate else { return }
+        guard permitNewOperation(), canAuthenticate || canAuthenticateLegacy else { return }
         coordinator.invalidateVerification()
         lastResult = nil
         liveReservation = nil // Persistent pending/recovery metadata is never cleared here.
@@ -428,10 +576,10 @@ final class VehicleKeyModel: ObservableObject {
     }
 
     func stopForBackground() {
-        // The core also observes backgrounding. Revocation is idempotent and
-        // clears manual proof even if BLE is already disconnected.
+        // The BLE core retains only an already-authenticated idle link for
+        // background notifications. Revoke preview proof in all cases, but do
+        // not tear down that retained link.
         coordinator.invalidateVerification()
-        coordinator.link.disconnect()
         refresh()
     }
 
@@ -443,7 +591,7 @@ final class VehicleKeyModel: ObservableObject {
             Task { @MainActor in
                 guard let self, self.selectedIdentifier == commandPeer else { return }
                 self.lastResult = VehicleKeyResult(command: command.title, confirmed: confirmed, message: text, receivedAt: Date())
-                self.message = confirmed ? "已收到匹配的协议正回包，请现场核实物理门锁。" : "本次指令结果未确认；不会自动重发，请现场核实。"
+                self.message = confirmed ? "已收到匹配的协议正回包，请现场核实车辆实际动作。" : "本次指令结果未确认；不会自动重发，请现场核实。"
                 self.refresh()
             }
         }
@@ -488,7 +636,11 @@ final class VehicleKeyModel: ObservableObject {
     func recordLocalPhysicalReview() {
         guard permitNewOperation(), !hasOutstandingOperations else { return }
         do {
-            try journal.recordLocalPhysicalReview()
+            if credentialFamily == "legacy" {
+                try journal.recordLegacyPhysicalReview()
+            } else {
+                try journal.recordLocalPhysicalReview()
+            }
             message = "已记录您完成现场核对；它不是车辆传感状态，不重发、不重置 counter。"
         } catch { message = error.localizedDescription }
         refresh()

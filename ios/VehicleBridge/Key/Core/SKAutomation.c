@@ -9,6 +9,8 @@
 
 static bool known_command(uint8_t command)
 {
+    /* Proximity policy itself only emits unlock/lock. Other native actions are
+       deliberately excluded from automation, even if transport supports them. */
     return command == SK_UNLOCK || command == SK_LOCK;
 }
 

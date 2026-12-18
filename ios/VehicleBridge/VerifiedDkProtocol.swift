@@ -11,6 +11,16 @@ public enum VerifiedDkProtocol {
     public enum Command: UInt8 {
         case unlock = 0x05
         case lock = 0x07
+        case trunkOpen = 0x06
+        case rearDoorOpen = 0x1A
+        case rearDoorClose = 0x18
+        case windowsClose = 0x0C
+        case acOn = 0x03
+        case acOff = 0x08
+        case engineStart = 0x02
+        case engineStop = 0x09
+        case flash = 0x16
+        case find = 0x0A
     }
 
     /// Diagnostics contain field names and sizes, never key or random bytes.

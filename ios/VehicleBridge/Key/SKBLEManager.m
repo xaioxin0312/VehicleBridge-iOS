@@ -21,11 +21,33 @@ static BOOL SKError(NSError **error, NSInteger code, NSString *message) {
                                       userInfo:@{NSLocalizedDescriptionKey:message}];
     return NO;
 }
+static NSString *const SKCentralStartedKey = @"vehiclebridge.ble.centralStarted";
+static NSString *const SKCentralRestoreIdentifier = @"com.example.VehicleBridge.blekey.central";
+static uint64_t legacyOperationID(NSString *text) {
+    // Use the leading 64 bits of the UUID (hex digits only) so the C core gets
+    // a stable, unique local correlation id; the manager keeps the full UUID.
+    if (![text isKindOfClass:NSString.class] || text.length < 4) return 0;
+    uint64_t value = 0;
+    NSUInteger digits = 0;
+    for (NSUInteger i = 0; i < text.length && digits < 16; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (c == '-') continue;
+        uint64_t nibble = 0;
+        if (c >= '0' && c <= '9') nibble = c - '0';
+        else if (c >= 'a' && c <= 'f') nibble = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') nibble = c - 'A' + 10;
+        else return 0;
+        value = (value << 4) | nibble;
+        digits++;
+    }
+    return value == 0 ? 1 : value;
+}
 
 typedef NS_ENUM(NSUInteger, SKPhase) {
     SKIdle, SKConnecting, SKServices, SKCharacteristics, SKNotify,
     SKWakeWrite, SKWakeDelay, SKRandomWrite, SKRandomReply, SKAuthDelay,
-    SKAuthWrite, SKAuthReply, SKReady, SKCommandWrite, SKCommandReply, SKDraining
+    SKAuthWrite, SKAuthReply, SKReady, SKCommandWrite, SKCommandReply,
+    SKLegacyWrite, SKLegacyWait, SKDraining
 };
 
 @interface SKBLEManager () <CBCentralManagerDelegate, CBPeripheralDelegate> {
@@ -57,6 +79,10 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     uint16_t _pendingCounter;
     NSTimeInterval _commandDeadline;
     BOOL _sessionCommandUsed;
+    BOOL _legacyMode, _targetLegacy, _backgroundReady;
+    NSTimer *_legacyTimer;
+    uint32_t _legacySequence;
+    uint8_t _legacyUID[11], _legacyPwd[14];
     void (^_commandCompletion)(BOOL, NSString *);
 }
 @property(nonatomic,readwrite,copy) NSArray<NSDictionary *> *devices;
@@ -64,6 +90,10 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 @property(nonatomic,readwrite,copy) NSString *status;
 @property(nonatomic,readwrite,copy,nullable) NSString *selectedIdentifier;
 @property(nonatomic,readwrite,nullable) NSNumber *RSSI;
+@property(nonatomic,readwrite,copy,nullable) NSString *credentialFamily;
+@property(nonatomic,readonly,nullable) NSNumber *signalRSSI;
+@property(nonatomic,readwrite,copy,nullable) NSDictionary *vehicleStatusObservation;
+@property(nonatomic,readwrite) NSTimeInterval vehicleStatusObservationAt;
 @property(nonatomic,readwrite) BOOL authenticated;
 @property(nonatomic,readwrite) BOOL hasKey;
 @property(nonatomic,readwrite) BOOL scanning;
@@ -87,25 +117,39 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         NSString *bundle = NSBundle.mainBundle.bundleIdentifier;
         if (bundle.length) self->_keychainService = [bundle stringByAppendingString:@".blekey"];
         [self refreshKeyMetadata];
-        // The central is created only by an explicit scan. Opening the app does
-        // not request Bluetooth access. No restoration or automatic connection.
+        // The central is created on first explicit scan/connect. If Bluetooth
+        // was already used in an earlier run, create it at launch with a restore
+        // identifier so CoreBluetooth can deliver background state restoration.
+        if ([NSUserDefaults.standardUserDefaults boolForKey:SKCentralStartedKey]) [self createCentral];
         [[NSNotificationCenter defaultCenter] addObserver:self
             selector:@selector(enteredBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+            selector:@selector(enteredForeground:) name:UIApplicationDidBecomeActiveNotification object:nil];
     });
     return self;
 }
 
+- (void)createCentral {
+    if (_central) return;
+    _central = [[CBCentralManager alloc] initWithDelegate:self queue:dispatch_get_main_queue()
+        options:@{CBCentralManagerOptionShowPowerAlertKey:@NO,
+                  CBCentralManagerOptionRestoreIdentifierKey:SKCentralRestoreIdentifier}];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SKCentralStartedKey];
+}
+
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    [_phaseTimer invalidate]; [_scanTimer invalidate]; [_rssiTimer invalidate];
+    [_phaseTimer invalidate]; [_scanTimer invalidate]; [_rssiTimer invalidate]; [_legacyTimer invalidate];
     _peer.delegate = nil;
     _central.delegate = nil;
     [_codec clearSession];
     SKZero(_dkey, sizeof _dkey); SKZero(_appRandom, sizeof _appRandom);
+    SKZero(_legacyUID, sizeof _legacyUID); SKZero(_legacyPwd, sizeof _legacyPwd);
     _reply = nil;
 }
 
 - (BOOL)foreground { return UIApplication.sharedApplication.applicationState == UIApplicationStateActive; }
+- (BOOL)transportActive { return [self foreground] || (_backgroundReady && _phase == SKReady && _pendingControl == 0); }
 
 - (BOOL)scanRequested { return _scanRequested; }
 - (BOOL)hasOutstandingOperations { return self.scanning || _scanRequested || _peer != nil || _retiring.count != 0 || _phase != SKIdle; }
@@ -114,18 +158,21 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 - (BOOL)targetMatchesSelection { return _targetIdentifier && [_targetIdentifier isEqualToString:self.selectedIdentifier]; }
 - (BOOL)targetConfigurationComplete {
     return [self targetMatchesSelection] && _targetServiceUUID && _targetWriteUUID && _targetNotifyUUID
-        && _nextCounter && _targetRulesComplete;
+        && (_targetLegacy || (_nextCounter && _targetRulesComplete));
 }
 - (NSNumber *)configuredNextCounter { return self.targetConfigurationComplete ? _nextCounter : nil; }
 - (BOOL)protocolSendEnabled {
     // Capability is tied to an explicit matching peer/profile AND installed strict
     // Swift codec/journal hooks. No runtime switch can enable the reference C codec.
-    return self.targetConfigurationComplete && self.codec && self.reserveCommand && self.recordProtocolACK;
+    if (!self.targetConfigurationComplete || !self.codec || !self.reserveCommand || !self.recordProtocolACK) return NO;
+    return !_targetLegacy || [self.codec conformsToProtocol:@protocol(SKLegacyCodec)];
 }
 - (NSString *)targetConfigurationStatus {
     if (![self targetMatchesSelection]) return @"未配置：请为当前所选设备导入明确目标参数；无默认车型 GATT";
     if (!self.targetConfigurationComplete) return @"未就绪：GATT、nextCounter 或协议规则缺失/不匹配；仅扫描与只读识别";
-    return @"已绑定明确目标与严格 DK 字节规则；可显式认证并发送单次手动指令，实车兼容性待验证";
+    return _targetLegacy
+        ? @"已绑定明确目标与 Legacy/KA 握手规则；可显式认证并发送单次手动指令，实车兼容性待验证"
+        : @"已绑定明确目标与严格 DK 字节规则；可显式认证并发送单次手动指令，实车兼容性待验证";
 }
 
 - (void)changed {
@@ -171,6 +218,24 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 - (void)phaseExpired {
     if (_phase == SKWakeDelay) { [self beginRandom]; return; }
     if (_phase == SKAuthDelay) { [self beginAuthentication]; return; }
+    if (_phase == SKLegacyWrite) {
+        id<SKLegacyCodec> legacy = (id<SKLegacyCodec>)self.codec;
+        (void)[legacy legacyWriteCompletedSequence:_legacySequence success:NO
+                                             nowMs:(uint64_t)(NSProcessInfo.processInfo.systemUptime * 1000)];
+        [self endLink:@"Legacy 写入超时；车辆状态未知" code:@"LEGACY_WRITE_TIMEOUT" cancel:YES];
+        return;
+    }
+    if (_phase == SKLegacyWait) {
+        // Let the C core's own deadline report; if it has expired, fail
+        // closed instead of leaving an ambiguous handshake running.
+        id<SKLegacyCodec> legacy = (id<SKLegacyCodec>)self.codec;
+        if (![legacy legacyTickAtNowMs:[self legacyNowMs]]) {
+            [self endLink:@"Legacy 握手超时；车辆状态未知" code:@"LEGACY_STATE_FAILED" cancel:YES];
+        } else {
+            [self scheduleLegacy];
+        }
+        return;
+    }
     if (_phase == SKDraining) {
         // Keep the retirement barrier: never recycle a peer without its terminal callback.
         [self setPhase:SKIdle timeout:0];
@@ -203,11 +268,47 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 }
 
 // Record: "SKB1" + NSUUID bytes[16] + dkeyLength[1] + keyNumber[1] + dkey[32].
+// Record: "SKL1" + NSUUID bytes[16] + uid[11] + derivedLegacyPassword[14].
 // Key and peer are replaced atomically together; authentication is NEVER persisted.
 - (OSStatus)copyStoredKey:(uint8_t *)key length:(size_t *)length
                   number:(uint8_t *)number bound:(NSString **)bound {
+    return [self copyStoredDKKey:key length:length number:number bound:bound legacy:NULL];
+}
+- (OSStatus)copyStoredDKKey:(uint8_t *)key length:(size_t *)length
+                     number:(uint8_t *)number bound:(NSString **)bound
+                     legacy:(BOOL *)legacy {
     if (key) SKZero(key, 32);
     if (length) *length = 0;
+    if (bound) *bound = nil;
+    if (legacy) *legacy = NO;
+    NSMutableDictionary *query = [self keyQuery];
+    if (!query) return errSecParam;
+    query[(__bridge id)kSecReturnData] = @YES;
+    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+    CFTypeRef result = NULL;
+    OSStatus resultCode = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (resultCode != errSecSuccess) { if (result) CFRelease(result); return resultCode; }
+    id object = CFBridgingRelease(result);
+    if (![object isKindOfClass:NSData.class]) return errSecDecode;
+    NSMutableData *record = [object mutableCopy];
+    const uint8_t *p = record.bytes;
+    if (record.length == 54 && memcmp(p, "SKB1", 4) == 0 && p[20] == 16) {
+        NSUUID *uuid = [[NSUUID alloc] initWithUUIDBytes:p + 4];
+        if (bound) *bound = uuid.UUIDString;
+        if (key) memcpy(key, p + 22, p[20]);
+        if (length) *length = p[20];
+        if (number) *number = p[21];
+        SKZero(record.mutableBytes, record.length);
+        return errSecSuccess;
+    }
+    SKZero(record.mutableBytes, record.length);
+    return errSecDecode;
+}
+
+// Legacy credentials use the same one-item slot but a distinct record tag.
+- (OSStatus)copyStoredLegacyUID:(uint8_t *)uid password:(uint8_t *)password bound:(NSString **)bound {
+    if (uid) SKZero(uid, 11);
+    if (password) SKZero(password, 14);
     if (bound) *bound = nil;
     NSMutableDictionary *query = [self keyQuery];
     if (!query) return errSecParam;
@@ -220,27 +321,51 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     if (![object isKindOfClass:NSData.class]) return errSecDecode;
     NSMutableData *record = [object mutableCopy];
     const uint8_t *p = record.bytes;
-    BOOL valid = record.length == 54 && memcmp(p, "SKB1", 4) == 0 && p[20] == 16;
+    BOOL valid = record.length == 45 && memcmp(p, "SKL1", 4) == 0;
     if (valid) {
         NSUUID *uuid = [[NSUUID alloc] initWithUUIDBytes:p + 4];
         if (bound) *bound = uuid.UUIDString;
-        if (key) memcpy(key, p + 22, p[20]);
-        if (length) *length = p[20];
-        if (number) *number = p[21];
+        if (uid) memcpy(uid, p + 20, 11);
+        if (password) memcpy(password, p + 31, 14);
     }
     SKZero(record.mutableBytes, record.length);
     return valid ? errSecSuccess : errSecDecode;
 }
 
 - (void)refreshKeyMetadata {
-    NSString *bound = nil;
-    OSStatus code = [self copyStoredKey:NULL length:NULL number:NULL bound:&bound];
-    self.hasKey = code == errSecSuccess;
-    _boundIdentifier = bound;
-    if (code != errSecSuccess && code != errSecItemNotFound) {
-        self.status = @"本应用钥匙当前不可读取；尚未认证，车辆状态未知";
-        [self note:@"KEYCHAIN_UNAVAILABLE"];
+    NSString *bound = nil, *family = nil;
+    OSStatus dk = [self copyStoredDKKey:NULL length:NULL number:NULL bound:&bound legacy:NULL];
+    if (dk == errSecSuccess) family = @"dk";
+    else {
+        OSStatus legacy = [self copyStoredLegacyUID:NULL password:NULL bound:&bound];
+        if (legacy == errSecSuccess) family = @"legacy";
+        else if (dk != errSecItemNotFound || legacy != errSecItemNotFound) {
+            self.status = @"本应用钥匙当前不可读取；尚未认证，车辆状态未知";
+            [self note:@"KEYCHAIN_UNAVAILABLE"];
+        }
     }
+    self.hasKey = family != nil;
+    self.credentialFamily = family;
+    _boundIdentifier = bound;
+}
+
+- (BOOL)storeLegacyUID:(const uint8_t *)uid password:(const uint8_t *)password {
+    NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:self.selectedIdentifier];
+    NSMutableDictionary *query = [self keyQuery];
+    if (!uuid || !query) return NO;
+    NSMutableData *record = [NSMutableData dataWithLength:45];
+    uint8_t *p = record.mutableBytes;
+    memcpy(p, "SKL1", 4); [uuid getUUIDBytes:p + 4];
+    memcpy(p + 20, uid, 11); memcpy(p + 31, password, 14);
+    NSDictionary *attributes = @{(__bridge id)kSecValueData:record,
+        (__bridge id)kSecAttrAccessible:(__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
+    OSStatus code = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
+    if (code == errSecItemNotFound) {
+        [query addEntriesFromDictionary:attributes];
+        code = SecItemAdd((__bridge CFDictionaryRef)query, NULL);
+    }
+    SKZero(record.mutableBytes, record.length);
+    return code == errSecSuccess;
 }
 
 - (BOOL)storeKey:(const uint8_t *)key length:(size_t)length number:(uint8_t)number {
@@ -307,7 +432,19 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
             @"txFraming":@"tx-5bb5-aes128ecb-cmac4-xor-car-app-f5fa",
             @"rxFraming":@"rx-a55a-or-b55b-20-crc17-f5fa"
         };
-        BOOL rulesComplete = YES;
+        NSDictionary *legacySupported = @{
+            @"protocolFamily":@"legacy",
+            @"crcRule":@"crc8-poly07-init00-noreflect-xor00-range0to16",
+            @"derivationRule":@"legacy-tea4-ka-modpow-crc32",
+            @"txFraming":@"tx-5bb5-tea128-20-crc17-f5fa",
+            @"rxFraming":@"rx-a55a-or-b55b-20-crc17-f5fa"
+        };
+        BOOL rulesComplete = YES, targetLegacy = NO;
+        id familyValue = json[@"protocolFamily"];
+        if ([familyValue isKindOfClass:NSString.class] && [familyValue isEqualToString:@"legacy"]) {
+            supported = legacySupported;
+            targetLegacy = YES;
+        }
         for (NSString *name in @[@"protocolFamily", @"crcRule", @"derivationRule", @"txFraming", @"rxFraming"]) {
             id value = json[name];
             if (!value) { rulesComplete = NO; continue; }
@@ -316,11 +453,17 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
             }
             if (![value isEqual:supported[name]]) rulesComplete = NO;
         }
+        if (targetLegacy && counter) {
+            SKError(&failure, 28, @"Legacy 目标不接受 nextCounter；控制序号由本地事务记录"); return;
+        }
+        if (!targetLegacy && !counter) rulesComplete = NO;
         self->_targetIdentifier = peer.UUIDString;
         self->_targetServiceUUID = uuids[0] == NSNull.null ? nil : uuids[0];
         self->_targetWriteUUID = uuids[1] == NSNull.null ? nil : uuids[1];
         self->_targetNotifyUUID = uuids[2] == NSNull.null ? nil : uuids[2];
         self->_nextCounter = counter; self->_targetRulesComplete = rulesComplete;
+        self->_targetLegacy = targetLegacy;
+        self->_legacyMode = NO;
         self.status = self.targetConfigurationStatus;
         [self note:@"TARGET_PROFILE_DECLARED_UNVERIFIED"]; ok = YES;
     });
@@ -334,6 +477,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         self->_targetIdentifier = nil; self->_targetServiceUUID = nil;
         self->_targetWriteUUID = nil; self->_targetNotifyUUID = nil;
         self->_nextCounter = nil; self->_targetRulesComplete = NO;
+        self->_targetLegacy = NO; self->_legacyMode = NO;
         self.status = self.targetConfigurationStatus; [self changed];
     });
 }
@@ -353,8 +497,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         if (!self->_central) {
             self->_scanRequested = YES;
             self.status = @"等待系统蓝牙权限和可用状态；就绪后自动开始扫描";
-            self->_central = [[CBCentralManager alloc] initWithDelegate:self queue:dispatch_get_main_queue()
-                options:@{CBCentralManagerOptionShowPowerAlertKey:@NO}];
+            [self createCentral];
             __weak __typeof__(self) weakSelf = self;
             // 权限/电源就绪后由 centralManagerDidUpdateState 自动续扫。
             // 此计时只作为权限弹窗长时间无响应的兜底，不主动清掉 _scanRequested。
@@ -407,6 +550,29 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
             [self note:@"SCAN_STOPPED"];
         }
     });
+}
+
+- (BOOL)importLegacyCredentialWithUID:(NSData *)uid11 password14:(NSData *)password14 error:(NSError **)error {
+    __block BOOL ok = NO;
+    __block NSError *failure = nil;
+    SKMain(^{
+        if (!self.selectedIdentifier) { SKError(&failure, 2, @"请先从扫描列表选择设备"); return; }
+        if (![uid11 isKindOfClass:NSData.class] || ![password14 isKindOfClass:NSData.class]
+            || uid11.length != 11 || password14.length != 14) {
+            SKError(&failure, 3, @"Legacy 凭据长度无效"); return;
+        }
+        if (self.hasOutstandingOperations) { SKError(&failure, 5, @"请先断开并等待旧连接清理"); return; }
+        [self stopScanInternal];
+        [self endLink:@"重新导入：旧认证已撤销；车辆状态未知" code:@"KEY_IMPORT_INVALIDATED_SESSION" cancel:YES];
+        BOOL saved = [self storeLegacyUID:uid11.bytes password:password14.bytes];
+        [self refreshKeyMetadata];
+        if (!saved) { SKError(&failure, 4, @"无法写入本应用钥匙串；未建立认证"); return; }
+        self.status = @"Legacy 凭据与所选设备已一同保存；请显式连接并重新认证";
+        [self note:@"LEGACY_CREDENTIAL_IMPORTED_BOUND"];
+        ok = YES;
+    });
+    if (!ok && error) *error = failure;
+    return ok;
 }
 
 - (BOOL)selectIdentifier:(NSString *)identifier error:(NSError **)error {
@@ -525,16 +691,20 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     CBPeripheral *old = _peer;
     _generation++;
     [_phaseTimer invalidate]; _phaseTimer = nil; _timerSerial++;
+    [_legacyTimer invalidate]; _legacyTimer = nil;
     [_rssiTimer invalidate]; _rssiTimer = nil; _rssiPending = NO; _rssiSerial++;
     _peer = nil; _peerGeneration = 0;
     _writeChar = nil; _notifyChar = nil; _keyService = nil;
     _inventory = nil; _pendingServices = nil; _inventoryFailed = NO; _probe = NO;
     _writeCompleted = NO; _replyReceived = NO;
     self.authenticated = NO; self.RSSI = nil;
+    self.vehicleStatusObservation = nil; self.vehicleStatusObservationAt = 0;
     [self.codec clearSession];
     _sessionIdentifier = nil; _operationIdentifier = nil;
-    _pendingCounter = 0; _commandDeadline = 0; _sessionCommandUsed = NO;
+    _pendingCounter = 0; _commandDeadline = 0; _sessionCommandUsed = NO; _legacySequence = 0;
+    _legacyMode = NO; _backgroundReady = NO;
     SKZero(_dkey, sizeof _dkey); _dkeyLength = 0; _keyNumber = 0;
+    SKZero(_legacyUID, sizeof _legacyUID); SKZero(_legacyPwd, sizeof _legacyPwd);
     SKZero(_appRandom, sizeof _appRandom); _reply = nil;
     if (old && cancel && old.state != CBPeripheralStateDisconnected) {
         // Do not permit another connection until this attempt's terminal callback arrives.
@@ -577,15 +747,33 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
             self.status = @"请先扫描并明确选择设备"; [self note:@"CONNECT_REQUIRES_SELECTION"]; return;
         }
         SKZero(self->_dkey, sizeof self->_dkey);
-        NSString *bound = nil;
-        OSStatus code = [self copyStoredKey:self->_dkey length:&self->_dkeyLength
-                                     number:&self->_keyNumber bound:&bound];
-        self.hasKey = code == errSecSuccess;
+        SKZero(self->_legacyUID, sizeof self->_legacyUID); SKZero(self->_legacyPwd, sizeof self->_legacyPwd);
+        NSString *bound = nil, *family = nil;
+        BOOL legacy = NO;
+        OSStatus code = [self copyStoredDKKey:self->_dkey length:&self->_dkeyLength
+                                        number:&self->_keyNumber bound:&bound legacy:NULL];
+        if (code == errSecSuccess) family = @"dk";
+        else {
+            code = [self copyStoredLegacyUID:self->_legacyUID password:self->_legacyPwd bound:&bound];
+            if (code == errSecSuccess) { family = @"legacy"; legacy = YES; }
+        }
+        self.hasKey = family != nil;
+        self.credentialFamily = family;
         self->_boundIdentifier = bound;
+        self->_legacyMode = family != nil ? legacy : NO;
         if (code != errSecSuccess || ![bound isEqualToString:self.selectedIdentifier]) {
             SKZero(self->_dkey, sizeof self->_dkey); self->_dkeyLength = 0;
+            SKZero(self->_legacyUID, sizeof self->_legacyUID); SKZero(self->_legacyPwd, sizeof self->_legacyPwd);
+            self->_legacyMode = NO;
             self.status = @"所选设备与安全保存的钥匙绑定不匹配，或钥匙不可读取；禁止连接";
             [self note:@"CONNECT_KEY_BINDING_REJECTED"]; return;
+        }
+        if (self->_targetLegacy != self->_legacyMode) {
+            SKZero(self->_dkey, sizeof self->_dkey); self->_dkeyLength = 0;
+            SKZero(self->_legacyUID, sizeof self->_legacyUID); SKZero(self->_legacyPwd, sizeof self->_legacyPwd);
+            self->_legacyMode = NO;
+            self.status = @"钥匙族与目标协议声明不一致；禁止连接";
+            [self note:@"CONNECT_FAMILY_MISMATCH"]; return;
         }
         NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:self.selectedIdentifier];
         CBPeripheral *target = nil;
@@ -625,7 +813,24 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 
 - (void)enteredBackground:(NSNotification *)notification {
     (void)notification;
-    [self disconnect]; // No background scanning, restoration, auth or commands.
+    // Keep an already-authenticated, idle link alive for CoreBluetooth
+    // background delivery; never start authentication, scanning or a command
+    // from the background. In-flight commands still fail closed.
+    if (_peer && _phase == SKReady && self.authenticated && _pendingControl == 0 && !_probe) {
+        _backgroundReady = YES;
+        self.status = @"后台保活：仅接收已认证会话的状态通知，不主动发送指令";
+        [self note:@"BACKGROUND_LINK_RETAINED"];
+        return;
+    }
+    [self disconnect];
+}
+
+- (void)enteredForeground:(NSNotification *)notification {
+    (void)notification;
+    if (_backgroundReady) {
+        _backgroundReady = NO;
+        [self note:@"FOREGROUND_LINK_RESUMED"];
+    }
 }
 
 - (void)centralManagerDidUpdateState:(CBCentralManager *)central {
@@ -669,6 +874,22 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     if (![self activePeer:peripheral] || _phase != SKConnecting) return;
     if (![self foreground]) { [self disconnect]; return; }
     [self startServiceDiscovery];
+}
+
+- (void)centralManager:(CBCentralManager *)central willRestoreState:(NSDictionary<NSString *, id> *)dict {
+    if (central != _central) return;
+    NSArray<CBPeripheral *> *restored = dict[CBCentralManagerRestoredStatePeripheralsKey];
+    if (![restored isKindOfClass:NSArray.class]) return;
+    // Restoration must never infer target rules, credentials, an authenticated
+    // session or permission to command. Retain nothing and cancel restored peers.
+    for (id item in restored) {
+        if (![item isKindOfClass:CBPeripheral.class]) continue;
+        CBPeripheral *peripheral = (CBPeripheral *)item;
+        peripheral.delegate = nil;
+        [central cancelPeripheralConnection:peripheral];
+    }
+    [self note:@"RESTORED_PEERS_CANCELLED_NO_AUTH"];
+    self.status = @"系统恢复了旧蓝牙连接；未沿用任何认证或目标，请回前台重新识别和认证";
 }
 
 - (void)centralManager:(CBCentralManager *)central didFailToConnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
@@ -855,6 +1076,7 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     }
     if (_phase != SKNotify) return;
     if (![self foreground]) { [self disconnect]; return; }
+    if (_legacyMode && _targetLegacy) { [self beginLegacy]; return; }
     NSData *frame = [self.codec wakeFrame];
     if (frame.length != 7) {
         [self endLink:@"唤醒帧生成失败；车辆状态未知" code:@"CODEC_WAKE_FAILED" cancel:YES]; return;
@@ -864,15 +1086,77 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 
 #pragma mark - Strict Swift codec, acknowledged writes and one command per session
 
+- (uint64_t)legacyNowMs {
+    return (uint64_t)(NSProcessInfo.processInfo.systemUptime * 1000.0);
+}
+
+- (void)beginLegacy {
+    id<SKLegacyCodec> legacy = (id<SKLegacyCodec>)self.codec;
+    if (![legacy beginLegacySessionWithUID:[NSData dataWithBytes:_legacyUID length:11]
+                                  password14:[NSData dataWithBytes:_legacyPwd length:14]
+                                       nowMs:[self legacyNowMs]]) {
+        [self endLink:@"Legacy 会话初始化失败；车辆状态未知" code:@"LEGACY_SESSION_FAILED" cancel:YES]; return;
+    }
+    [self note:@"LEGACY_AUTHENTICATION_STARTED"];
+    [self scheduleLegacy];
+}
+
+- (void)scheduleLegacy {
+    [_legacyTimer invalidate]; _legacyTimer = nil;
+    if (!_legacyMode || _probe || ![self foreground] || !_peer || _peer.state != CBPeripheralStateConnected) return;
+    id<SKLegacyCodec> legacy = (id<SKLegacyCodec>)self.codec;
+    if (![legacy legacyTickAtNowMs:[self legacyNowMs]]) {
+        [self endLink:@"Legacy 握手超时或状态异常；车辆状态未知" code:@"LEGACY_STATE_FAILED" cancel:YES]; return;
+    }
+    if (_phase == SKLegacyWrite) return;
+    if (_phase == SKReady && _pendingControl == 0) return;
+    NSDictionary *entry = [legacy pollLegacyFrameAtNowMs:[self legacyNowMs]];
+    if (!entry) {
+        __weak __typeof__(self) weakSelf = self;
+        _legacyTimer = [NSTimer timerWithTimeInterval:0.05 repeats:NO block:^(NSTimer *timer) {
+            (void)timer; [weakSelf scheduleLegacy];
+        }];
+        [NSRunLoop.mainRunLoop addTimer:_legacyTimer forMode:NSRunLoopCommonModes];
+        return;
+    }
+    NSData *frame = entry[@"data"];
+    if (![frame isKindOfClass:NSData.class] || frame.length != 20) {
+        [self endLink:@"Legacy 帧生成失败；车辆状态未知" code:@"LEGACY_FRAME_FAILED" cancel:YES]; return;
+    }
+    _legacySequence = [entry[@"sequence"] unsignedIntValue];
+    [self writeFrame:frame phase:SKLegacyWrite];
+}
+
+- (void)legacyWriteFinished:(BOOL)success {
+    id<SKLegacyCodec> legacy = (id<SKLegacyCodec>)self.codec;
+    BOOL accepted = [legacy legacyWriteCompletedSequence:_legacySequence success:success nowMs:[self legacyNowMs]];
+    if (!success) {
+        [self endLink:@"Legacy 写入失败；车辆状态未知" code:@"LEGACY_WRITE_FAILED" cancel:YES]; return;
+    }
+    if (!accepted) return;
+    NSTimeInterval timeout = 2.0;
+    if (_pendingControl != 0) {
+        timeout = _commandDeadline - NSProcessInfo.processInfo.systemUptime;
+        if (timeout <= 0) { [self phaseExpired]; return; }
+    }
+    // Keep the CoreBluetooth write timeout from firing on an already accepted
+    // frame. The core owns the response deadline; this is only a fail-safe.
+    [self setPhase:SKLegacyWait timeout:timeout];
+    [self scheduleLegacy];
+}
+
 - (void)writeFrame:(NSData *)frame phase:(SKPhase)phase {
+    BOOL legacyWrite = (phase == SKLegacyWrite);
     if (!self.protocolSendEnabled || _probe || ![self activePeer:_peer] || _peer.state != CBPeripheralStateConnected || ![self foreground]
         || !_writeChar || !_notifyChar.isNotifying || (frame.length != 7 && frame.length != 20)
+        || (legacyWrite && (!_legacyMode || (_phase == SKReady && _pendingControl == 0)))
         || (phase == SKCommandWrite && (!_operationIdentifier || !_sessionCommandUsed || NSProcessInfo.processInfo.systemUptime >= _commandDeadline))) {
         [self endLink:@"写入前连接条件失效；车辆状态未知" code:@"WRITE_PRECONDITION_FAILED" cancel:YES]; return;
     }
     _writeCompleted = NO; _replyReceived = NO; _reply = nil;
-    [self.codec resetNotificationStream];
+    if (!legacyWrite) [self.codec resetNotificationStream];
     NSTimeInterval timeout = phase == SKCommandWrite ? _commandDeadline-NSProcessInfo.processInfo.systemUptime : 3;
+    if (legacyWrite) timeout = 2.0;
     if (timeout <= 0) { [self phaseExpired]; return; }
     [self setPhase:phase timeout:timeout];
     [_peer writeValue:frame forCharacteristic:_writeChar type:CBCharacteristicWriteWithResponse];
@@ -906,6 +1190,11 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 
 - (void)peripheral:(CBPeripheral *)peripheral didWriteValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
     if (_probe || ![self activePeer:peripheral] || characteristic != _writeChar) return;
+    if (_phase == SKLegacyWrite) {
+        if (![self foreground]) { [self disconnect]; return; }
+        [self legacyWriteFinished:error == nil];
+        return;
+    }
     if (_phase != SKWakeWrite && _phase != SKRandomWrite && _phase != SKAuthWrite && _phase != SKCommandWrite) return;
     if (error) {
         [self endLink:@"确认写入失败；车辆状态未知" code:_pendingControl ? @"COMMAND_RESULT_UNKNOWN_WRITE_FAILED" : @"WRITE_FAILED" cancel:YES]; return;
@@ -930,7 +1219,9 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     if (error) {
         [self endLink:@"通知接收失败；认证失效，车辆状态未知" code:@"NOTIFICATION_RECEIVE_FAILED" cancel:YES]; return;
     }
-    if (![self foreground]) { [self disconnect]; return; }
+    if (![self foreground] && !(_backgroundReady && _phase == SKReady && _pendingControl == 0)) {
+        [self disconnect]; return;
+    }
     NSData *data = characteristic.value;
     if (!data.length || data.length > 4096) { [self note:@"NOTIFICATION_LENGTH_IGNORED"]; return; }
     NSArray<NSDictionary *> *records = [self.codec consumeNotification:data];
@@ -940,15 +1231,68 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         [self receiveRecord:record];
         if (_generation != generation || ![self activePeer:peripheral]) break;
     }
+    if (_legacyMode && _generation == generation && [self activePeer:peripheral]) [self scheduleLegacy];
 }
 
 - (void)receiveRecord:(NSDictionary *)record {
     if (_probe) return;
     NSString *kind = record[@"kind"];
+    if (_legacyMode && [kind hasPrefix:@"legacy"]) {
+        if ([kind isEqual:@"legacyVersion"]) {
+            if ([record[@"version"] unsignedCharValue] != 1) {
+                [self endLink:@"Legacy 版本协商失败；车辆状态未知" code:@"LEGACY_VERSION_REJECTED" cancel:YES];
+            } else {
+                [self note:@"LEGACY_VERSION_ACCEPTED"];
+                [self setPhase:SKIdle timeout:0];
+                [self scheduleLegacy];
+            }
+            return;
+        }
+        if ([kind isEqual:@"legacyKA"]) {
+            if (![record[@"verifyMatches"] boolValue]) {
+                [self endLink:@"Legacy KA 验证值不匹配；车辆状态未知" code:@"LEGACY_KA_VERIFY_MISMATCH" cancel:YES];
+            } else {
+                [self note:@"LEGACY_KA_ACCEPTED"];
+                [self setPhase:SKIdle timeout:0];
+                [self scheduleLegacy];
+            }
+            return;
+        }
+        if ([kind isEqual:@"legacyAuth"]) {
+            if ([record[@"result"] unsignedCharValue] == 1) {
+                self.authenticated = YES;
+                [self setPhase:SKReady timeout:60];
+                [self note:@"LEGACY_AUTHENTICATION_CONFIRMED"];
+            } else {
+                [self endLink:@"Legacy 凭据认证被拒绝；车辆状态未知" code:@"AUTHENTICATION_REJECTED" cancel:YES];
+            }
+            return;
+        }
+    }
+    if (_legacyMode && _pendingControl != 0 && [kind isEqual:@"control"]) {
+        NSTimeInterval received = NSProcessInfo.processInfo.systemUptime;
+        BOOL acknowledged = [record[@"command"] unsignedCharValue] == _pendingControl
+            && [record[@"result"] unsignedCharValue] == 1
+            && received < _commandDeadline && _operationIdentifier && _sessionIdentifier && self.recordProtocolACK;
+        if (acknowledged) acknowledged = self.recordProtocolACK(_operationIdentifier, _sessionIdentifier,
+                                                                 _pendingControl, _pendingCounter, received);
+        NSString *message = acknowledged ? @"收到本次会话匹配协议正回包；序号已消费，仍需现场核对物理门锁"
+            : @"协议负回包、确认超时或记录失败；结果未知，序号已消费，不重发";
+        [self finishCommand:acknowledged message:message];
+        [self endLink:message code:acknowledged ? @"COMMAND_PROTOCOL_ACK_RECORDED_SESSION_CLOSED" : @"COMMAND_UNKNOWN_SESSION_CLOSED" cancel:YES];
+        return;
+    }
     if ([kind isEqual:@"status"]) {
-        // 0x3D status is an observation only. No stationary interpretation, command
-        // association, execution proof, or automation gate is derived from it.
-        [self note:@"VEHICLE_STATUS_OBSERVED_NOT_COMMAND_PROOF"]; return;
+        // 0x3D is a fresh observation supplied by the vehicle. It is never
+        // inferred from an E5 control ACK or from RSSI.
+        NSDictionary *copy = [record copy];
+        self.vehicleStatusObservation = copy;
+        self.vehicleStatusObservationAt = NSProcessInfo.processInfo.systemUptime;
+        [self note:@"VEHICLE_STATUS_OBSERVED"];
+        void (^callback)(NSDictionary *) = self.onVehicleStatus;
+        if (callback) callback(copy);
+        [self changed];
+        return;
     }
     if (_replyReceived) return;
     BOOL match = NO;
@@ -1000,7 +1344,8 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
     SKMain(^{
         NSString *rejection = nil;
         if (!self.protocolSendEnabled) rejection = @"目标配置、严格 codec 或计数记录钩子未就绪；未发送";
-        else if (control != 0x07 && control != 0x05) rejection = @"只允许闭锁 0x07 或解锁 0x05；未发送";
+        else if (![@[@(0x05),@(0x07),@(0x06),@(0x1A),@(0x18),@(0x0C),@(0x03),@(0x08),@(0x02),@(0x09),@(0x16),@(0x0A)]
+                   containsObject:@(control)]) rejection = @"未验证的控制动作；未发送";
         else if (self->_probe || self->_phase != SKReady || self.busy || !self.authenticated || self->_sessionCommandUsed
                  || !self.codec.sessionValid || ![self activePeer:self->_peer] || ![self foreground]
                  || self->_peer.state != CBPeripheralStateConnected || !self->_sessionIdentifier) rejection = @"当前没有可用且空闲的新鲜认证会话；未发送";
@@ -1028,12 +1373,23 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
         }
         self->_sessionCommandUsed = YES; self->_pendingControl = control; self->_pendingCounter = counter.unsignedShortValue;
         self->_operationIdentifier = operationID; self->_commandDeadline = deadline.doubleValue; self->_commandCompletion = [completion copy];
-        NSData *frame = [self.codec controlFrameWithCommand:control counter:self->_pendingCounter];
+        NSData *frame = nil;
+        if (self->_legacyMode) {
+            id<SKLegacyCodec> legacy = (id<SKLegacyCodec>)self.codec;
+            uint64_t operation = legacyOperationID(operationID);
+            if (operation == 0 || ![legacy queueLegacyControlCommand:control serial:counter.unsignedShortValue
+                                                             operationID:operation timeoutMs:8000 nowMs:[self legacyNowMs]]) {
+                [self endLink:@"Legacy 控制帧排队失败；本次未写入，可能的持久 pending 仍需核对" code:@"LEGACY_CONTROL_QUEUE_FAILED" cancel:YES]; return;
+            }
+            [self scheduleLegacy];
+            return;
+        }
+        frame = [self.codec controlFrameWithCommand:control counter:self->_pendingCounter];
         if (frame.length != 20) {
             [self endLink:@"控制帧生成失败；counter 已消费，保留未知结果并等待核对" code:@"CODEC_CONTROL_FAILED_AFTER_RESERVATION" cancel:YES]; return;
         }
         self.status = @"等待本次指令协议确认；8 秒时限，不自动重试，物理锁态未知";
-        [self note:control == 0x07 ? @"COMMAND_LOCK_RESERVED_BEFORE_WRITE" : @"COMMAND_UNLOCK_RESERVED_BEFORE_WRITE"];
+        [self note:[NSString stringWithFormat:@"COMMAND_RESERVED_BEFORE_WRITE_%02X", control]];
         [self writeFrame:frame phase:SKCommandWrite];
     });
 }

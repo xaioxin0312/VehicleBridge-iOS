@@ -14,6 +14,7 @@ struct DmUserView: View {
 
     @State private var route: DmRoute?
     @State private var showCarKey = false
+    @State private var showAccountLogin = false
 
     private var themeMode: DmThemeMode { DmThemeMode(rawValue: themeModeRaw) ?? .system }
     private var vehicleTitle: String { cloud.vehicleTitle ?? mqtt.pairing?.vehicleId ?? "未添加车辆" }
@@ -52,6 +53,9 @@ struct DmUserView: View {
                             DmSettingRow(icon: "qrcode", title: "扫码授权钥匙",
                                          detail: authorizationText,
                                          detailColor: cloud.hasAuthorization || key.authenticated ? t.success : t.textTertiary) { showCarKey = true }
+                            sep
+                            DmSettingRow(icon: "person.crop.circle.badge.key", title: "账号密码登录",
+                                         detail: "原安卓 CN 登录链离线实现") { showAccountLogin = true }
                             sep
                             DmSettingRow(icon: "car", title: "车牌号",
                                          detail: cloud.summary?.plate.isEmpty == false ? cloud.summary?.plate : "未获取") { route = .carManage }
@@ -168,6 +172,7 @@ struct DmUserView: View {
             .background(t.bg).navigationBarHidden(true)
             .modifier(DmCloudSessionRefresh(model: cloud, refreshID: "\(showCarKey)-\(route?.rawValue ?? "root")"))
             .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
+            .navigationDestination(isPresented: $showAccountLogin) { DmAccountLoginView() }
             .navigationDestination(isPresented: Binding(
                 get: { route != nil },
                 set: { if !$0 { route = nil } }

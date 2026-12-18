@@ -298,7 +298,7 @@ bool sk_control_frame(SKSession *s, uint8_t control, uint8_t out[20]) {
     memset(plain, 0xFF, sizeof(plain));
     bool ok = false;
     if (out == NULL) goto done;
-    if (s == NULL || !s->valid || (control != SK_LOCK && control != SK_UNLOCK) ||
+    if (s == NULL || !s->valid || !sk_control_command_allowed(control) ||
         s->sequence == UINT16_MAX) { sk_wipe(out, 20); goto done; }
     uint16_t next = (uint16_t)(s->sequence + 1u);
     plain[0] = 0xE5; plain[1] = control;

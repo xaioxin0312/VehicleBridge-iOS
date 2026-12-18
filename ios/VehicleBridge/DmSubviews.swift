@@ -142,6 +142,7 @@ struct DmCarKeyView: View {
     @State private var authorizationTask: Task<Void, Never>?
     @State private var authorizationGeneration: UInt64 = 0
     @State private var sessionReadGeneration: UInt64 = 0
+    @State private var keyNumber = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -174,7 +175,7 @@ struct DmCarKeyView: View {
             Button(command.title, role: .destructive) { key.perform(command); confirmCommand = nil }
             Button("取消", role: .cancel) { confirmCommand = nil }
         } message: { command in
-            Text("将发送一次「\(command.title)」。请现场核实物理门锁。")
+            Text("将发送一次「\(command.title)」。此动作未经实车验证，请现场确认车辆周边环境与结果；协议回包不代表物理执行。")
         }
     }
 
@@ -191,6 +192,7 @@ struct DmCarKeyView: View {
                 }
             }
             Text(key.status).font(DmFont.caption()).foregroundColor(DmColor.textSecondary)
+            Text(key.vehicleStatusText).font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
             if !key.journalStatus.isEmpty {
                 Text(key.journalStatus).font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
             }
@@ -222,6 +224,24 @@ struct DmCarKeyView: View {
             Text(hasStoredSession ? "本机已托管云会话，可无需再次扫码刷新" : "本机暂无托管云会话，请先完成一次扫码授权")
                 .font(DmFont.micro()).foregroundColor(hasStoredSession ? DmColor.success : DmColor.textTertiary)
 
+            if let material, material.hasUsableMaterial {
+                if material.family == .legacy {
+                    Button("绑定 Legacy 凭据到所选设备") { key.bindStagedOfficialLegacy() }
+                        .buttonStyle(DmSecondaryButtonStyle(height: 40))
+                        .disabled(!key.canBindOfficialLegacy)
+                    Text("使用云端下发的蓝牙密码与手机号 UID；需要先扫描并选择一个设备。Legacy 尚未实车验证。")
+                        .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                } else {
+                    Text("DK 材料需绑定明确 keyNumber；绑定到所选本机设备后才允许写入。")
+                        .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                    TextField("keyNumber 0…255", text: $keyNumber)
+                        .keyboardType(.numberPad)
+                        .textFieldStyle(.roundedBorder)
+                    Button("绑定 DK 材料到所选设备") { key.bindStagedOfficialDK(keyNumber: keyNumber) }
+                        .buttonStyle(DmSecondaryButtonStyle(height: 40))
+                        .disabled(!key.canBindOfficialDK)
+                }
+            }
             if authorizing {
                 HStack(spacing: 8) {
                     ProgressView().scaleEffect(0.8)
@@ -399,6 +419,9 @@ struct DmCarKeyView: View {
                 Button("停止") { key.stopScan() }
                     .buttonStyle(DmSecondaryButtonStyle(height: 40))
                     .disabled(!key.scanning)
+                Button("生成 Legacy 目标") { key.configureLegacyTarget() }
+                    .buttonStyle(DmSecondaryButtonStyle(height: 40))
+                    .disabled(!key.canImport)
             }
 
             // 扫描阶段提示：直接显示底层 status，便于判断卡在权限、电源还是扫描
@@ -440,7 +463,7 @@ struct DmCarKeyView: View {
             HStack(spacing: 8) {
                 Button("连接并认证") { key.connect() }
                     .buttonStyle(DmSecondaryButtonStyle(height: 40))
-                    .disabled(!key.canAuthenticate)
+                    .disabled(!(key.canAuthenticate || key.canAuthenticateLegacy))
                 Button("断开") { key.disconnect() }
                     .buttonStyle(DmSecondaryButtonStyle(height: 40))
                     .disabled(key.selectedIdentifier == nil)
@@ -448,13 +471,22 @@ struct DmCarKeyView: View {
 
             Divider().overlay(DmColor.divider)
 
-            HStack(spacing: 8) {
-                Button("解锁") { confirmCommand = .unlock }
-                    .buttonStyle(DmPrimaryButtonStyle(height: 44))
+            let commands = VehicleKeyCommand.allCases
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                ForEach(commands) { command in
+                    Button { confirmCommand = command } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: command.symbol).font(.system(size: 18))
+                            Text(command.title).font(DmFont.micro())
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(DmColor.surfaceSunken)
+                        .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(key.canControl ? DmColor.textPrimary : DmColor.textDisabled)
                     .disabled(!key.canControl)
-                Button("上锁") { confirmCommand = .lock }
-                    .buttonStyle(DmPrimaryButtonStyle(height: 44))
-                    .disabled(!key.canControl)
+                }
             }
 
             if key.needsPhysicalReview {

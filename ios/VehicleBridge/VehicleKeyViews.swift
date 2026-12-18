@@ -80,7 +80,7 @@ struct VehicleOverviewView: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Text("本版本提供明确目标绑定的 DK 单次手动会话与只读发现，自动化仅阈值预览。实车兼容性待验证，Legacy/KA 未实现。")
+                    Text("本版本提供明确目标绑定的 DK / Legacy 单次手动会话与只读发现，自动化仅阈值预览。实车兼容性待验证；Legacy/KA 已接入但尚待实车验收。")
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding()
             }.navigationTitle("概览")
@@ -112,6 +112,7 @@ struct VehicleKeyView: View {
                     Label(model.authenticated ? "当前会话已认证" : "尚未建立认证会话", systemImage: model.authenticated ? "checkmark.shield.fill" : "key")
                         .foregroundStyle(model.authenticated ? Color.green : Color.primary)
                     Text(model.status).font(.footnote)
+                    Text(model.vehicleStatusText).font(.footnote).foregroundStyle(.secondary)
                     if let barrier = model.diagnosticBarrierText { Text(barrier).font(.footnote).foregroundStyle(.orange) }
                     if !model.message.isEmpty {
                         Text(model.message).font(.footnote).foregroundStyle(.orange).textSelection(.enabled)
@@ -156,9 +157,11 @@ struct VehicleKeyView: View {
                     Text(model.targetConfigurationStatus).font(.footnote).foregroundStyle(.orange)
                     Button { importingTarget = true; importing = true } label: { Label("导入当前设备的目标配置 JSON", systemImage: "slider.horizontal.3") }
                         .disabled(!model.canImport)
+                    Button("生成当前设备的 Legacy 目标配置", action: model.configureLegacyTarget)
+                        .disabled(!model.canImport)
                     Button("清除本次目标配置", role: .destructive, action: model.clearTargetConfiguration)
                         .disabled(model.hasOutstandingOperations)
-                    Text("显式绑定 peripheralIdentifier、serviceUUID、writeUUID、notifyUUID、nextCounter 与协议规则。缺少参数保留未验证状态；不套用参考车型 UUID。")
+                    Text("显式绑定 peripheralIdentifier、serviceUUID、writeUUID、notifyUUID、nextCounter 与协议规则。缺少参数保留未验证状态；不套用参考车型 UUID。Legacy 目标不设置 nextCounter，序号由本机持久事务记录。")
                         .font(.caption).foregroundStyle(.secondary)
                 } header: { Text("2 · 目标配置（无默认车型参数）") } footer: {
                     Text("配置仅保留本次运行；规则需与支持的严格字节格式精确匹配，认证和控制均由您显式发起。导入不重置 counter 或未知结果。")
@@ -169,15 +172,23 @@ struct VehicleKeyView: View {
                     if let device = model.selectedDevice { LabeledContent("所选设备", value: device.name) }
                     Button { importingTarget = false; importing = true } label: { Label("导入并绑定钥匙 JSON", systemImage: "square.and.arrow.down") }
                         .disabled(!model.canImport)
+                    if model.stagedOfficialMaterial?.family == .dk {
+                        Text("已暂存云端 DK 材料：可在数字钥匙页填写 keyNumber 后绑定，或继续使用本地 JSON。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if model.stagedOfficialMaterial?.family == .legacy {
+                        Text("已暂存云端 Legacy 材料：可在数字钥匙页绑定 11 位手机号 UID 与派生密码。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("移除本应用钥匙", role: .destructive) { confirmRemoval = true }
                         .disabled(!model.hasKey)
                 } header: { Text("3 · Keychain 绑定") } footer: {
-                    Text("文件至多 4096 字节，仅包含 dkey 与 keyNumber。dkey 为严格 16 字节（32 位 ASCII）十六进制，keyNumber 为 0…255 整数。钥匙与所选 UUID 一同保存于本应用钥匙串；更改绑定前请先断开。")
+                    Text("本地文件至多 4096 字节，仅包含 dkey 与 keyNumber。dkey 为严格 16 字节（32 位 ASCII）十六进制，keyNumber 为 0…255 整数。钥匙与所选 UUID 一同保存于本应用钥匙串；更改绑定前请先断开。")
                 }
 
                 Section {
                     Button("连接绑定设备并认证", action: model.connect)
-                        .disabled(!model.canAuthenticate)
+                        .disabled(!(model.canAuthenticate || model.canAuthenticateLegacy))
                     Button("断开并撤销当前验证", action: model.disconnect)
                         .disabled(!model.hasOutstandingOperations && !model.authenticated)
                     Text(model.protocolSendEnabled ? "每次连接使用新随机数并重新认证；会话空闲最多 60 秒，每会话只接受一条手动指令，随后断开。" : "尚未就绪：请补齐明确目标规则、绑定钥匙与计数记录；参考 C codec 仅作离线比较。")
@@ -185,11 +196,17 @@ struct VehicleKeyView: View {
                 } header: { Text("4 · 显式认证") }
 
                 Section {
-                    HStack(spacing: 20) {
-                        commandButton(.unlock)
-                        commandButton(.lock)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 8)
-                    Text("每条指令先持久消费 counter，再写入；匹配协议 ACK 仍需现场核对，不作为自动化放行条件。")
+                    let commands = VehicleKeyCommand.allCases
+                    ForEach(0..<((commands.count + 2) / 3), id: \.self) { row in
+                        HStack(spacing: 12) {
+                            ForEach(0..<3, id: \.self) { column in
+                                let index = row * 3 + column
+                                if index < commands.count { commandButton(commands[index]) }
+                                else { Color.clear.frame(maxWidth: .infinity) }
+                            }
+                        }
+                    }
+                    Text("每条指令先持久消费序号，再写入；匹配协议 ACK 仍需现场核对，不作为自动化放行条件。")
                         .font(.footnote).foregroundStyle(.secondary)
                     if let result = model.lastResult {
                         VStack(alignment: .leading, spacing: 6) {
@@ -200,7 +217,7 @@ struct VehicleKeyView: View {
                         }
                     }
                 } header: { Text("5 · 单次手动控制") } footer: {
-                    Text("单会话仅一条指令，严格小于 8 秒内的匹配正回包记录为协议 ACK。超时、断连或负回包保留未知结果，不自动重发。下一次需先核对现场并新鲜认证。")
+                    Text("单会话仅一条指令，严格小于 8 秒内的匹配正回包记录为协议 ACK。机械与整车功能仍须实车验证；超时、断连或负回包保留未知结果，不自动重发。")
                 }
 
                 Section {
@@ -233,7 +250,7 @@ struct VehicleKeyView: View {
             }
             .alert(item: $confirmingCommand) { command in
                 Alert(title: Text("发送\(command.title)？"),
-                      message: Text("所选设备：\(model.selectedDevice?.name ?? "绑定设备")。请在车辆旁确认环境与实际门锁结果；BLE 协议回包不提供车门、车速或物理门锁状态。"),
+                      message: Text("所选设备：\(model.selectedDevice?.name ?? "绑定设备")。此动作未经实车验证，请在车辆旁确认环境与实际结果；BLE 协议回包不提供物理状态。"),
                       primaryButton: .default(Text("发送一次")) { model.perform(command) },
                       secondaryButton: .cancel(Text("取消")))
             }
@@ -335,7 +352,7 @@ struct VehicleSettingsView: View {
                 if !model.message.isEmpty { Section("操作提示") { Text(model.message).font(.footnote).foregroundStyle(.orange) } }
                 Section("关于") {
                     LabeledContent("版本", value: "\(DmAppInfo.version) · 测试集成")
-                    Text("严格 Swift DK 核心接入单次手动会话，参考 C codec 保留作离线比较；自动化仅阈值预览。Legacy/KA 未实现。Xcode、签名安装、真机 BLE 和实车兼容性待验证。")
+                    Text("严格 Swift DK 核心和 Legacy/KA 核心均已接入单次手动会话；自动化仅阈值预览。Legacy/KA、Xcode、签名安装、真机 BLE 和实车兼容性待验证。")
                         .font(.footnote).foregroundStyle(.secondary)
                     NavigationLink("开源许可与来源") { VehicleKeyNoticesView() }
                 }

@@ -45,6 +45,20 @@ enum OriginalBydKeyProfile {
         return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     }
 
+    static func legacyTargetJSON(peripheralIdentifier: String) throws -> Data {
+        guard let peripheral = UUID(uuidString: peripheralIdentifier) else { throw ProfileError.invalidPeripheral }
+        let object: [String: Any] = [
+            "peripheralIdentifier": peripheral.uuidString,
+            "serviceUUID": serviceUUID, "writeUUID": writeUUID, "notifyUUID": notifyUUID,
+            "protocolFamily": "legacy",
+            "crcRule": "crc8-poly07-init00-noreflect-xor00-range0to16",
+            "derivationRule": "legacy-tea4-ka-modpow-crc32",
+            "txFraming": "tx-5bb5-tea128-20-crc17-f5fa",
+            "rxFraming": "rx-a55a-or-b55b-20-crc17-f5fa"
+        ]
+        return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
     private static func uuid(_ value: Any?) -> String? {
         guard let text = value as? String else { return nil }
         return UUID(uuidString: text)?.uuidString

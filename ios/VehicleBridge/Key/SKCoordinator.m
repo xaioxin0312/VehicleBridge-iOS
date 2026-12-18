@@ -42,6 +42,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     __weak __typeof__(self) weakSelf=self;
     _link.onChange=^{ [weakSelf linkChanged]; };
     _link.onRSSI=^(int rssi){ [weakSelf receivedRSSI:rssi]; };
+    _link.onVehicleStatus=^(NSDictionary *status){ [weakSelf receivedVehicleStatus:status]; };
     _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(__unused NSTimer *t){
         SKCoordinator *s=weakSelf; if (!s) return;
         if (s.link.authenticated && !s.link.busy) [s.link readRSSI];
@@ -80,9 +81,14 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 - (BOOL)setAutomaticUnlock:(BOOL)unlock lock:(BOOL)lock error:(NSError **)error {
     (void)error;
     _autoUnlock=unlock; _autoLock=lock;
+    SKAutoConfig c=sk_auto_defaults();
+    c.nearRSSI=(int)_nearRSSI; c.farRSSI=(int)_farRSSI;
+    c.nearHold=2.0; c.farHold=4.0; c.cooldown=30.0; c.staleAfter=4.0;
+    c.unlockEnabled=unlock; c.lockEnabled=lock;
+    sk_auto_init(&_machine,&c);
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
     _automationStatus=unlock||lock
-        ? @"仅阈值预览：等待所选设备的新鲜扫描信号；不认证、不发命令、不推断车辆锁态"
+        ? @"仅阈值预览：自动发送保持关闭；0x3D 车辆状态可观测，但尚未接入自动命令事务与实车验收"
         : @"阈值预览关闭；自动发送始终关闭";
     [self changed]; return YES;
 }
@@ -94,7 +100,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     [NSUserDefaults.standardUserDefaults setInteger:near forKey:@"vehiclebridge.key.nearRSSI"];
     [NSUserDefaults.standardUserDefaults setInteger:far forKey:@"vehiclebridge.key.farRSSI"];
     sk_preview_init(&_preview, (int)near, (int)far);
-    _automationStatus=@"阈值已更新；预览已关闭，自动发送保持关闭";[self changed];return YES;
+    _automationStatus=@"阈值已更新；自动门禁已关闭";[self changed];return YES;
 }
 - (void)manualControl:(uint8_t)command completion:(void (^)(BOOL,NSString *))completion {
     // Transport validates its own fresh session and durable transaction. It closes
@@ -106,15 +112,39 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     }];
 }
 
+- (BOOL)freshVehicleStatus {
+    NSDictionary *s = _link.vehicleStatusObservation;
+    if (![s isKindOfClass:NSDictionary.class]) return NO;
+    NSTimeInterval age = SKNow() - _link.vehicleStatusObservationAt;
+    return age >= 0.0 && age <= 15.0;
+}
+
+- (BOOL)vehicleStatusAllowsCommand:(uint8_t)command {
+    if (![self freshVehicleStatus]) return NO;
+    NSDictionary *s = _link.vehicleStatusObservation;
+    NSNumber *closed = s[@"closuresClosed"], *locked = s[@"locksLocked"];
+    NSNumber *unlocked = s[@"locksUnlocked"];
+    if (![closed isKindOfClass:NSNumber.class] || !closed.boolValue) return NO;
+    if (command == SK_UNLOCK) return [locked isKindOfClass:NSNumber.class] && locked.boolValue;
+    if (command == SK_LOCK) return [unlocked isKindOfClass:NSNumber.class] && unlocked.boolValue;
+    return NO;
+}
+
+- (void)receivedVehicleStatus:(NSDictionary *)status {
+    (void)status;
+    if (!(_autoUnlock || _autoLock)) return;
+    [self changed];
+}
+
 - (void)receivedRSSI:(int)rssi {
     if (!(_autoUnlock || _autoLock)) return;
     BOOL beaconOK=!_beaconRequired || (_location.authorizationStatus==kCLAuthorizationStatusAuthorizedAlways&&_beaconInside&&_beaconSeen>0&&SKNow()-_beaconSeen<=10);
     BOOL active=UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
     SKPreviewLabel label=sk_preview_sample(&_preview,SKNow(),rssi,active&&beaconOK);
-    if (!active || !beaconOK) _automationStatus=@"预览：等待前台与已配置 iBeacon 的新鲜条件；没有车辆发送";
-    else if(label==SKPreviewNear && _autoUnlock) _automationStatus=@"预览：信号满足靠近 1 秒门槛；实车静止/门盖/锁态/命令关联未验证，未发送";
-    else if(label==SKPreviewFar && _autoLock) _automationStatus=@"预览：信号满足远离 5 秒门槛；实车静止/门盖/锁态/命令关联未验证，未发送";
-    else _automationStatus=@"预览：观察所选设备 RSSI 与持续时间；信号不是距离或锁态，没有车辆发送";
+    if (!active || !beaconOK) _automationStatus=@"等待前台与已配置 iBeacon 的新鲜条件；没有车辆发送";
+    else if(label==SKPreviewNear && _autoUnlock) _automationStatus=@"信号满足靠近 1 秒门槛；等待新鲜 0x3D 状态与防误触门禁确认";
+    else if(label==SKPreviewFar && _autoLock) _automationStatus=@"信号满足远离 5 秒门槛；等待新鲜 0x3D 状态与防误触门禁确认";
+    else _automationStatus=@"观察所选设备 RSSI 与持续时间；信号不是距离或锁态，没有车辆发送";
     [self changed];
 }
 - (void)requestNotifications {
@@ -207,7 +237,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     NSBundle *bundle = NSBundle.mainBundle;
     NSString *version = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"--";
     NSString *build = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"--";
-    return [NSString stringWithFormat:@"迪联管家 iOS %@ (%@)\niOS: %@\n目标: 宋 PLUS DM-i（未实车验证；无默认GATT）\n协议: strict Swift DK16/CRC/SHA256/AES-CMAC；手动会话串行，Legacy未实现\n目标配置: %@\n连接: %@\n密钥已配置: %@\n认证: %@\nRSSI: %@\n阈值: %ld / %ld dBm（近1秒/远5秒/样本4秒过期）\n自动化: %@\niBeacon: %@\n说明: 单会话一条命令；counter写前持久消费；匹配ACK不代表车辆执行，物理状态未知。\n",version,build,UIDevice.currentDevice.systemVersion,_link.targetConfigurationStatus,_link.status,_link.hasKey?@"是":@"否",_link.authenticated?@"是":@"否",_link.RSSI?:@"无",(long)_nearRSSI,(long)_farRSSI,_automationStatus,_beaconStatus];
+    return [NSString stringWithFormat:@"迪联管家 iOS %@ (%@)\niOS: %@\n目标: 宋 PLUS DM-i（未实车验证；无默认GATT）\n协议: strict Swift DK16/CRC/SHA256/AES-CMAC 与 Legacy/KA 手动会话串行；Legacy仅源码接入、待真机实车验证\n目标配置: %@\n连接: %@\n密钥已配置: %@\n认证: %@\nRSSI: %@\n阈值: %ld / %ld dBm（近1秒/远5秒/样本4秒过期）\n自动化: %@\niBeacon: %@\n说明: 单会话一条命令；counter写前持久消费；匹配ACK不代表车辆执行，物理状态未知。\n",version,build,UIDevice.currentDevice.systemVersion,_link.targetConfigurationStatus,_link.status,_link.hasKey?@"是":@"否",_link.authenticated?@"是":@"否",_link.RSSI?:@"无",(long)_nearRSSI,(long)_farRSSI,_automationStatus,_beaconStatus];
 }
 
 @end

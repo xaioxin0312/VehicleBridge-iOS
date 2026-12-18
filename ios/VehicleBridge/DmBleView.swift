@@ -9,8 +9,6 @@ struct DmBleView: View {
     @ObservedObject var mqtt: VehicleViewModel
     @ObservedObject var local: LocalVehicleModel
     @AppStorage("dm.bleTotalSwitch") private var totalSwitch = false
-    @AppStorage("dm.nearUnlock") private var nearUnlock = false
-    @AppStorage("dm.farLock") private var farLock = false
     @State private var showCarKey = false
     @State private var showDiagnostics = false
     @State private var showTune = false
@@ -152,7 +150,10 @@ struct DmBleView: View {
                         .foregroundColor(t.textSecondary).frame(width: 24)
                     Text("走近解锁").font(DmFont.body()).foregroundColor(t.textPrimary)
                     Spacer()
-                    Toggle("", isOn: $nearUnlock).labelsHidden().tint(t.accent)
+                    Toggle("", isOn: Binding(
+                        get: { key.automaticUnlock },
+                        set: { key.setAutomation(unlock: $0, lock: key.automaticLock) }))
+                        .labelsHidden().tint(t.accent)
                 }.frame(minHeight: 56).padding(.horizontal, 14)
                 Divider().overlay(t.divider).padding(.leading, 50)
                 HStack(spacing: 12) {
@@ -160,7 +161,10 @@ struct DmBleView: View {
                         .foregroundColor(t.textSecondary).frame(width: 24)
                     Text("离开锁车").font(DmFont.body()).foregroundColor(t.textPrimary)
                     Spacer()
-                    Toggle("", isOn: $farLock).labelsHidden().tint(t.accent)
+                    Toggle("", isOn: Binding(
+                        get: { key.automaticLock },
+                        set: { key.setAutomation(unlock: key.automaticUnlock, lock: $0) }))
+                        .labelsHidden().tint(t.accent)
                 }.frame(minHeight: 56).padding(.horizontal, 14)
             }
         }

@@ -8,12 +8,13 @@
 <key>CFBundleName</key><string>VehicleBridge</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.3.2</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleVersion</key><string>13</string>
+<key>UIBackgroundModes</key><array><string>bluetooth-central</string></array>
 <key>UILaunchScreen</key><dict/>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
 <key>NSLocalNetworkUsageDescription</key><string>连接用户配置的 Vehicle Bridge broker。</string>
 <key>NSCameraUsageDescription</key><string>仅在您点击车机配对扫码时识别车机主动展示的配对二维码；也可直接粘贴同一 JSON 导入。</string>
-<key>NSBluetoothAlwaysUsageDescription</key><string>由您点击发起前台扫描，并对手动选择的设备进行只读 GATT 识别。配置与所选设备绑定后，已验证的钥匙流程用于您显式发起的认证和单次门锁指令；当前未验证参数保持锁定。高级诊断仅导出只读结构。</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>由您点击发起前台扫描，并对手动选择的设备进行只读 GATT 识别。配置与所选设备绑定后，认证和单次门锁指令由您显式发起；后台仅保留已认证会话接收状态通知，不主动连接、扫描或发送指令。当前未验证参数保持锁定。高级诊断仅导出只读结构。</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>仅在您主动配置真实 iBeacon 时，用于前台匹配其 UUID、major、minor 并显示附加条件；不据定位单独控制车辆。</string>
 <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>仅在您主动配置真实 iBeacon 时请求始终定位，以接收区域与新鲜测距作为附加条件。钥匙流程仍限前台，不通过离开区域或断连推断上锁。</string>
 </dict></plist>

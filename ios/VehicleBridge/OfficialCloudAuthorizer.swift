@@ -504,13 +504,15 @@ public actor OfficialCloudAuthorizer {
         guard !vin.isEmpty, !tboxVersion.isEmpty else { throw OfficialCloudError.missingVehicle }
         var serial = try await triggerTelemetrySerial(session: session, tboxVersion: tboxVersion, generation: generation)
         // A serial can arrive before the snapshot. Keep all extra reads within the original poll budget.
-        var delay: Int64 = 1500
+        // Android starts the first result lookup immediately after it receives the serial.
+        // Only later polls sleep; Android's normal cadence is about 1.2 seconds.
+        var delay: Int64?
         var extraReads = 0
         var staleSnapshots = 0
         var retriggered = false
         for index in 0..<maximumPolls {
             try checkTelemetrySession(session, generation: generation)
-            try await clock.sleep(milliseconds: delay)
+            if let delay { try await clock.sleep(milliseconds: delay) }
             try checkTelemetrySession(session, generation: generation)
             let params = OfficialCloudObject(strings: [
                 ("vin", vin), ("energyType", session.vehicle.energyType),
@@ -522,11 +524,17 @@ public actor OfficialCloudAuthorizer {
                                                     generation: generation, round: index + 1)
             } catch let issue as OfficialCloudIssue {
                 // 29 has no confirmed meaning. Never repeat the trigger or a vehicle command.
-                guard issue.category == "business:29", extraReads < 2, index + 1 < maximumPolls,
-                      let hint = issue.telemetryHint, [.absent, .waiting, .unrecognized].contains(hint)
+                guard issue.category == "business:29", index + 1 < maximumPolls,
+                      let hint = issue.telemetryHint,
+                      [.absent, .waiting, .unrecognized, .noVehicleData].contains(hint)
                 else { throw issue }
-                extraReads += 1
-                delay = extraReads == 1 ? 2500 : 5000
+                if hint != .noVehicleData {
+                    guard extraReads < 2 else { throw issue }
+                    extraReads += 1
+                }
+                let previousDelay = delay ?? 1500
+                delay = hint == .noVehicleData ? min(previousDelay * 2, 4000)
+                    : (extraReads == 1 ? 2500 : 5000)
                 continue
             }
             delay = 1200
@@ -950,15 +958,24 @@ public actor OfficialCloudAuthorizer {
 
     private func watchInfoParams(session: OfficialAuthorizationSession,
                                  extra: [(String, OfficialCloudValue)] = []) -> OfficialCloudObject {
+        // WatchApiClient(..., null, null, null, ...) substitutes WATCH/byd/WATCH for the
+        // three watch-device fields. Local iPhone device values never go on the wire.
         var params = OfficialCloudObject(strings: [
             ("watchImei", session.watchImei),
-            ("watchModel", session.device.model),
-            ("watchBrand", session.device.brand),
-            ("watchName", session.device.name),
+            ("watchModel", OfficialCloudWireAdapter.watchDeviceModel),
+            ("watchBrand", OfficialCloudWireAdapter.watchDeviceBrand),
+            ("watchName", OfficialCloudWireAdapter.watchDeviceName),
             ("reqTimestamp", nowTimestamp()),
-            ("watchAppVersion", "470"),
-            ("watchOs", "ANDROID"),
+            ("watchAppVersion", OfficialCloudWireAdapter.watchAppVersion),
+            ("watchOs", OfficialCloudWireAdapter.watchOSLiteral),
         ])
+        for (k, v) in extra { params[k] = v }
+        return params
+    }
+
+    /// bodyParams callers pass their own map, not the bodyWatchInfo identity fields.
+    private func bodyParamsParams(extra: [(String, OfficialCloudValue)]) -> OfficialCloudObject {
+        var params = OfficialCloudObject()
         for (k, v) in extra { params[k] = v }
         return params
     }
@@ -971,8 +988,8 @@ public actor OfficialCloudAuthorizer {
         case .watchInfo:
             body = try bodyWatchInfo(session: session, extra: extra)
         case .encrypted:
-            // bodyParams(params, watchImei, null, false, false)：encryData + sign
-            let params = watchInfoParams(session: session, extra: extra)
+            // bodyParams({uuid}, watchImei, null, false, false)：encryData + sign
+            let params = bodyParamsParams(extra: extra)
             body = try OfficialCloudWireAdapter.bodyParams(
                 params,
                 session: session,
@@ -983,7 +1000,7 @@ public actor OfficialCloudAuthorizer {
                 includeChannel: false)
         case .encryptedChannel:
             // getToken：bodyParams({uuid}, watchImei, null, false, true) —— includeChannel=true 带上 appChannel
-            let params = watchInfoParams(session: session, extra: extra)
+            let params = bodyParamsParams(extra: extra)
             body = try OfficialCloudWireAdapter.bodyParams(
                 params,
                 session: session,
@@ -1127,14 +1144,16 @@ public actor OfficialCloudAuthorizer {
     }
 
     private func exchangeToken(session: inout OfficialAuthorizationSession, uuid: String) async throws {
-        var extra: [(String, OfficialCloudValue)] = [("uuid", .string(uuid))]
-        if let channel = session.appChannel { extra.append(("appChannel", .string(channel))) }
+        // WatchApiClient.getToken only puts {"uuid": ...} in the encrypted params map.
+        // appChannel is added to the signature and envelope by includeChannel=true.
+        let extra: [(String, OfficialCloudValue)] = [("uuid", .string(uuid))]
         // getToken 用 bodyParams（encryData 加密），includeChannel=true 带上 appChannel
         let obj = try await request(path: Path.token, session: session,
                                     extra: extra, mode: .encryptedChannel)
         session.signToken = obj["signToken"]?.scalarString ?? obj["sign"]?.scalarString
         session.encryToken = obj["encryToken"]?.scalarString
         session.cloudPassWord = obj["passWord"]?.scalarString ?? obj["cloudPassWord"]?.scalarString
+        if let userType = obj["userType"]?.scalarString, !userType.isEmpty { session.userType = userType }
         session.identifier = obj["identifier"]?.scalarString
         session.identifierType = obj["identifierType"]?.scalarString
         session.objective = obj["objective"]?.scalarString
