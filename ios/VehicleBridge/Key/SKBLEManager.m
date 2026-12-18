@@ -91,7 +91,6 @@ typedef NS_ENUM(NSUInteger, SKPhase) {
 @property(nonatomic,readwrite,copy,nullable) NSString *selectedIdentifier;
 @property(nonatomic,readwrite,nullable) NSNumber *RSSI;
 @property(nonatomic,readwrite,copy,nullable) NSString *credentialFamily;
-@property(nonatomic,readonly,nullable) NSNumber *signalRSSI;
 @property(nonatomic,readwrite,copy,nullable) NSDictionary *vehicleStatusObservation;
 @property(nonatomic,readwrite) NSTimeInterval vehicleStatusObservationAt;
 @property(nonatomic,readwrite) BOOL authenticated;
