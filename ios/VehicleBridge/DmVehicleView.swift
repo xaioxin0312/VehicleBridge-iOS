@@ -357,7 +357,7 @@ struct DmVehicleView: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.bottom, 10)
     }
-    private func controlButton(_ title: String, icon: String, command: VehicleKeyCommand?, cloudAction: OfficialCloudAction? = nil) -> some View {
+    private func controlButton(_ title: String, icon: String, command: VehicleKeyCommand? = nil, cloudAction: OfficialCloudAction? = nil) -> some View {
         Button {
             if let command {
                 if confirmControl { confirmCommand = command }
