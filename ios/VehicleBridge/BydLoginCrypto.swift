@@ -47,7 +47,8 @@ enum BydLoginCrypto {
 
     private static func aes(_ input: Data, key: Data, operation: CCOperation) throws -> Data {
         let iv = Data(repeating: 0, count: 16)
-        var out = Data(count: input.count + 32)
+        let capacity = input.count + 32
+        var out = Data(count: capacity)
         var written = 0
         let keySize = key.count == 16 ? kCCKeySizeAES128 : (key.count == 24 ? kCCKeySizeAES192 : kCCKeySizeAES256)
         let status = out.withUnsafeMutableBytes { destination in
@@ -56,7 +57,7 @@ enum BydLoginCrypto {
                     iv.withUnsafeBytes { ivBytes in
                         CCCrypt(operation, CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
                                 keyBytes.baseAddress, keySize, ivBytes.baseAddress,
-                                source.baseAddress, input.count, destination.baseAddress, out.count, &written)
+                                source.baseAddress, input.count, destination.baseAddress, capacity, &written)
                     }
                 }
             }
