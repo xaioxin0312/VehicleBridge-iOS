@@ -63,16 +63,17 @@ final class VehicleCommandJournal {
     private let service = (Bundle.main.bundleIdentifier ?? "com.example.VehicleBridge") + ".blekey.journal"
 
     func select(peerIdentifier: String?) {
-        peer = peerIdentifier.flatMap(UUID.init(uuidString:))
+        let parsed = peerIdentifier.flatMap(UUID.init(uuidString:))
+        peer = parsed
         cached = nil; ready = false; needsPhysicalReview = false
-        legacyPeer = peerIdentifier
+        legacyPeer = parsed?.uuidString
         legacyCached = nil; legacyReady = false; legacyNeedsReview = false
         legacyStatus = "尚未选择设备；Legacy 序号未加载。"
         guard let peer else { status = "尚未选择设备；计数记录未加载。"; return }
         do { cached = try read(peer); updateStatus() }
         catch { status = (error as? LocalizedError)?.errorDescription ?? "计数记录加载失败；发送保持锁定。" }
         do {
-            if let stored = try readLegacy(peer) {
+            if let stored = try readLegacy(peer.uuidString) {
                 legacyCached = stored.value
                 legacyNeedsReview = stored.recovery
                 legacyReady = !stored.recovery
