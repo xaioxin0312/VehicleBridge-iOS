@@ -1004,6 +1004,26 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         }
         pass("backend save failure stops authorization/material progression")
         do {
+            let transport = MockTransport([
+                .json("{\"code\":9001,\"message\":\"已在其他手表设备登录，如需登录当前手表，请重新扫码登录\"}")
+            ], session: session)
+            let box = SessionBox(session)
+            let store = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) }, clear: { box.set(nil) })
+            let client = OfficialCloudAuthorizer(transport: transport, clock: FastClock(), codec: PlainOuter(), sessionStore: store)
+            do {
+                _ = try await client.fetchVehicleStatus(authorizationID: session.id, maximumPolls: 1)
+                throw Failure(message: "expected business:9001 failure")
+            } catch let issue as OfficialCloudIssue {
+                try expect(issue.category == "business:9001", "cloud code 9001")
+                try expect(issue.telemetryHint == .authorization, "9001 classified as authorization")
+                try expect(issue.isCloudSessionSuperseded, "9001 marks session superseded")
+                await client.invalidateSessionAfterCloudConflict(issue, authorizationID: session.id)
+            }
+            try expect(box.get() == nil, "9001 clears stored session but keeps no stale identity")
+            pass("9001 conflict clears the superseded cloud session")
+        }
+
+        do {
             // Official Android flow: createQrCode uses bodyWatchInfo; query/getToken use bodyParams
             // with only uuid. The watch identity literals are WATCH/byd/WATCH, not local iPhone values.
             let tokenKey = Data(repeating: 2, count: 32).base64EncodedString()

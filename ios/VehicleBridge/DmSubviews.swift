@@ -378,14 +378,20 @@ struct DmCarKeyView: View {
             silentRefreshActive = false
             refreshStoredSessionState()
         case .issue(let issue):
-            let terminal = issue.category == "authorizationExpired"
+            let superseded = issue.isCloudSessionSuperseded || issue.category == "cloudSessionSuperseded"
+            let terminal = superseded
+                || issue.category == "authorizationExpired"
                 || issue.category == "noStoredSession"
                 || issue.category == "authorizationBusy"
                 || issue.stage == "session"
                 || issue.stage == "loadSession"
                 || issue.stage == "silentRefresh"
             if terminal {
-                authError = "授权失败：\(issue.stage) / \(issue.category)"
+                if superseded {
+                    authError = "云端已在其他手表设备登录，本机会话已失效。请重新扫码授权。"
+                } else {
+                    authError = "授权失败：\(issue.stage) / \(issue.category)"
+                }
                 if !sessionPersistenceWarning { authWarning = nil }
                 currentQR = nil
                 authorizing = false

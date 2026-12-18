@@ -101,7 +101,9 @@ struct DmVehicleView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     if !hasData {
-                        if cloudSummary?.hasToken == true {
+                        if cloudConsoleExpired {
+                            cloudExpiredCard
+                        } else if cloudSummary?.hasToken == true {
                             cloudPendingCard
                         } else {
                             emptyCard
@@ -239,6 +241,22 @@ struct DmVehicleView: View {
                 .offset(x: 0, y: -18)
         }
         .padding(.top, 20)
+    }
+
+    private var cloudConsoleExpired: Bool {
+        cloudDataStatus.contains("其他手表设备登录") || cloudStatus.contains("其他手表设备登录")
+    }
+
+    private var cloudExpiredCard: some View {
+        DmCardBox(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("云端授权已失效").font(DmFont.body(.bold)).foregroundColor(t.warning)
+                Text("云端已在其他手表设备登录，本机旧会话与车况已清除。请重新用厂家官方 App 扫码，授权后再读取车辆数据。")
+                    .font(DmFont.caption()).foregroundColor(t.textSecondary)
+                Button("重新扫码授权") { showCarKey = true }
+                    .buttonStyle(DmPrimaryButtonStyle(height: 42))
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.top, 10).padding(.bottom, 10)
     }
 
     private var expiredBar: some View {
@@ -776,6 +794,21 @@ struct DmVehicleView: View {
                       cloudSummary?.authorizationID == refreshed.authorizationID,
                       cloudSummary?.association == refreshed.association else { return }
                 let issue = (error as? OfficialCloudIssue) ?? .sanitized(error, stage: "vehicleTelemetry")
+                if issue.isCloudSessionSuperseded {
+                    if let current = cloudSummary {
+                        await cloudClient.invalidateSessionAfterCloudConflict(issue, authorizationID: current.authorizationID)
+                    }
+                    interruptCloudTask()
+                    cloudTelemetry = nil
+                    cloudSummary = nil
+                    cloudAction = nil
+                    cloudMenu = nil
+                    lastCloudResult = nil
+                    reportOrigin = ""
+                    cloudDataStatus = "云端已在其他手表设备登录，本机会话已失效。请重新扫码授权后再读取车况。"
+                    cloudStatus = cloudDataStatus
+                    return
+                }
                 var fallbackNotes: [String] = []
                 if issue.telemetryHint == .noVehicleData {
                     let stage = issue.round.map { "车况结果第 \($0) 次轮询" }

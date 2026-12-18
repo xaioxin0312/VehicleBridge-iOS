@@ -253,6 +253,15 @@ public actor OfficialCloudAuthorizer {
         (try? sessionLoader()) != nil
     }
 
+    /// Android WatchQrService.clearSession(): cloud 9001 means another watch logging
+    /// in superseded this credential. Clear the local session so old telemetry can't
+    /// look like current vehicle data. Staged BLE material/device binding remain intact.
+    public func invalidateSessionAfterCloudConflict(_ issue: OfficialCloudIssue, authorizationID: UUID) {
+        guard issue.isCloudSessionSuperseded else { return }
+        guard let current = try? sessionLoader(), current.id == authorizationID else { return }
+        clearStoredSession()
+    }
+
     /// 清除本机保存的云登录态；不触碰已暂存的蓝牙材料或设备绑定。
     public func clearStoredSession() {
         operationGeneration &+= 1
@@ -441,6 +450,11 @@ public actor OfficialCloudAuthorizer {
             onEvent(.materialReady(material))
         } catch {
             guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+            if let issue = error as? OfficialCloudIssue, issue.isCloudSessionSuperseded {
+                clearStoredSession()
+                onEvent(.issue(OfficialCloudIssue(stage: "refreshMaterials", category: "cloudSessionSuperseded")))
+                return
+            }
             guard (try? sessionStore.isCurrent(persistedSnapshot)) == true else { onEvent(.cancelled); return }
             onEvent(.materialUnavailable(OfficialCloudMaterialReport(
                 session: session,

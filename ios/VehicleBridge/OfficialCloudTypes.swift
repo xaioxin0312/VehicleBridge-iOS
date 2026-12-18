@@ -119,7 +119,7 @@ public struct OfficialCloudIssue: Error, Sendable, Equatable {
             func contains(_ phrases: [String]) -> Bool { phrases.contains { text.contains($0) } }
             if text.isEmpty { self = .absent }
             else if contains(["频繁", "限流", "次数上限", "too many requests", "rate limit"]) { self = .throttled }
-            else if contains(["登录失效", "登录过期", "重新登录", "授权过期", "无权限", "未授权", "无权访问", "token失效", "token expired", "unauthorized"]) { self = .authorization }
+            else if contains(["登录失效", "登录过期", "重新登录", "授权过期", "无权限", "未授权", "无权访问", "token失效", "token expired", "unauthorized", "其他手表设备登录", "其他设备登录", "已在其他手表"]) { self = .authorization }
             else if contains(["参数错误", "参数异常", "参数不正确", "无效参数", "invalid parameter"]) { self = .parameters }
             else if contains(["车辆离线", "车辆不在线", "vehicle offline"]) { self = .offline }
             else if contains(["暂无车况数据", "暂无车辆数据", "暂无车况", "no vehicle data", "no telemetry data"]) { self = .noVehicleData }
@@ -140,6 +140,8 @@ public struct OfficialCloudIssue: Error, Sendable, Equatable {
         self.telemetryHint = telemetryHint; self.telemetryLayer = telemetryLayer
         self.serverText = serverText
     }
+    /// Cloud 9001 means a newer watch login superseded this credential.
+    public var isCloudSessionSuperseded: Bool { category == "business:9001" }
     /// 从响应里抽取可直接展示的服务端说明，去掉控制字符并限制长度。
     public static func diagnosisText(_ response: OfficialCloudObject) -> String? {
         let keys = ["message", "msg", "errorMessage", "errorMsg", "errorCode", "detail", "desc"]
