@@ -1,38 +1,46 @@
 # 双端功能状态与云打包前验收
 
-更新：2026-12-11。目标为 iOS 版迪联管家与精简车机 APK。目标车辆：2021 款宋 PLUS DM-i，原厂离线蓝牙钥匙已开通。架构及原始证据见 [双端架构](<DUAL-APP-ARCHITECTURE.md>)。
+更新：2026-12-18。目标为 iOS 版迪联管家与精简车机 APK。目标车辆：2021 款宋 PLUS DM-i，原厂离线蓝牙钥匙已开通。架构及原始证据见 [双端架构](<DUAL-APP-ARCHITECTURE.md>)。
 
 ## 关键事实
 
 - 官方授权二维码由**手机迪联管家显示，比亚迪官方 App 扫描并确认**。同次会话用于官方云车况、云远控和蓝牙材料获取。
 - 车机 MQTT 配置二维码由车机显示、手机导入，与官方授权分别处理。
 - 最终手机产品为原生 iOS；现有 Android 手机诊断模块用于分析和车辆联调。
-- 车机模块当前为 1.1.0 / code 2；iOS 源码为 0.2.0 / build 2；Android 诊断 Gradle 仍为 0.1.0 / code 1。版本声明、历史 APK 与当前源码分别核对。
+- 车机模块当前为 1.1.0 / code 2；iOS 应用版本为 0.3.2 / build 14；Android 诊断 Gradle 仍为 0.1.0 / code 1。
 
-## 2026-12-11 接续修复记录
+## 2026-12-18 接续修复记录
 
-- iOS 工程补齐 13 个源文件引用（云服务基础、局域网、Legacy/KA、官方 BLE 材料），`check_structure` 由「missing 13」转为 30 个源成员全通过；局域网页面接入概览入口。
-- 修复 `OfficialCloudTypes.swift` 中 `utsname.machine` 的闭包内重叠读写隐患。
-- 收紧车机 `HeadUnitSnapshot` envelope：source 仅接受 `byd|demo`，timestamp 上限 253402300799999，metrics/raw/diagnostics 类型错误拒绝。
-- `tools/headunit-pairing/run.ps1 -CompileAndroid` 补入 `LocalTcpFrames`/`LocalHeadUnitLink`，窄 Android 编译恢复为当前源码证据。
-- 本机离线基线：LAN 25/25；MQTT 配对 155/136 断言；OEM fixture 537/573 断言；全部通过。全量 `assembleDebug lintDebug` 已成功：debug APK `app/build/outputs/apk/debug/app-debug.apk`，lint 0 error。构建链修正：zxing 改本地 jar、`MainActivity` 两个硬编码 `setId` 改 `View.generateViewId()`。
+- iOS 新增 `VehicleLegacyCodec`，复用 `LegacyKeyCore`/`LegacyKeyProtocol.c` 接入 Legacy/KA 的唤醒、版本、KA、用户/密码、认证与控制回执状态机。
+- Legacy KA 参数改为每次会话安全随机生成两个不同 16 位素数和指数，不再使用离线测试常量 101/307/19。
+- Keychain 增加 `SKL1` Legacy 凭据记录，保存 11 位 UID 与 14 字节派生密码；与原有 `SKB1` DK 记录分开，连接时校验钥匙族与目标协议一致。
+- Legacy 控制序号使用独立持久事务记录，写前消费并保留待现场核对状态；不混用 DK counter。
+- 数字钥匙页增加云端 DK 的 keyNumber 输入和绑定按钮、云端 Legacy 绑定按钮；钥匙页增加 Legacy 目标配置自动生成入口。
+- `Info.plist` 增加 `bluetooth-central` 后台模式；BLE central 使用恢复标识并在启动时按历史使用情况创建；实现 `willRestoreState` 并撤销恢复连接，不沿用认证；进入后台仅保留已认证且空闲的连接接收通知，不扫描、不认证、不发命令。
+- DK `0x3D` 状态帧现在从 `VehicleVerifiedCodec` 完整传经 `SKBLEManager.vehicleStatusObservation`/`onVehicleStatus` 到模型和界面，显示门盖、门锁、原始档位值和观测年龄；Legacy/KA 不再复用 DK 的 `0x3D` 解析器。`SKCoordinator` 增加新鲜状态门禁辅助函数，但 `automationSendEnabled` 仍为 `NO`，自动发送未启用。
+- 新增 CN 账号密码登录链源码：`BydWbsk`（白盒分块/CBC/信封）、`BydHash`/`BydAES`/`BydLoginCrypto`（MD5/SHA1 混合签名、双 MD5 密码密钥、AES-256-CBC）、`BydAccountLogin`（与原版同顺序构造登录内层/外层 JSON、签名、checkcode、解析响应）以及 `BydAccountLoginClient`（单次 `/app/auth/login` POST 与签名 token 请求外壳）。用户页新增 `DmAccountLoginView`，只在点击时提交，不保存账号密码。
+- 云端空调继续采用已恢复的 `WatchCloud.remoteControl` 契约（`timeSpan=1`）；`BydCar.acParams` 的 20 分钟默认/循环模式/预约属于账号密码 SDK 的另一条路径，暂未合并进现有扫码云控制界面。
+- 云端车辆标题摘要现在同时过滤纯数字品牌值，防止旧会话将车型卡片显示为“2”；空调卡片移除未接线的 10/15/20/25 分钟按钮，明确提示运行时长暂不支持自定义。`totalMileage` 与 `hevMileage` 仍独立展示；在缺少原始回包证据时，不把 `0` 当作缺失值改写。
+- 2026-12-18 离线回归：Swift 全量语法解析通过；`tools/legacy-key-core/test_core` 2548 断言、C 协议 992851 断言、自动化 44 测试 236564 检查、裁剪策略 97 检查、预览 33 检查、官方云端契约 36 组、BydWbsk 12 组向量、登录请求/响应向量、登录客户端 Mock 均通过。均为 Linux 源码级离线验证，不含 iPhone 真机或实车验证。
 
 ## 功能清单
 
 | 功能 | 已恢复或已实现 | 当前验证范围 | 后续完成项 |
 | --- | --- | --- | --- |
-| 官方 App 扫码授权 | 手机出码、轮询、Token、材料与会话保存的原路径已恢复 | DEX 字节码与 UI 文案；加密有限离线向量 | 可移植完整外层包装、iOS 授权页面与状态机、真实会话 |
-| 官方云车况 | 共享会话恢复、查询与结果接口已恢复 | 静态调用路径 | iOS 请求与轮询、会话失效、账号/车型实测 |
-| 官方云远控 | 唤醒、控制密码、请求序列、命令和结果轮询已恢复 | 原动作映射与调用路径；权限尚待真实核实 | iOS 端实现和车辆结果验证 |
+| 官方 App 扫码授权 | 手机出码、轮询、Token、材料与会话保存的原路径已恢复；iOS 授权、Token 与材料获取已实现 | DEX 字节码与 UI 文案；离线契约 35 组通过；加密有限离线向量 | 真实会话、真实 App 扫码与账号/车型验收 |
+| 账号密码登录（CN） | 登录内层/外层请求、双 MD5 AES、SHA1 混合签名、checkcode、Wbsk 信封、响应 token 解析、单次 POST 客户端与用户页入口已实现 | BydWbsk 12 组离线向量；登录请求/响应向量；客户端 Mock URL/请求头/信封/响应解析 | 接入真实 `/app/auth/login`、后续车辆列表/蓝牙钥匙材料同步与真实服务端兼容性验收 |
+| 官方云车况 | 共享会话恢复、查询与结果接口已恢复；iOS 请求与轮询已实现 | 离线契约 35 组通过 | 真实账号/车型实测 |
+| 官方云远控 | 唤醒、控制密码、请求序列、命令和结果轮询已恢复；iOS 远控实现已接入 | 原动作映射与调用路径；离线契约；空调参数保持 `WatchCloud` 固定 `timeSpan=1` | 权限与车辆真实结果验证；账号 SDK 的预约/循环参数暂未并入 |
 | 精简车机 OEM 采集 | BYDAutoManager 反射读取；补齐 SOC、门窗、轮胎与空调字段 | 生产 adapter 的 fixture 与车机模块构建分别记录 | 实际车机 OEM 权限、运行时 ID/车型、单位校准 |
-| 原四类车况兼容 | 能量、车辆、车速、空调的原始标题/JSON 已恢复；iOS 解析与聚合修正中 | 原 builder、parser 与样例对照；Swift 原生测试待执行 | Xcode 编译、真实双端消息 |
+| 原四类车况兼容 | 能量、车辆、车速、空调的原始标题/JSON 已恢复；iOS 解析与聚合已实现 | 原 builder、parser 与样例对照；Swift 原生测试待执行 | Xcode 编译、真实双端消息 |
 | 车机配对二维码 | 加密导入器、字段与主题方向已恢复；精简端 PairingConfig/PairingQr 已实现 | 静态手机导入与运行配置；生产配对/QR 2900 字节解码回环通过 | 精简端生成、iOS 扫描/导入与连接状态 |
 | 手机与车机双向 MQTT | 原收发主题反转、订阅和目标命令格式已确认；精简端双向订阅/回执已实现 | 生产发布器回环 155 断言通过，实际双端尚待验证 | SUBSCRIBE/PUBLISH 两端接通、目标路由、命令响应 |
 | 局域网通信 | UDP 端口和 TCP 方向已确认；手机 TCP 监听 5366、车机主动连接，UDP 手机收 19321/车机收 19323 | JVM loopback 25/25 通过；iOS Network 实现已入工程并接入概览入口 | iOS 原生编译、局域网权限、休眠与重连、真实手机收包 |
 | BLE 诊断 | 手选设备、只读 GATT 结构、JSON 导出 | 既有 Android 构建与 iOS 源码/工程检查 | iPhone/Android 真机、实际车辆目标确认 |
-| DK 本地钥匙 | 严格 DK 核心、写前 counter/pending、手动认证/单次控制的软件路径 | 历史离线向量与状态机；实际 iOS runtime 待测 | 接通官方材料来源、真实认证、计数同步和实际门锁 |
-| Legacy/KA 钥匙 | 原材料字段和协议识别路径已恢复 | 静态证据 | 完整平台实现与车辆验证 |
-| 靠近/离开设置 | 双阈值、稳定窗口、冷却、暂停/恢复和预览 | 历史合成场景与当前源码检查 | 真实锁态/门盖/停车条件、后台与自动执行接入 |
+| DK 本地钥匙 | 严格 DK 核心、写前 counter/pending、手动认证/单次控制的软件路径；云端 keyNumber 绑定入口已接通；`0x3D` 状态观测可显示 | 历史离线向量与状态机；C 协议 992851 断言 | Xcode 编译、真实认证、计数同步和实际门锁 |
+| Legacy/KA 钥匙 | Swift adapter、Keychain `SKL1`、BLE 状态机、独立序号事务、随机 KA 参数、云材料绑定和目标自动生成均已接入 | 离线 C 核心 2548 断言、Swift 语法解析、云端契约 35 组 | Xcode 编译、iPhone 真机握手、实车控制验证；实车行为待验收 |
+| 后台 BLE | `bluetooth-central`、恢复标识、`willRestoreState`、已认证空闲连接通知后台保留 | Swift 语法与 plist 结构检查 | Xcode 真机后台切换、被系统回收/重新拉起验证 |
+| 靠近/离开设置 | 双阈值、稳定窗口、冷却、暂停/恢复和预览已实现；车辆状态帧可显示门盖/门锁/原始档位值 | C 自动化 44 测试 236564 检查、策略 97 检查、预览 33 检查 | 真实锁态/门盖/停车条件、命令事务关联与自动执行接入；iOS 自动发送仍关闭 |
 | 事件与执行记录 | 协议 ACK、未知结果、计数记录与现场核对分别表示 | 既有状态机和源码审查 | 与云/车机/BLE 的新车况关联、真实操作验收 |
 | iOS 编译与安装 | Xcode 源码工程 | Windows 仅作源码和工程结构检查 | Mac/Xcode 编译、签名、iPhone 安装 |
 | 云打包 | 尚未启动 | 无云构建记录 | 用户要求的功能和设备验收完成后执行 |

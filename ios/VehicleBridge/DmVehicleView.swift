@@ -18,7 +18,6 @@ struct DmVehicleView: View {
     @AppStorage("dm.confirmControl") private var confirmControl = false
     @State private var confirmCommand: VehicleKeyCommand?
     @State private var acTemp: Double = 24
-    @State private var acDuration = 20
 
     @State private var showHud = false
     @State private var cloudClient = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
@@ -411,7 +410,7 @@ struct DmVehicleView: View {
                     Spacer()
                     Text(acStateText).font(DmFont.micro()).foregroundColor(t.textSecondary)
                 }
-                Text("目标温度；运行时长待确认").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                Text("目标温度；运行时长暂不支持自定义").font(DmFont.micro()).foregroundColor(t.textTertiary)
                 HStack(spacing: 8) {
                     Image(systemName: "snowflake").foregroundColor(t.accent)
                     Text(displayTemp).font(.system(size: 26, weight: .bold)).foregroundColor(t.textPrimary)
@@ -429,19 +428,6 @@ struct DmVehicleView: View {
                             .frame(height: 4)
                     }
                 }
-                HStack(spacing: 8) {
-                    ForEach([10, 15, 20, 25], id: \.self) { d in
-                        Button("\(d)分") { acDuration = d }
-                            .font(DmFont.caption())
-                            .foregroundColor(acDuration == d ? t.accentText : t.textSecondary)
-                            .frame(maxWidth: .infinity).frame(height: 28)
-                            .background(acDuration == d ? t.accentSoft : t.surfaceSunken)
-                            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                            .overlay(RoundedRectangle(cornerRadius: DmRadius.sm)
-                                .strokeBorder(acDuration == d ? t.accent : .clear, lineWidth: 1))
-                    }
-                }.disabled(true).opacity(0.5)
-                Text("时长设置待接入").font(DmFont.micro()).foregroundColor(t.textTertiary)
                 HStack(spacing: 8) {
                     cycleChip("内循环", active: snapshot.acCycleMode == 1)
                     cycleChip("前除霜", active: snapshot.acFrontDefrost == 1)

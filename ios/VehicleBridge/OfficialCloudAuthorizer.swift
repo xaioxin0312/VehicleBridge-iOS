@@ -479,7 +479,7 @@ public actor OfficialCloudAuthorizer {
             maskedVIN: masked, model: displayableModel(session.vehicle.model, vin: vin),
             alias: displayableModel(session.vehicle.alias, vin: vin),
             plate: session.vehicle.plate, energyType: session.vehicle.energyType,
-            vehicleBrand: session.vehicleBrand ?? "")
+            vehicleBrand: displayableModel(session.vehicleBrand ?? "", vin: vin))
     }
 
     /// Read cloud telemetry without requiring the command-only account identifier or password.

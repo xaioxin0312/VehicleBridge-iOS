@@ -282,6 +282,12 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             let client = authorizer(transport, box)
             let summary = try await client.storedSessionSummary()!
             try expect(summary.hasToken && summary.hasCloudPassword && summary.maskedVIN != session.resolvedVIN && summary.model == "Model", "summary")
+            var malformedIdentity = session
+            malformedIdentity.vehicle = OfficialCloudVehicle(vin: session.resolvedVIN, autoType: "type", energyType: "energy", tboxVersion: "tbox", airType: "3", model: "2", alias: "2")
+            malformedIdentity.vehicleBrand = "2"
+            let malformedSummary = try await authorizer(MockTransport([], session: malformedIdentity), SessionBox(malformedIdentity)).storedSessionSummary()!
+            try expect(malformedSummary.model.isEmpty && malformedSummary.alias.isEmpty && malformedSummary.vehicleBrand.isEmpty, "numeric identity fields are suppressed")
+            pass("invalid numeric vehicle identity fields are suppressed")
             let result = try await submit(client, session)
             try expect(result.protocolState == .confirmedByProtocol && result.physicalState == .notObserved && result.polls == 2, "protocol/physical split")
             try expect(result.rawReceipt == "\"res\":2" && !(result.rawReceipt ?? "").contains("secret"), "receipt redaction")
