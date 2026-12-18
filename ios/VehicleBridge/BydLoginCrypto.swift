@@ -32,6 +32,19 @@ enum BydLoginCrypto {
     }
 
 #if canImport(CommonCrypto)
+    /// AES-256-CBC/PKCS7 with zero IV, matching BydCrypto.aesEncryptHex/aesDecryptUtf8.
+    static func aes256CbcEncryptHex(_ plaintext: String, keyHex: String) throws -> String {
+        let output = try aes(Data(plaintext.utf8), key: try aesKey(keyHex), operation: CCOperation(kCCEncrypt))
+        return hex(Array(output))
+    }
+
+    static func aes256CbcDecryptHex(_ cipherHex: String, keyHex: String) throws -> String {
+        guard let data = BydWbsk.hexData(cipherHex), data.count % 16 == 0 else { throw BydWbskError.invalidHex }
+        let output = try aes(data, key: try aesKey(keyHex), operation: CCOperation(kCCDecrypt))
+        guard let text = String(data: output, encoding: .utf8) else { throw BydWbskError.cryptoFailed }
+        return text
+    }
+
     private static func aes(_ input: Data, key: Data, operation: CCOperation) throws -> Data {
         let iv = Data(repeating: 0, count: 16)
         var out = Data(count: input.count + 32)
