@@ -291,6 +291,15 @@ struct DmVehicleView: View {
                         Spacer(minLength: 0)
                     }.padding(.top, 4)
                 }
+                if snapshot.locked != nil || snapshot.windowLf != nil || snapshot.windowRf != nil
+                    || snapshot.windowLr != nil || snapshot.windowRr != nil || snapshot.windowMoon != nil {
+                    HStack(spacing: 6) {
+                        DmChip(text: "门锁 · \(snapshot.lockSummary)", fg: snapshot.locked == true ? t.success : t.textSecondary,
+                               bg: snapshot.locked == true ? t.successSoft : t.surfaceSunken, height: 26)
+                        DmChip(text: "车窗 · \(snapshot.windowsSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                        DmChip(text: "天窗 · \(snapshot.moonroofSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                    }.padding(.top, 8)
+                }
             }
         }.padding(.bottom, 10)
     }
@@ -630,7 +639,16 @@ struct DmVehicleView: View {
 
     private func reloadCloudSummary() async {
         do {
-            let refreshed = try await cloudClient.storedSessionSummary()
+            var refreshed = try await cloudClient.storedSessionSummary()
+            if let current = refreshed, current.hasToken,
+               current.model.isEmpty || current.plate.isEmpty || current.association == nil {
+                do {
+                    refreshed = try await cloudClient.refreshVehicleIdentity(authorizationID: current.authorizationID)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    cloudDataStatus = "车型/车牌资料暂未补齐：\((error as? OfficialCloudIssue)?.category ?? "vehicleInfo")"
+                }
+            }
             guard !Task.isCancelled else { return }
             let identityChanged = cloudSummary?.authorizationID != refreshed?.authorizationID
                 || cloudSummary?.association != refreshed?.association

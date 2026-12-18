@@ -7,7 +7,7 @@
 - 官方授权二维码由**手机迪联管家显示，比亚迪官方 App 扫描并确认**。同次会话用于官方云车况、云远控和蓝牙材料获取。
 - 车机 MQTT 配置二维码由车机显示、手机导入，与官方授权分别处理。
 - 最终手机产品为原生 iOS；现有 Android 手机诊断模块用于分析和车辆联调。
-- 车机模块当前为 1.1.0 / code 2；iOS 应用版本为 0.3.2 / build 14；Android 诊断 Gradle 仍为 0.1.0 / code 1。
+- 车机模块当前为 1.1.0 / code 2；iOS 应用版本为 0.3.2 / build 15；Android 诊断 Gradle 仍为 0.1.0 / code 1。
 
 ## 2026-12-18 接续修复记录
 
@@ -20,8 +20,9 @@
 - DK `0x3D` 状态帧现在从 `VehicleVerifiedCodec` 完整传经 `SKBLEManager.vehicleStatusObservation`/`onVehicleStatus` 到模型和界面，显示门盖、门锁、原始档位值和观测年龄；Legacy/KA 不再复用 DK 的 `0x3D` 解析器。`SKCoordinator` 增加新鲜状态门禁辅助函数，但 `automationSendEnabled` 仍为 `NO`，自动发送未启用。
 - 新增 CN 账号密码登录链源码：`BydWbsk`（白盒分块/CBC/信封）、`BydHash`/`BydAES`/`BydLoginCrypto`（MD5/SHA1 混合签名、双 MD5 密码密钥、AES-256-CBC）、`BydAccountLogin`（与原版同顺序构造登录内层/外层 JSON、签名、checkcode、解析响应）以及 `BydAccountLoginClient`（单次 `/app/auth/login` POST 与签名 token 请求外壳）。用户页新增 `DmAccountLoginView`，只在点击时提交，不保存账号密码。
 - 云端空调继续采用已恢复的 `WatchCloud.remoteControl` 契约（`timeSpan=1`）；`BydCar.acParams` 的 20 分钟默认/循环模式/预约属于账号密码 SDK 的另一条路径，暂未合并进现有扫码云控制界面。
-- 云端车辆标题摘要现在同时过滤纯数字品牌值，防止旧会话将车型卡片显示为“2”；空调卡片移除未接线的 10/15/20/25 分钟按钮，明确提示运行时长暂不支持自定义。`totalMileage` 与 `hevMileage` 仍独立展示；在缺少原始回包证据时，不把 `0` 当作缺失值改写。
-- 2026-12-18 离线回归：Swift 全量语法解析通过；`tools/legacy-key-core/test_core` 2548 断言、C 协议 992851 断言、自动化 44 测试 236564 检查、裁剪策略 97 检查、预览 33 检查、官方云端契约 36 组、BydWbsk 12 组向量、登录请求/响应向量、登录客户端 Mock 均通过。均为 Linux 源码级离线验证，不含 iPhone 真机或实车验证。
+- 2026-12-18 雷电模拟器实测 Android 迪联管家 `1.26.1208`：当前页面显示“宋PLUS DM-i”、车牌、纯电/油量/续航、总里程、HEV 里程、总能耗及门锁/车窗/车门状态；当实例处于离线缓存时，顶部明确标记“仅可查看最后上报数据”，报表近 30 天的耗电量、用油量、行驶里程、HEV 里程、综合电耗和综合油耗均显示 `--`。Android `EnergyCardView` 的主卡绑定字段为 `totalMile`、`hevMile`、`costInfo`，详情页另支持 `energyConsumption`/`totalConsumption` 等原始键；没有有效原始回包时，iOS 保持 `--`，不把缓存或 0 推断成实时值。
+- iOS 现按 Android `WatchCloud.brief` 的顺序，在车型/车牌缺失时补查 `vehicleInfo`，再回退 `watchBlueInfo`，覆盖 `autoPlate`、`plateNo`、`vehicleName`、`seriesName`、`autoType`、`vehicleBrand`、`brandName` 等候选键，并通过会话 CAS 保存；能量卡增加已知门锁、车窗、天窗摘要。
+- 2026-12-18 本轮离线回归：Swift 全量语法解析通过；官方云端契约 **37 组**、车辆字段回归 22 项通过。
 
 ## 功能清单
 
@@ -29,7 +30,7 @@
 | --- | --- | --- | --- |
 | 官方 App 扫码授权 | 手机出码、轮询、Token、材料与会话保存的原路径已恢复；iOS 授权、Token 与材料获取已实现 | DEX 字节码与 UI 文案；离线契约 35 组通过；加密有限离线向量 | 真实会话、真实 App 扫码与账号/车型验收 |
 | 账号密码登录（CN） | 登录内层/外层请求、双 MD5 AES、SHA1 混合签名、checkcode、Wbsk 信封、响应 token 解析、单次 POST 客户端与用户页入口已实现 | BydWbsk 12 组离线向量；登录请求/响应向量；客户端 Mock URL/请求头/信封/响应解析 | 接入真实 `/app/auth/login`、后续车辆列表/蓝牙钥匙材料同步与真实服务端兼容性验收 |
-| 官方云车况 | 共享会话恢复、查询与结果接口已恢复；iOS 请求与轮询已实现 | 离线契约 35 组通过 | 真实账号/车型实测 |
+| 官方云车况 | 共享会话恢复、查询与结果接口已恢复；iOS 请求与轮询已实现；Android 同源车型/车牌/品牌在摘要缺失时补查 `vehicleInfo`/`watchBlueInfo` 并 CAS 持久化 | 官方云端契约 37 组通过；雷电模拟器 Android 1.26.1208 离线缓存 UI 对照 | 真实账号/车型实测，观察实时状态刷新与缓存时效 |
 | 官方云远控 | 唤醒、控制密码、请求序列、命令和结果轮询已恢复；iOS 远控实现已接入 | 原动作映射与调用路径；离线契约；空调参数保持 `WatchCloud` 固定 `timeSpan=1` | 权限与车辆真实结果验证；账号 SDK 的预约/循环参数暂未并入 |
 | 精简车机 OEM 采集 | BYDAutoManager 反射读取；补齐 SOC、门窗、轮胎与空调字段 | 生产 adapter 的 fixture 与车机模块构建分别记录 | 实际车机 OEM 权限、运行时 ID/车型、单位校准 |
 | 原四类车况兼容 | 能量、车辆、车速、空调的原始标题/JSON 已恢复；iOS 解析与聚合已实现 | 原 builder、parser 与样例对照；Swift 原生测试待执行 | Xcode 编译、真实双端消息 |

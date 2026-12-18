@@ -278,6 +278,35 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
 
         do {
             let box = SessionBox(session)
+            let transport = MockTransport([.json("{\"code\":\"0\",\"vin\":\"TESTVIN1234567890\",\"autoPlate\":\"陕AF98214\",\"modelName\":\"宋PLUS DM-i\",\"vehicleBrand\":\"BYD\"}")], session: session)
+            let summary = try await authorizer(transport, box).refreshVehicleIdentity(authorizationID: session.id)
+            try expect(summary.model == "宋PLUS DM-i" && summary.plate == "陕AF98214" && summary.vehicleBrand == "BYD", "identity metadata refresh")
+            try expect(box.get()?.vehicle.model == "宋PLUS DM-i" && box.get()?.vehicle.plate == "陕AF98214", "identity metadata persisted")
+            pass("vehicleInfo identity refresh persists model/plate/brand through CAS")
+        }
+        do {
+            var fallbackSession = session
+            fallbackSession.vehicleBrand = nil
+            let box = SessionBox(fallbackSession)
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"vin\":\"TESTVIN1234567890\"}"),
+                .json("{\"code\":\"0\",\"vehicleBrand\":\"BYD\",\"plateNumber\":\"陕AF98214\",\"seriesName\":\"宋PLUS DM-i\"}")
+            ], session: fallbackSession)
+            let summary = try await authorizer(transport, box).refreshVehicleIdentity(authorizationID: fallbackSession.id)
+            try expect(summary.vehicleBrand == "BYD" && summary.plate == "陕AF98214", "watchBlueInfo fallback")
+            try expect(await transport.allRequests().count == 2, "vehicleInfo before watchBlueInfo")
+            pass("watchBlueInfo fills identity fields missing from vehicleInfo")
+        }
+        do {
+            let box = SessionBox(session)
+            let transport = MockTransport([.json("{\"code\":\"0\",\"vin\":\"TESTVIN1234567890\",\"autoPlate\":\"陕AF98214\",\"modelName\":\"宋PLUS DM-i\",\"vehicleBrand\":\"BYD\"}")], session: session)
+            let summary = try await authorizer(transport, box).refreshVehicleIdentity(authorizationID: session.id)
+            try expect(summary.model == "宋PLUS DM-i" && summary.plate == "陕AF98214" && summary.vehicleBrand == "BYD", "identity metadata refresh")
+            try expect(box.get()?.vehicle.model == "宋PLUS DM-i" && box.get()?.vehicle.plate == "陕AF98214", "identity metadata persisted")
+            pass("vehicleInfo identity refresh persists model/plate/brand through CAS")
+        }
+        do {
+            let box = SessionBox(session)
             let transport = MockTransport([trigger, awake, accepted, .encrypted("{\"res\":1}"), .encrypted("{\"res\":2,\"secret\":\"should-not-escape\"}")], session: session)
             let client = authorizer(transport, box)
             let summary = try await client.storedSessionSummary()!

@@ -465,6 +465,54 @@ public actor OfficialCloudAuthorizer {
 
     public func storedSessionSummary() throws -> OfficialCloudSessionSummary? {
         guard let session = try sessionLoader() else { return nil }
+        return makeSessionSummary(session)
+    }
+
+    /// Android lazily supplements plate/model from vehicleInfo, then watchBlueInfo.
+    /// Persist only through the session store's compare-and-save so an old request
+    /// cannot overwrite a newly authorized vehicle.
+    public func refreshVehicleIdentity(authorizationID: UUID) async throws -> OfficialCloudSessionSummary {
+        let baseline = try sessionStore.snapshot()
+        guard var session = baseline.session, session.id == authorizationID, session.isTokenReady else {
+            throw OfficialCloudError.staleAuthorization
+        }
+        try session.validate()
+        let generation = operationGeneration
+        let original = session
+        let vehicleInfo = try await fetchVehicleInfo(session: &session)
+        try checkIdentityRefresh(baseline, generation: generation)
+        if session.vehicle.model.isEmpty || session.vehicle.plate.isEmpty || (session.vehicleBrand ?? "").isEmpty {
+            let blueInfo = try await request(path: Path.watchBlueInfo, session: session, extra: [], mode: .login)
+            try checkIdentityRefresh(baseline, generation: generation)
+            let vin = session.resolvedVIN
+            if session.vehicle.plate.isEmpty,
+               let value = vehicleField(in: blueInfo,
+                   aliases: ["autoPlate", "plateNo", "plateNumber", "plate", "licensePlate", "auto_plate", "carPlate", "vehiclePlate", "carNumber"],
+                   rejectingEqual: vin) { session.vehicle.plate = value }
+            if session.vehicle.model.isEmpty, let value = vehicleModel(in: blueInfo, vin: vin) { session.vehicle.model = value }
+            if (session.vehicleBrand ?? "").isEmpty,
+               let value = vehicleField(in: blueInfo, aliases: ["vehicleBrand", "vehicle_brand", "brandFlag", "brand", "carBrand"], rejectingEqual: vin) {
+                session.vehicleBrand = value
+            }
+        }
+        try checkIdentityRefresh(baseline, generation: generation)
+        if session != original {
+            guard try sessionStore.compareAndSave(session, expected: baseline) != nil else {
+                throw OfficialCloudError.staleAuthorization
+            }
+        }
+        _ = vehicleInfo
+        return makeSessionSummary(session)
+    }
+
+    private func checkIdentityRefresh(_ baseline: OfficialCloudSessionStore.Snapshot, generation: UInt64) throws {
+        try Task.checkCancellation()
+        guard generation == operationGeneration, try sessionStore.isCurrent(baseline) else {
+            throw OfficialCloudError.staleAuthorization
+        }
+    }
+
+    private func makeSessionSummary(_ session: OfficialAuthorizationSession) -> OfficialCloudSessionSummary {
         let vin = session.resolvedVIN
         let masked = vin.count > 8 ? String(vin.prefix(3)) + "••••••••" + String(vin.suffix(4)) : String(repeating: "•", count: vin.count)
         let validated = session.vehicleAssociation.flatMap {
@@ -1183,7 +1231,7 @@ public actor OfficialCloudAuthorizer {
         if let value = vehicleField(in: obj, aliases: ["energyType"], rejectingEqual: vin, allowNumeric: true) { vehicle.energyType = value }
         if let value = vehicleField(in: obj, aliases: ["tboxVersion", "tBoxVersion"], rejectingEqual: vin, allowNumeric: true) { vehicle.tboxVersion = value }
         if let value = vehicleField(in: obj, aliases: ["airType"], rejectingEqual: vin) { vehicle.airType = value }
-        if let value = vehicleField(in: obj, aliases: ["plateNo", "plate", "licensePlate"], rejectingEqual: vin) { vehicle.plate = value }
+        if let value = vehicleField(in: obj, aliases: ["autoPlate", "plateNo", "plateNumber", "plate", "licensePlate", "auto_plate", "carPlate", "vehiclePlate", "carNumber"], rejectingEqual: vin) { vehicle.plate = value }
         if let value = vehicleModel(in: obj, vin: vin) { vehicle.model = value }
         if let value = vehicleField(in: obj, aliases: ["vehicleName", "alias", "nickName"], rejectingEqual: vin) { vehicle.alias = value }
         session.vehicle = vehicle
@@ -1199,7 +1247,7 @@ public actor OfficialCloudAuthorizer {
                   let vin = deepFirstString(in: obj, aliases: ["vin", "vehicleVin", "vehicleVIN", "frameNo", "vehicleNo"]) {
             session.objective = vin
         }
-        if let brand = deepFirstString(in: obj, aliases: ["vehicleBrand", "brand", "carBrand"]) {
+        if let brand = deepFirstString(in: obj, aliases: ["vehicleBrand", "vehicle_brand", "brandFlag", "brandName", "brand", "carBrand"]) {
             session.vehicleBrand = brand
         }
         return obj
@@ -1236,7 +1284,7 @@ public actor OfficialCloudAuthorizer {
 
     /// 车型不接受纯数字与 VIN 前缀式取值；命中这些形态时视为未识别，避免把 "2" 显示成车型。
     private func vehicleModel(in object: OfficialCloudObject, vin: String) -> String? {
-        for alias in ["autoTypeName", "displayModelName", "modelName", "vehicleModel", "carModel", "autoModel", "model"] {
+        for alias in ["modelName", "displayModelName", "vehicleName", "model", "model_name", "vehicleModel", "seriesName", "autoTypeName", "autoType", "carModel", "autoModel"] {
             guard let raw = deepFirstString(in: object, aliases: [alias]) else { continue }
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !value.isEmpty, value.count > 1, value.count <= 64 else { continue }
