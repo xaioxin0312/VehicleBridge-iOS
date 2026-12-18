@@ -44,8 +44,8 @@
 | 后台 BLE | `bluetooth-central`、恢复标识、`willRestoreState`、已认证空闲连接通知后台保留 | Swift 语法与 plist 结构检查 | Xcode 真机后台切换、被系统回收/重新拉起验证 |
 | 靠近/离开设置 | 双阈值、稳定窗口、冷却、暂停/恢复和预览已实现；车辆状态帧可显示门盖/门锁/原始档位值 | C 自动化 44 测试 236564 检查、策略 97 检查、预览 33 检查 | 真实锁态/门盖/停车条件、命令事务关联与自动执行接入；iOS 自动发送仍关闭 |
 | 事件与执行记录 | 协议 ACK、未知结果、计数记录与现场核对分别表示 | 既有状态机和源码审查 | 与云/车机/BLE 的新车况关联、真实操作验收 |
-| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50377021891`；build 15 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
-| 云打包 | 0.3.2 / build 15 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；SHA-256 `1550242a09a5e5365b5e4fb990d1f7347dac5586069fc6244113601c78bfdd80` | 配置签名材料后签名、iPhone 安装与车辆验证 |
+| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50381901092`；build 16 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
+| 云打包 | 0.3.2 / build 16 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；SHA-256 `2cf3cecb97f247bd348315a7f78f29bc315628c700acc4b22f338f45d7ce3f2c` | 配置签名材料后签名、iPhone 安装与车辆验证 |
 
 ## 完成标准
 
