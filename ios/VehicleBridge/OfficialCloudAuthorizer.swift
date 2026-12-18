@@ -625,12 +625,42 @@ public actor OfficialCloudAuthorizer {
             }
             return nil
         }
+        func boolean(_ aliases: [String]) -> Bool? {
+            for alias in aliases {
+                for raw in deepStrings(in: object, aliases: [alias]) {
+                    switch raw.lowercased() {
+                    case "true", "1": return true
+                    case "false", "0": return false
+                    default: continue
+                    }
+                }
+            }
+            return nil
+        }
+        func integer(_ aliases: [String]) -> Int? {
+            number(aliases).flatMap { Int(exactly: $0) }
+        }
+        func text(_ aliases: [String]) -> String? {
+            for alias in aliases {
+                for raw in deepStrings(in: object, aliases: [alias]) {
+                    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !value.isEmpty, value != "--", value.lowercased() != "null" { return value }
+                }
+            }
+            return nil
+        }
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
             elecPercent: number(["elecPercent"]),
             evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
             oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
             totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
-            receivedAtMilliseconds: clock.nowMilliseconds())
+            receivedAtMilliseconds: clock.nowMilliseconds(),
+            engineOn: boolean(["engineOn", "engineStatus", "engine_on"]),
+            locked: boolean(["locked"]),
+            windowsOpen: integer(["windowsOpen"]),
+            doorOpen: integer(["doorOpen"]),
+            charging: boolean(["charging", "chargeState"]),
+            consumption: text(["consumption", "totalConsumption", "totalConsumptionEn", "energyConsumption"]))
         guard telemetry.hasMeasurements else { return nil }
         if time > 0 { newestSnapshotSeconds = max(newestSnapshotSeconds ?? 0, time) }
         return telemetry

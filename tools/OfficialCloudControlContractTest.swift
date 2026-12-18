@@ -478,6 +478,20 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         }
         pass("summary readiness uses control prerequisites")
         do {
+            var mergedSession = session
+            mergedSession.cloudPassWord = nil
+            let box = SessionBox(mergedSession)
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"merged-serial\"}"),
+                .encrypted("{\"time\":1700000100,\"elecPercent\":82,\"totalMileage\":18342,\"hevMileage\":1250,\"engineOn\":false,\"locked\":true,\"windowsOpen\":0,\"doorOpen\":0,\"charging\":false,\"consumption\":\"(6.9度+3.3升)/百公里\"}")
+            ], session: mergedSession)
+            let telemetry = try await authorizer(transport, box).fetchVehicleStatus(authorizationID: mergedSession.id, maximumPolls: 1)
+            let decoded = try JSONDecoder().decode(OfficialCloudTelemetry.self, from: try JSONEncoder().encode(telemetry))
+            try expect(decoded.locked == true && decoded.engineOn == false && decoded.windowsOpen == 0
+                       && decoded.doorOpen == 0 && decoded.consumption == "(6.9度+3.3升)/百公里", "merged state cache round trip")
+            pass("Android merged state fields round trip through telemetry cache")
+        }
+        do {
             var telemetrySession = session
             telemetrySession.identifier = nil
             telemetrySession.cloudPassWord = nil
@@ -486,7 +500,7 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             let transport = MockTransport([
                 .json("{\"code\":\"0\",\"requestSerial\":\"telemetry-serial\"}"),
                 .encrypted("{\"time\":0}"),
-                .encrypted("{\"time\":1700000000,\"enduranceMileage\":600,\"elecPercent\":82,\"evEndurance\":420,\"oilPercent\":47,\"oilEndurance\":610,\"totalMileage\":18342,\"hevMileage\":1250}"),
+                .encrypted("{\"time\":1700000000,\"enduranceMileage\":600,\"elecPercent\":82,\"evEndurance\":420,\"oilPercent\":47,\"oilEndurance\":610,\"totalMileage\":18342,\"hevMileage\":1250,\"engineOn\":false,\"locked\":true,\"windowsOpen\":0,\"doorOpen\":0,\"charging\":false,\"consumption\":\"(6.9度+3.3升)/百公里\"}"),
             ], session: telemetrySession)
             let client = authorizer(transport, box)
             let summary = try await client.storedSessionSummary()!
@@ -498,6 +512,8 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             try expect(telemetry.elecPercent == 82 && telemetry.evEnduranceKm == 420, "electric percentage and endurance fallback")
             try expect(telemetry.oilPercent == 47 && telemetry.oilEnduranceKm == 610, "fuel percentage and endurance")
             try expect(telemetry.totalMileageKm == 18_342 && telemetry.hybridMileageKm == 1_250, "mileage fields")
+            try expect(telemetry.engineOn == false && telemetry.locked == true && telemetry.windowsOpen == 0 && telemetry.doorOpen == 0, "Android merged state fields")
+            try expect(telemetry.charging == false && telemetry.consumption == "(6.9度+3.3升)/百公里", "Android charging and consumption fields")
 
             let requests = await transport.allRequests()
             try expect(requests.map { $0.url!.lastPathComponent } == ["vehicleRealTimeRequest", "vehicleRealTimeResult", "vehicleRealTimeResult"], "telemetry trigger and zero-time retry paths")

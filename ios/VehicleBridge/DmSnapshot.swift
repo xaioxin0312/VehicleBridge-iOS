@@ -50,7 +50,7 @@ struct DmVehiclePresentation {
             "doorLock", "windowLf", "windowRf", "windowLr", "windowRr", "windowMoon",
             "lampAbs", "lampEps", "lampEsp", "lampSrs", "lampSvs"]
         let displayKeys = integerKeys.union(["socPct", "batteryRangeKm", "speedKph", "totalMileageKm", "fuelPct", "oilEnduranceKm", "hybridMileageKm",
-            "tempIn", "tempOut", "airTemp", "airWindLevel", "lfTyreP", "rfTyreP", "lbTyreP", "rbTyreP",
+            "tempIn", "tempOut", "airTemp", "airWindLevel", "lfTyreP", "rfTyreP", "lbTyreP", "rbTyreP", "engineOn", "charging", "consumption", "doorOpen", "windowsOpen",
             "locked", "lfTyreT", "rfTyreT", "lbTyreT", "rbTyreT"])
         var fields: [String: JSONValue] = [:]
         var dates: [String: Date] = [:]
@@ -68,11 +68,14 @@ struct DmVehiclePresentation {
                     // Prefer canonical spelling if both forms occur in one frame.
                     if aliases[rawKey] != nil, metrics[key] != nil { continue }
                     guard displayKeys.contains(key) else { continue }
-                    if key == "locked" {
+                    if key == "locked" || key == "engineOn" || key == "charging" {
                         guard case .bool = value else { continue }
+                    } else if key == "consumption" {
+                        guard case .string = value else { continue }
                     } else {
                         guard let number = value.number, number.isFinite else { continue }
                         if integerKeys.contains(key), Int(exactly: number) == nil { continue }
+                        if (key == "windowsOpen" || key == "doorOpen"), Int(exactly: number) == nil { continue }
                         // Android phone text treats negative moonroof values as unknown.
                         if key == "windowMoon", number < 0 { continue }
                     }
@@ -101,6 +104,11 @@ struct DmVehicleSnapshot {
     let fuelPct: Double?
     let fuelRangeKm: Double?
     let hybridMileageKm: Double?
+    let engineOn: Bool?
+    let charging: Bool?
+    let consumption: String?
+    let doorOpen: Int?
+    let windowsOpen: Int?
 
     let insideTempC: Double?
     let outsideTempC: Double?
@@ -137,12 +145,16 @@ struct DmVehicleSnapshot {
     let lampSvs: Int?
 
     var hasAny: Bool {
-        locked != nil || [soc, rangeKm, speedKph, totalMileageKm, fuelPct, fuelRangeKm, hybridMileageKm, insideTempC, outsideTempC,
-         acTempRaw, acWindLevel, tyreLf, tyreRf, tyreLb, tyreRb,
-         tyreLfT, tyreRfT, tyreLbT, tyreRbT].contains { $0 != nil }
-        || [acPowerState, acCycleMode, acFrontDefrost, acRearDefrost, doorLock,
-            windowLf, windowRf, windowLr, windowRr, windowMoon,
-            lampAbs, lampEps, lampEsp, lampSrs, lampSvs].contains { $0 != nil }
+        locked != nil || soc != nil || rangeKm != nil || speedKph != nil || totalMileageKm != nil
+            || fuelPct != nil || fuelRangeKm != nil || hybridMileageKm != nil
+            || insideTempC != nil || outsideTempC != nil || acTempRaw != nil || acWindLevel != nil
+            || tyreLf != nil || tyreRf != nil || tyreLb != nil || tyreRb != nil
+            || doorOpen != nil || windowsOpen != nil
+            || tyreLfT != nil || tyreRfT != nil || tyreLbT != nil || tyreRbT != nil
+            || acPowerState != nil || acCycleMode != nil || acFrontDefrost != nil || acRearDefrost != nil
+            || doorLock != nil || windowLf != nil || windowRf != nil || windowLr != nil || windowRr != nil || windowMoon != nil
+            || lampAbs != nil || lampEps != nil || lampEsp != nil || lampSrs != nil || lampSvs != nil
+            || engineOn != nil || charging != nil || consumption != nil
     }
     /// Android f2/l.Z fallback: all negative/missing is unknown; otherwise
     /// count strictly positive values. This does not prove all four are reported.
@@ -177,6 +189,7 @@ struct DmVehicleSnapshot {
 
     static let empty = DmVehicleSnapshot(
         soc: nil, rangeKm: nil, speedKph: nil, totalMileageKm: nil, fuelPct: nil, fuelRangeKm: nil, hybridMileageKm: nil,
+        engineOn: nil, charging: nil, consumption: nil, doorOpen: nil, windowsOpen: nil,
         insideTempC: nil, outsideTempC: nil, acPowerState: nil, acTempRaw: nil,
         acWindLevel: nil, acCycleMode: nil, acFrontDefrost: nil, acRearDefrost: nil,
         doorLock: nil, locked: nil, windowLf: nil, windowRf: nil, windowLr: nil, windowRr: nil, windowMoon: nil,
@@ -194,6 +207,9 @@ struct DmVehicleSnapshot {
             totalMileageKm: pick(totalMileageKm, newer.totalMileageKm),
             fuelPct: pick(fuelPct, newer.fuelPct), fuelRangeKm: pick(fuelRangeKm, newer.fuelRangeKm),
             hybridMileageKm: pick(hybridMileageKm, newer.hybridMileageKm),
+            engineOn: pick(engineOn, newer.engineOn), charging: pick(charging, newer.charging),
+            consumption: pick(consumption, newer.consumption),
+            doorOpen: pick(doorOpen, newer.doorOpen), windowsOpen: pick(windowsOpen, newer.windowsOpen),
             insideTempC: pick(insideTempC, newer.insideTempC),
             outsideTempC: pick(outsideTempC, newer.outsideTempC),
             acPowerState: pick(acPowerState, newer.acPowerState),
@@ -226,6 +242,10 @@ struct DmVehicleSnapshot {
             soc: n("socPct"), rangeKm: n("batteryRangeKm"), speedKph: n("speedKph"),
             totalMileageKm: n("totalMileageKm"), fuelPct: n("fuelPct"),
             fuelRangeKm: n("oilEnduranceKm"), hybridMileageKm: n("hybridMileageKm"),
+            engineOn: { if case .bool(let value) = state.metrics["engineOn"] { return value }; return nil }(),
+            charging: { if case .bool(let value) = state.metrics["charging"] { return value }; return nil }(),
+            consumption: { if case .string(let value) = state.metrics["consumption"] { return value }; return nil }(),
+            doorOpen: i("doorOpen"), windowsOpen: i("windowsOpen"),
             insideTempC: n("tempIn"), outsideTempC: n("tempOut"),
             acPowerState: i("airPowerState") ?? i("power"),
             acTempRaw: n("airTemp") ?? n("temp"),

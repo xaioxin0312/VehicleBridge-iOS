@@ -57,6 +57,18 @@ struct DmVehicleView: View {
         if let value = cloudTelemetry.totalMileageKm { metrics["totalMileageKm"] = .number(value) }
         if let value = cloudTelemetry.oilEnduranceKm { metrics["oilEnduranceKm"] = .number(value) }
         if let value = cloudTelemetry.hybridMileageKm { metrics["hybridMileageKm"] = .number(value) }
+        if let value = cloudTelemetry.totalMileageKm { metrics["mileage"] = .number(value) }
+        if let value = cloudTelemetry.hybridMileageKm { metrics["hevMileage"] = .number(value) }
+        if let value = cloudTelemetry.elecPercent { metrics["battery"] = .number(value) }
+        if let value = cloudTelemetry.evEnduranceKm { metrics["evRange"] = .number(value) }
+        if let value = cloudTelemetry.oilPercent { metrics["fuel"] = .number(value) }
+        if let value = cloudTelemetry.oilEnduranceKm { metrics["fuelRange"] = .number(value) }
+        if let value = cloudTelemetry.engineOn { metrics["engineOn"] = .bool(value) }
+        if let value = cloudTelemetry.locked { metrics["locked"] = .bool(value) }
+        if let value = cloudTelemetry.windowsOpen { metrics["windowsOpen"] = .number(Double(value)) }
+        if let value = cloudTelemetry.doorOpen { metrics["doorOpen"] = .number(Double(value)) }
+        if let value = cloudTelemetry.charging { metrics["charging"] = .bool(value) }
+        if let value = cloudTelemetry.consumption { metrics["consumption"] = .string(value) }
         return VehicleState(schema: "cloud/1", vehicleId: vin,
             timestamp: Double(cloudTelemetry.snapshotTimeSeconds), sequence: nil, source: "official-cloud",
             metrics: metrics, raw: [:], diagnostics: [], legacy: false)
@@ -291,17 +303,49 @@ struct DmVehicleView: View {
                         Spacer(minLength: 0)
                     }.padding(.top, 4)
                 }
+                if snapshottedConsumption != nil || snapshot.engineOn != nil || snapshot.charging != nil {
+                    HStack(spacing: 12) {
+                        if let consumption = snapshottedConsumption {
+                            smallMetric("总能耗", consumption)
+                        }
+                        if let engineOn = snapshot.engineOn {
+                            smallMetric("发动机", engineOn ? "已启动" : "已熄火")
+                        }
+                        if let charging = snapshot.charging {
+                            smallMetric("充电", charging ? "充电中" : "未充电")
+                        }
+                        Spacer(minLength: 0)
+                    }.padding(.top, 4)
+                }
                 if snapshot.locked != nil || snapshot.windowLf != nil || snapshot.windowRf != nil
-                    || snapshot.windowLr != nil || snapshot.windowRr != nil || snapshot.windowMoon != nil {
+                    || snapshot.windowLr != nil || snapshot.windowRr != nil || snapshot.windowMoon != nil
+                    || snapshot.doorOpen != nil || snapshot.windowsOpen != nil {
                     HStack(spacing: 6) {
-                        DmChip(text: "门锁 · \(snapshot.lockSummary)", fg: snapshot.locked == true ? t.success : t.textSecondary,
-                               bg: snapshot.locked == true ? t.successSoft : t.surfaceSunken, height: 26)
-                        DmChip(text: "车窗 · \(snapshot.windowsSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
-                        DmChip(text: "天窗 · \(snapshot.moonroofSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                        if snapshot.locked != nil {
+                            DmChip(text: "门锁 · \(snapshot.lockSummary)", fg: snapshot.locked == true ? t.success : t.textSecondary,
+                                   bg: snapshot.locked == true ? t.successSoft : t.surfaceSunken, height: 26)
+                        }
+                        if snapshot.windowsOpen != nil {
+                            DmChip(text: "车窗 · \(snapshot.windowsOpen == 0 ? "已关" : "开 \(snapshot.windowsOpen ?? 0) 扇")",
+                                   fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                        } else if snapshot.windowLf != nil || snapshot.windowRf != nil || snapshot.windowLr != nil || snapshot.windowRr != nil {
+                            DmChip(text: "车窗 · \(snapshot.windowsSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                        }
+                        if snapshot.doorOpen != nil {
+                            DmChip(text: "车门 · \(snapshot.doorOpen == 0 ? "已关" : "开 \(snapshot.doorOpen ?? 0) 扇")",
+                                   fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                        }
+                        if snapshot.windowMoon != nil {
+                            DmChip(text: "天窗 · \(snapshot.moonroofSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
+                        }
                     }.padding(.top, 8)
                 }
             }
         }.padding(.bottom, 10)
+    }
+    private var snapshottedConsumption: String? {
+        guard let value = snapshot.consumption?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty, value != "--" else { return nil }
+        return value
     }
     private var cloudDisplayTitle: String {
         guard let info = cloudSummary else { return "云端车辆" }
@@ -547,8 +591,15 @@ struct DmVehicleView: View {
                 if showDetail {
                     VStack(alignment: .leading, spacing: 6) {
                         detailRow("门锁", snapshot.lockSummary)
-                        detailRow("车窗", snapshot.windowsSummary)
+                        detailRow("车窗", snapshot.windowsOpen.map { $0 == 0 ? "已关" : "开 \($0) 扇" } ?? snapshot.windowsSummary)
+                        detailRow("车门", snapshot.doorOpen.map { $0 == 0 ? "已关" : "开 \($0) 扇" } ?? "--")
                         detailRow("天窗", snapshot.moonroofSummary)
+                        if let engineOn = snapshot.engineOn {
+                            detailRow("发动机", engineOn ? "已启动" : "已熄火")
+                        }
+                        if let charging = snapshot.charging {
+                            detailRow("充电", charging ? "充电中" : "未充电")
+                        }
                     }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)

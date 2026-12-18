@@ -421,16 +421,26 @@ public struct OfficialCloudTelemetry: Sendable, Equatable, Codable {
     public let oilEnduranceKm: Double?
     public let totalMileageKm: Double?
     public let hybridMileageKm: Double?
+    public let engineOn: Bool?
+    public let locked: Bool?
+    public let windowsOpen: Int?
+    public let doorOpen: Int?
+    public let charging: Bool?
+    public let consumption: String?
     public let receivedAtMilliseconds: Int64
 
     var hasMeasurements: Bool {
         elecPercent != nil || evEnduranceKm != nil || oilPercent != nil || oilEnduranceKm != nil
             || totalMileageKm != nil || hybridMileageKm != nil
+            || engineOn != nil || locked != nil || windowsOpen != nil || doorOpen != nil
+            || charging != nil || consumption != nil
     }
 
     public init(snapshotTimeSeconds: Int64, elecPercent: Double?, evEnduranceKm: Double?,
                 oilPercent: Double?, oilEnduranceKm: Double?, totalMileageKm: Double?,
-                hybridMileageKm: Double?, receivedAtMilliseconds: Int64) {
+                hybridMileageKm: Double?, receivedAtMilliseconds: Int64,
+                engineOn: Bool? = nil, locked: Bool? = nil, windowsOpen: Int? = nil,
+                doorOpen: Int? = nil, charging: Bool? = nil, consumption: String? = nil) {
         self.snapshotTimeSeconds = snapshotTimeSeconds
         self.elecPercent = elecPercent
         self.evEnduranceKm = evEnduranceKm
@@ -438,6 +448,36 @@ public struct OfficialCloudTelemetry: Sendable, Equatable, Codable {
         self.oilEnduranceKm = oilEnduranceKm
         self.totalMileageKm = totalMileageKm
         self.hybridMileageKm = hybridMileageKm
+        self.engineOn = engineOn
+        self.locked = locked
+        self.windowsOpen = windowsOpen
+        self.doorOpen = doorOpen
+        self.charging = charging
+        self.consumption = consumption
         self.receivedAtMilliseconds = receivedAtMilliseconds
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case snapshotTimeSeconds, elecPercent, evEnduranceKm, oilPercent, oilEnduranceKm
+        case totalMileageKm, hybridMileageKm, receivedAtMilliseconds
+        case engineOn, locked, windowsOpen, doorOpen, charging, consumption
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        snapshotTimeSeconds = try c.decodeIfPresent(Int64.self, forKey: .snapshotTimeSeconds) ?? 0
+        elecPercent = try c.decodeIfPresent(Double.self, forKey: .elecPercent)
+        evEnduranceKm = try c.decodeIfPresent(Double.self, forKey: .evEnduranceKm)
+        oilPercent = try c.decodeIfPresent(Double.self, forKey: .oilPercent)
+        oilEnduranceKm = try c.decodeIfPresent(Double.self, forKey: .oilEnduranceKm)
+        totalMileageKm = try c.decodeIfPresent(Double.self, forKey: .totalMileageKm)
+        hybridMileageKm = try c.decodeIfPresent(Double.self, forKey: .hybridMileageKm)
+        engineOn = try c.decodeIfPresent(Bool.self, forKey: .engineOn)
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked)
+        windowsOpen = try c.decodeIfPresent(Int.self, forKey: .windowsOpen)
+        doorOpen = try c.decodeIfPresent(Int.self, forKey: .doorOpen)
+        charging = try c.decodeIfPresent(Bool.self, forKey: .charging)
+        consumption = try c.decodeIfPresent(String.self, forKey: .consumption)
+        receivedAtMilliseconds = try c.decodeIfPresent(Int64.self, forKey: .receivedAtMilliseconds) ?? 0
     }
 }

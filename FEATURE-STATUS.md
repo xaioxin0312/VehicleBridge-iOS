@@ -7,7 +7,7 @@
 - 官方授权二维码由**手机迪联管家显示，比亚迪官方 App 扫描并确认**。同次会话用于官方云车况、云远控和蓝牙材料获取。
 - 车机 MQTT 配置二维码由车机显示、手机导入，与官方授权分别处理。
 - 最终手机产品为原生 iOS；现有 Android 手机诊断模块用于分析和车辆联调。
-- 车机模块当前为 1.1.0 / code 2；iOS 应用版本为 0.3.2 / build 15；Android 诊断 Gradle 仍为 0.1.0 / code 1。
+- 车机模块当前为 1.1.0 / code 2；iOS 应用版本为 0.3.2 / build 16；Android 诊断 Gradle 仍为 0.1.0 / code 1。
 
 ## 2026-12-18 接续修复记录
 
@@ -22,7 +22,8 @@
 - 云端空调继续采用已恢复的 `WatchCloud.remoteControl` 契约（`timeSpan=1`）；`BydCar.acParams` 的 20 分钟默认/循环模式/预约属于账号密码 SDK 的另一条路径，暂未合并进现有扫码云控制界面。
 - 2026-12-18 雷电模拟器实测 Android 迪联管家 `1.26.1208`：当前页面显示“宋PLUS DM-i”、车牌、纯电/油量/续航、总里程、HEV 里程、总能耗及门锁/车窗/车门状态；当实例处于离线缓存时，顶部明确标记“仅可查看最后上报数据”，报表近 30 天的耗电量、用油量、行驶里程、HEV 里程、综合电耗和综合油耗均显示 `--`。Android `EnergyCardView` 的主卡绑定字段为 `totalMile`、`hevMile`、`costInfo`，详情页另支持 `energyConsumption`/`totalConsumption` 等原始键；没有有效原始回包时，iOS 保持 `--`，不把缓存或 0 推断成实时值。
 - iOS 现按 Android `WatchCloud.brief` 的顺序，在车型/车牌缺失时补查 `vehicleInfo`，再回退 `watchBlueInfo`，覆盖 `autoPlate`、`plateNo`、`vehicleName`、`seriesName`、`autoType`、`vehicleBrand`、`brandName` 等候选键，并通过会话 CAS 保存；能量卡增加已知门锁、车窗、天窗摘要。
-- 2026-12-18 本轮离线回归：Swift 全量语法解析通过；官方云端契约 **37 组**、车辆字段回归 22 项通过。
+- iOS 继续同步 Android `dmqtt_live_last_v2` 的合并状态字段：云端车况可解析 `engineOn`、`locked`、`windowsOpen`、`doorOpen`、`charging` 和 `consumption`/`totalConsumption`；能量主卡展示总能耗、发动机/充电状态、门锁、车窗和车门摘要，车况详情同步显示这些字段。缓存编解码兼容新增字段。
+- 2026-12-19 本轮离线回归：Swift 全量语法解析通过；官方云端契约 38 组、快照契约 125 项断言、车辆字段回归 22 项通过。
 
 ## 功能清单
 

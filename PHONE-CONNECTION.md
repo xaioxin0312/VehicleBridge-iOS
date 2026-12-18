@@ -127,7 +127,7 @@ iOS 已声明 `bluetooth-central` 后台模式并使用恢复标识；仅已认�
 
 已恢复的扫码链属于手机端：**手机显示二维码，由比亚迪官方 App 扫描确认**。扫码取得的 `ble_watch_session` 还由官方云车况和远控客户端恢复使用，远控另需会话中的控制密码。
 
-已有静态证据和有限 AES/HMAC/MD5、白盒封装向量；尚未执行真实云登录、扫码兑换、完整云端互通或真实钥匙交换。iOS 已新增 CN 账号密码登录链源码（`BydAccountLogin`/`BydAccountLoginClient`，含 Wbsk 白盒信封、双 MD5 AES、SHA1 混合签名与 checkcode），目前只有离线向量和 Mock 客户端验证，未接入真实 `/app/auth/login` 或后续车辆列表/蓝牙钥匙材料同步。车型/车牌缺失时，iOS 云车况会按 Android `WatchCloud.brief` 顺序补查 `vehicleInfo` 和 `watchBlueInfo`，通过会话 compare-and-save 保存。原厂离线钥匙可用也不足以确定第三方软件采用 DK 还是 Legacy/KA。iOS 源码现已接入 DK 与 Legacy/KA 两套本地协议核心、凭据绑定和独立事务记录；Legacy 的 GATT 服务匹配、随机 KA 参数和后台行为仍需在目标车辆与 iPhone 真机上验收。
+已有静态证据和有限 AES/HMAC/MD5、白盒封装向量；尚未执行真实云登录、扫码兑换、完整云端互通或真实钥匙交换。iOS 已新增 CN 账号密码登录链源码（`BydAccountLogin`/`BydAccountLoginClient`，含 Wbsk 白盒信封、双 MD5 AES、SHA1 混合签名与 checkcode），目前只有离线向量和 Mock 客户端验证，未接入真实 `/app/auth/login` 或后续车辆列表/蓝牙钥匙材料同步。车型/车牌缺失时，iOS 云车况会按 Android `WatchCloud.brief` 顺序补查 `vehicleInfo` 和 `watchBlueInfo`，通过会话 compare-and-save 保存。Android 页面还会把云端、MQTT 和蓝牙状态合并为 `dmqtt_live_last_v2` 快照（`locked`、`engineOn`、`windowsOpen`、`doorOpen`、`charging`、`consumption` 等）；iOS 对这些云端可返回字段按原键保留并在车辆卡展示，不将离线缓存值当作实时值。原厂离线钥匙可用也不足以确定第三方软件采用 DK 还是 Legacy/KA。iOS 源码现已接入 DK 与 Legacy/KA 两套本地协议核心、凭据绑定和独立事务记录；Legacy 的 GATT 服务匹配、随机 KA 参数和后台行为仍需在目标车辆与 iPhone 真机上验收。
 
 ## 8. 快速排查
 
