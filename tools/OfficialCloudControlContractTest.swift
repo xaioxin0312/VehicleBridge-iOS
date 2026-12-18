@@ -573,6 +573,14 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             let transport = MockTransport([trigger, empty, .encrypted(#"{"time":1700000001,"oilPercent":0,"elecPercent":0}"#)], session: session)
             let result = try await authorizer(transport, SessionBox(session)).fetchVehicleStatus(authorizationID: session.id, maximumPolls: 2)
             try expect(result.oilPercent == 0 && result.elecPercent == 0 && result.evEnduranceKm == nil, "skip timestamp-only, keep valid zeros and missing range")
+            let zeroMileageTransport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"zero-mileage-serial\"}"),
+                .encrypted(#"{"time":1700000002,"totalMileage":0,"hevMileage":0}"#)
+            ], session: session)
+            let zeroMileage = try await authorizer(zeroMileageTransport, SessionBox(session))
+                .fetchVehicleStatus(authorizationID: session.id, maximumPolls: 1)
+            try expect(zeroMileage.totalMileageKm == 0 && zeroMileage.hybridMileageKm == 0, "explicit zero mileage remains a reported value")
+            pass("explicit zero mileage is preserved as reported")
             try expect(await transport.allRequests().count == 3, "one trigger and two polls")
             pass("timestamp-only telemetry waits for usable partial readings including zero")
         }
