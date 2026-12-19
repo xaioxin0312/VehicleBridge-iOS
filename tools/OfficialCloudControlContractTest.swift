@@ -558,6 +558,21 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("Android WatchCloud.brief normalized energy and mileage fields")
         }
         do {
+            var precedenceSession = session
+            precedenceSession.cloudPassWord = nil
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"precedence-serial\"}"),
+                .encrypted("{\"time\":1700000004,\"elecPercent\":0,\"battery\":100,\"evEndurance\":0,\"evRange\":110,\"oilPercent\":0,\"fuel\":6,\"oilEndurance\":0,\"fuelRange\":111,\"totalMileage\":0,\"mileage\":54996,\"hevMileage\":24850}")
+            ], session: precedenceSession)
+            let telemetry = try await authorizer(transport, SessionBox(precedenceSession))
+                .fetchVehicleStatus(authorizationID: precedenceSession.id, maximumPolls: 1)
+            try expect(telemetry.elecPercent == 100 && telemetry.evEnduranceKm == 110
+                       && telemetry.oilPercent == 6 && telemetry.oilEnduranceKm == 111
+                       && telemetry.totalMileageKm == 54_996,
+                       "normalized values override legacy zero aliases")
+            pass("Android normalized fields take precedence over legacy zero aliases")
+        }
+        do {
             let empty: MockTransport.Reply = .encrypted(#"{"time":1700000000}"#)
             let scenarios: [([MockTransport.Reply], Int?, String)] = [
                 ([.json(#"{"code":29,"message":"private"}"#)], nil, "business:29"),
