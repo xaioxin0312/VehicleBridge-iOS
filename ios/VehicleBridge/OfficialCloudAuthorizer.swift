@@ -262,6 +262,8 @@ public actor OfficialCloudAuthorizer {
         clearStoredSession()
     }
 
+
+
     /// 清除本机保存的云登录态；不触碰已暂存的蓝牙材料或设备绑定。
     public func clearStoredSession() {
         operationGeneration &+= 1
@@ -299,7 +301,21 @@ public actor OfficialCloudAuthorizer {
         timeBase = session.timeBaseMilliseconds
         calibrated = false
         do { try await calibrateServerTime(session: &session) }
-        catch { calibrated = true } // 校时失败时继续使用会话中最后保存的偏移
+        catch {
+            if let issue = error as? OfficialCloudIssue, issue.isCloudSessionSuperseded {
+                invalidateSessionAfterCloudConflict(issue, authorizationID: session.id)
+                onEvent(.issue(OfficialCloudIssue(stage: "silentRefresh", category: "cloudSessionSuperseded")))
+                return
+            }
+            if let cloudError = error as? OfficialCloudError,
+               case .business(let code, _) = cloudError, code == "9001",
+               (try? sessionLoader()) != nil {
+                clearStoredSession()
+                onEvent(.issue(OfficialCloudIssue(stage: "silentRefresh", category: "cloudSessionSuperseded")))
+                return
+            }
+            calibrated = true
+        } // 校时失败时继续使用会话中最后保存的偏移
         guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
         guard (try? sessionStore.isCurrent(storedSnapshot)) == true else { onEvent(.cancelled); return }
         onEvent(.tokenReady(session))
@@ -428,6 +444,18 @@ public actor OfficialCloudAuthorizer {
             vehicleInfo = try await fetchVehicleInfo(session: &session)
         } catch {
             guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
+            if let issue = error as? OfficialCloudIssue, issue.isCloudSessionSuperseded {
+                invalidateSessionAfterCloudConflict(issue, authorizationID: session.id)
+                onEvent(.issue(OfficialCloudIssue(stage: "refreshMaterials", category: "cloudSessionSuperseded")))
+                return
+            }
+            if let cloudError = error as? OfficialCloudError,
+               case .business(let code, _) = cloudError, code == "9001",
+               (try? sessionLoader()) != nil {
+                clearStoredSession()
+                onEvent(.issue(OfficialCloudIssue(stage: "refreshMaterials", category: "cloudSessionSuperseded")))
+                return
+            }
             onEvent(.issue(.sanitized(error, stage: "getVehicleInfo", round: round)))
         }
 
@@ -451,7 +479,7 @@ public actor OfficialCloudAuthorizer {
         } catch {
             guard authorizationIsCurrent(generation, onEvent: onEvent) else { return }
             if let issue = error as? OfficialCloudIssue, issue.isCloudSessionSuperseded {
-                clearStoredSession()
+                if let current = try? sessionLoader() { invalidateSessionAfterCloudConflict(issue, authorizationID: current.id) }
                 onEvent(.issue(OfficialCloudIssue(stage: "refreshMaterials", category: "cloudSessionSuperseded")))
                 return
             }
@@ -493,21 +521,32 @@ public actor OfficialCloudAuthorizer {
         try session.validate()
         let generation = operationGeneration
         let original = session
-        let vehicleInfo = try await fetchVehicleInfo(session: &session)
-        try checkIdentityRefresh(baseline, generation: generation)
-        if session.vehicle.model.isEmpty || session.vehicle.plate.isEmpty || (session.vehicleBrand ?? "").isEmpty {
-            let blueInfo = try await request(path: Path.watchBlueInfo, session: session, extra: [], mode: .login)
+        do {
+            let vehicleInfo = try await fetchVehicleInfo(session: &session)
             try checkIdentityRefresh(baseline, generation: generation)
-            let vin = session.resolvedVIN
-            if session.vehicle.plate.isEmpty,
-               let value = vehicleField(in: blueInfo,
-                   aliases: ["autoPlate", "plateNo", "plateNumber", "plate", "licensePlate", "auto_plate", "carPlate", "vehiclePlate", "carNumber"],
-                   rejectingEqual: vin) { session.vehicle.plate = value }
-            if session.vehicle.model.isEmpty, let value = vehicleModel(in: blueInfo, vin: vin) { session.vehicle.model = value }
-            if (session.vehicleBrand ?? "").isEmpty,
-               let value = vehicleField(in: blueInfo, aliases: ["vehicleBrand", "vehicle_brand", "brandFlag", "brand", "carBrand"], rejectingEqual: vin) {
-                session.vehicleBrand = value
+            if session.vehicle.model.isEmpty || session.vehicle.plate.isEmpty || (session.vehicleBrand ?? "").isEmpty {
+                let blueInfo = try await request(path: Path.watchBlueInfo, session: session, extra: [], mode: .login)
+                try checkIdentityRefresh(baseline, generation: generation)
+                let vin = session.resolvedVIN
+                if session.vehicle.plate.isEmpty,
+                   let value = vehicleField(in: blueInfo,
+                       aliases: ["autoPlate", "plateNo", "plateNumber", "plate", "licensePlate", "auto_plate", "carPlate", "vehiclePlate", "carNumber"],
+                       rejectingEqual: vin) { session.vehicle.plate = value }
+                if session.vehicle.model.isEmpty, let value = vehicleModel(in: blueInfo, vin: vin) { session.vehicle.model = value }
+                if (session.vehicleBrand ?? "").isEmpty,
+                   let value = vehicleField(in: blueInfo, aliases: ["vehicleBrand", "vehicle_brand", "brandFlag", "brand", "carBrand"], rejectingEqual: vin) {
+                    session.vehicleBrand = value
+                }
             }
+            _ = vehicleInfo
+        } catch {
+            if let issue = error as? OfficialCloudIssue, issue.isCloudSessionSuperseded {
+                invalidateSessionAfterCloudConflict(issue, authorizationID: session.id)
+            } else if let cloudError = error as? OfficialCloudError,
+                      case .business(let code, _) = cloudError, code == "9001" {
+                clearStoredSession()
+            }
+            throw error
         }
         try checkIdentityRefresh(baseline, generation: generation)
         if session != original {
@@ -515,7 +554,6 @@ public actor OfficialCloudAuthorizer {
                 throw OfficialCloudError.staleAuthorization
             }
         }
-        _ = vehicleInfo
         return makeSessionSummary(session)
     }
 
@@ -734,8 +772,13 @@ public actor OfficialCloudAuthorizer {
             throw CancellationError()
         } catch {
             try checkTelemetrySession(session, generation: generation)
-            if let issue = error as? OfficialCloudIssue { throw issue }
-            throw OfficialCloudIssue.sanitized(error, stage: stage, round: round)
+            if let issue = error as? OfficialCloudIssue {
+                if issue.isCloudSessionSuperseded { invalidateSessionAfterCloudConflict(issue, authorizationID: session.id) }
+                throw issue
+            }
+            let issue = OfficialCloudIssue.sanitized(error, stage: stage, round: round)
+            if issue.isCloudSessionSuperseded { invalidateSessionAfterCloudConflict(issue, authorizationID: session.id) }
+            throw issue
         }
     }
 
@@ -817,6 +860,9 @@ public actor OfficialCloudAuthorizer {
             // Even an HTTP error or a damaged response can follow a delivered control command.
             // A late completion must not revive a cancelled/cleared operation as accepted.
             var issue = error
+            if let cloudIssue = error as? OfficialCloudIssue, cloudIssue.isCloudSessionSuperseded {
+                invalidateSessionAfterCloudConflict(cloudIssue, authorizationID: session.id)
+            }
             do { try checkControlSession(session, generation: generation) }
             catch {
                 issue = error
@@ -932,6 +978,9 @@ public actor OfficialCloudAuthorizer {
                 }
             } catch {
                 result.protocolState = (error is CancellationError || Task.isCancelled) ? .cancelled : .pollingInterrupted
+                if let cloudIssue = error as? OfficialCloudIssue, cloudIssue.isCloudSessionSuperseded {
+                    invalidateSessionAfterCloudConflict(cloudIssue, authorizationID: session.id)
+                }
                 result.issue = OfficialCloudIssueRecord(.sanitized(error, stage: "remoteControlResult"))
                 return result
             }
@@ -966,6 +1015,13 @@ public actor OfficialCloudAuthorizer {
     private func controlEnvelope(_ response: OfficialCloudHTTPResponse) throws -> OfficialCloudObject {
         let envelope = try unpackEnvelope(response)
         if let code = envelope["code"]?.scalarString, !code.isEmpty, code != "0" {
+            if code == "9001" {
+                if let session = try? sessionLoader() {
+                    invalidateSessionAfterCloudConflict(
+                        OfficialCloudIssue(stage: "control", category: "business:9001"),
+                        authorizationID: session.id)
+                }
+            }
             throw OfficialCloudError.business(code: code, message: "")
         }
         return envelope
@@ -1184,6 +1240,10 @@ public actor OfficialCloudAuthorizer {
             throw OfficialCloudError.business(code: "unparsable", message: lastResponsePreview)
         }
         if let code = obj["code"]?.scalarString, !code.isEmpty, code != "0" {
+            if code == "9001" {
+                let issue = OfficialCloudIssue(stage: "request", category: "business:9001")
+                invalidateSessionAfterCloudConflict(issue, authorizationID: session.id)
+            }
             throw OfficialCloudError.business(code: code, message: obj["message"]?.scalarString ?? "")
         }
         // 内层解密 key：login 模式用 encryToken，其余用 watchImei

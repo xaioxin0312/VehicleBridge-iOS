@@ -707,18 +707,20 @@ struct DmVehicleView: View {
     }
 
     private func reloadCloudSummary() async {
+        let generation = cloudGeneration
         do {
             var refreshed = try await cloudClient.storedSessionSummary()
+            guard !Task.isCancelled, generation == cloudGeneration else { return }
             if let current = refreshed, current.hasToken,
                current.model.isEmpty || current.plate.isEmpty || current.association == nil {
                 do {
                     refreshed = try await cloudClient.refreshVehicleIdentity(authorizationID: current.authorizationID)
                 } catch {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, generation == cloudGeneration else { return }
                     cloudDataStatus = "车型/车牌资料暂未补齐：\((error as? OfficialCloudIssue)?.category ?? "vehicleInfo")"
                 }
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, generation == cloudGeneration else { return }
             let identityChanged = cloudSummary?.authorizationID != refreshed?.authorizationID
                 || cloudSummary?.association != refreshed?.association
                 || cloudSummary?.canReadVehicleData != refreshed?.canReadVehicleData

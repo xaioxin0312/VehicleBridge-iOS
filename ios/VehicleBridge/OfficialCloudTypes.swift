@@ -142,6 +142,10 @@ public struct OfficialCloudIssue: Error, Sendable, Equatable {
     }
     /// Cloud 9001 means a newer watch login superseded this credential.
     public var isCloudSessionSuperseded: Bool { category == "business:9001" }
+    /// Some cloud operations recover the business code from a string payload.
+    public var isCloudSessionUnavailable: Bool {
+        isCloudSessionSuperseded || category == "authorization" || category == "cloudSessionSuperseded"
+    }
     /// 从响应里抽取可直接展示的服务端说明，去掉控制字符并限制长度。
     public static func diagnosisText(_ response: OfficialCloudObject) -> String? {
         let keys = ["message", "msg", "errorMessage", "errorMsg", "errorCode", "detail", "desc"]

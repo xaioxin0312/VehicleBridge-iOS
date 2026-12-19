@@ -1022,6 +1022,26 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             try expect(box.get() == nil, "9001 clears stored session but keeps no stale identity")
             pass("9001 conflict clears the superseded cloud session")
         }
+        do {
+            let transport = MockTransport([
+                .json("{\"code\":9001,\"message\":\"已在其他手表设备登录，请重新扫码登录\"}")
+            ], session: session)
+            let box = SessionBox(session)
+            let store = OfficialCloudSessionStore(load: { box.get() }, save: { box.save($0) }, clear: { box.set(nil) })
+            let client = OfficialCloudAuthorizer(transport: transport, clock: FastClock(), codec: PlainOuter(), sessionStore: store)
+            do {
+                _ = try await client.refreshVehicleIdentity(authorizationID: session.id)
+                throw Failure(message: "expected refreshVehicleIdentity 9001")
+            } catch let cloudError as OfficialCloudError {
+                guard case .business(let code, _) = cloudError, code == "9001" else {
+                    throw Failure(message: "expected business:9001")
+                }
+            } catch let issue as OfficialCloudIssue {
+                try expect(issue.isCloudSessionSuperseded, "refresh identity propagates 9001")
+            }
+            try expect(box.get() == nil, "refresh identity 9001 clears session and never writes old metadata")
+            pass("refreshVehicleIdentity honors 9001 without writing stale metadata")
+        }
 
         do {
             // Official Android flow: createQrCode uses bodyWatchInfo; query/getToken use bodyParams
