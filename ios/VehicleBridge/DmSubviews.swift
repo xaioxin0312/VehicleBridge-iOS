@@ -7,6 +7,10 @@ struct DmMoreControlView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tab = 0
     @State private var changed = false
+    @State private var temp = 24.0
+    @State private var wind = 4
+    @State private var mode = 0
+    @State private var cycle = 1
 
     private let tabs = ["空调", "车窗", "多媒体", "自定义"]
 
@@ -48,6 +52,12 @@ struct DmMoreControlView: View {
             .background(DmColor.surfaceSunken)
             .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
             .padding(.horizontal, 16)
+            if mqtt.state == nil {
+                Text("车辆离线，仅可查看 · 最后上报 --")
+                    .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.top, 8)
+            }
 
             ScrollView {
                 Group {
@@ -67,9 +77,67 @@ struct DmMoreControlView: View {
 
     private var acTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            controlTile("空调开关", icon: "power", note: acNote)
-            controlTile("温度调节", icon: "thermometer", note: tempNote)
-            controlTile("风量", icon: "fan", note: windNote)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("温度").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                Text(String(format: "%.1f °C", temp)).font(.system(size: 42, weight: .bold)).foregroundColor(DmColor.textPrimary)
+                Slider(value: $temp, in: 16...30, step: 0.5).tint(DmColor.accent)
+                    .onChange(of: temp) { _ in changed = true }
+                HStack {
+                    Text("16 °C").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                    Spacer()
+                    Text("30 °C").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                }
+            }.padding(16).dmCard(padding: 0)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("风量").font(DmFont.body()).foregroundColor(DmColor.textSecondary)
+                    Spacer()
+                    Text("\(wind) / 7").font(DmFont.caption(.bold)).foregroundColor(DmColor.textPrimary)
+                }
+                HStack(spacing: 10) {
+                    Button("-") { wind = max(1, wind - 1); changed = true }
+                        .font(.system(size: 22)).foregroundColor(DmColor.textSecondary)
+                        .frame(width: 44, height: 44).background(DmColor.surfaceSunken)
+                        .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                    HStack(spacing: 5) {
+                        ForEach(0..<7, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(i < wind ? DmColor.accent : DmColor.surfaceSunken)
+                                .frame(maxWidth: .infinity).frame(height: 8)
+                        }
+                    }
+                    Button("+") { wind = min(7, wind + 1); changed = true }
+                        .font(.system(size: 22)).foregroundColor(DmColor.textSecondary)
+                        .frame(width: 44, height: 44).background(DmColor.surfaceSunken)
+                        .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                }
+            }.padding(16).dmCard(padding: 0)
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("模式").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                HStack(spacing: 4) {
+                    ForEach(["制冷", "制热", "通风"], id: \.self) { title in
+                        let idx = ["制冷", "制热", "通风"].firstIndex(of: title) ?? 0
+                        Button(title) { mode = idx; changed = true }
+                            .font(DmFont.body(.bold)).foregroundColor(mode == idx ? DmColor.textPrimary : DmColor.textSecondary)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .background(mode == idx ? DmColor.surface : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                    }
+                }.padding(4).background(DmColor.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                Text("循环").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                HStack(spacing: 4) {
+                    ForEach(["内循环", "外循环"], id: \.self) { title in
+                        let idx = ["内循环", "外循环"].firstIndex(of: title) ?? 0
+                        Button(title) { cycle = idx; changed = true }
+                            .font(DmFont.body(.bold)).foregroundColor(cycle == idx ? DmColor.textPrimary : DmColor.textSecondary)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .background(cycle == idx ? DmColor.surface : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                    }
+                }.padding(4).background(DmColor.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+            }.padding(16).dmCard(padding: 0)
         }
     }
     private var windowTab: some View {

@@ -40,15 +40,15 @@ struct DmMsgView: View {
 
                 ScrollView {
                     VStack(spacing: 10) {
-                        categoryCard(icon: "link", title: "蓝牙操作日志",
-                                     subtitle: key.events.isEmpty ? "暂无记录" : "\(key.events.count) 条") { route = .bleLog }
-                        categoryCard(icon: "paperplane", title: "MQTT推送消息",
-                                     subtitle: "全部车的推送 · 可选某台车") { route = .mqttPush }
-                        categoryCard(icon: "bubble.left.and.bubble.right", title: "和车发消息",
+                        categoryCard(symbol: "控", title: "蓝牙操作日志",
+                                     subtitle: key.events.isEmpty ? "钥匙 / 云端控车记录" : "\(key.events.count) 条 · 钥匙 / 云端控车记录") { route = .bleLog }
+                        categoryCard(symbol: "推", title: "MQTT推送消息",
+                                     subtitle: "全部车的推送 · 可筛选某台车") { route = .mqttPush }
+                        categoryCard(symbol: "聊", title: "和车发消息",
                                      subtitle: "暂无新消息 · 车友群") { route = .chat }
-                        messageBlock(icon: "bolt", title: "最新能耗信息",
+                        messageBlock(symbol: "能", title: "最新能耗信息",
                                      caption: "行程结束后自动生成", empty: "暂无能耗记录") { route = .energy }
-                        messageBlock(icon: "battery.100", title: "最新补能信息",
+                        messageBlock(symbol: "充", title: "最新补能信息",
                                      caption: "充电 / 加油完成后自动生成", empty: "暂无补能记录") { route = .charge }
                     }
                     .padding(.horizontal, 16).padding(.bottom, 24)
@@ -77,56 +77,56 @@ struct DmMsgView: View {
         }
     }
 
-    private func categoryCard(icon: String, title: String, subtitle: String,
+    private func categoryCard(symbol: String, title: String, subtitle: String,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
+                Text(symbol)
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundColor(t.accentText)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 40, height: 40)
                     .background(t.accentSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
-                    Text(subtitle).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 17, weight: .bold)).foregroundColor(t.textPrimary)
+                    Text(subtitle).font(DmFont.caption()).foregroundColor(t.textTertiary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                     .foregroundColor(t.textTertiary)
             }
-            .padding(14)
+            .padding(16)
             .background(LinearGradient(colors: [t.cardTop, t.cardBottom], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
             .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.border, lineWidth: 0.75))
         }.buttonStyle(.plain)
     }
 
-    private func messageBlock(icon: String, title: String, caption: String, empty: String,
+    private func messageBlock(symbol: String, title: String, caption: String, empty: String,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
-                    Image(systemName: icon)
-                        .font(.system(size: 14, weight: .semibold))
+                    Text(symbol)
+                        .font(.system(size: 17, weight: .bold))
                         .foregroundColor(t.accentText)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 40, height: 40)
                         .background(t.accentSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
-                        Text(caption).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.system(size: 17, weight: .bold)).foregroundColor(t.textPrimary)
+                        Text(caption).font(DmFont.caption()).foregroundColor(t.textTertiary)
                     }
                     Spacer()
                 }
-                .padding(14)
+                .padding(16)
 
                 Text(empty)
-                    .font(DmFont.caption()).foregroundColor(t.textTertiary)
-                    .frame(maxWidth: .infinity).frame(height: 60)
+                    .font(DmFont.body()).foregroundColor(t.textTertiary)
+                    .frame(maxWidth: .infinity).frame(height: 64)
                     .background(t.surfaceSunken)
-                    .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                    .padding(.horizontal, 14).padding(.bottom, 14)
+                    .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                    .padding(.horizontal, 16).padding(.bottom, 16)
             }
             .background(LinearGradient(colors: [t.cardTop, t.cardBottom], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))

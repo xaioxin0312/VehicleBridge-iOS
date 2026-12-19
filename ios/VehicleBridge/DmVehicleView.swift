@@ -20,8 +20,8 @@ struct DmCloudReadOnlyCacheRecord: Codable {
 }
 
 enum DmControlChannel: String, CaseIterable, Identifiable {
-    case bluetooth = "蓝牙"
-    case cloud = "云端"
+    case bluetooth = "蓝牙优先"
+    case cloud = "仅云端"
     var id: String { rawValue }
 }
 
@@ -39,10 +39,12 @@ struct DmVehicleView: View {
     @State private var showCarKey = false
     @State private var showLamps = false
     @State private var showDetail = false
+    @State private var showReport = false
     @AppStorage("dm.confirmControl") private var confirmControl = false
     @State private var confirmCommand: VehicleKeyCommand?
     @State private var acTemp: Double = 24
     @State private var controlChannel: DmControlChannel = .bluetooth
+    @State private var showTemporaryExit = false
 
     @State private var showHud = false
     @State private var cloudClient = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
@@ -157,9 +159,11 @@ struct DmVehicleView: View {
                             if isExpired(at: context.date) { expiredBar }
                         }
                         if cloudConsoleExpired { cloudExpiredCard }
+                        updateLine
                         energyCard
+                        temporaryExitCard
                         controlCard
-                        lanCard
+                        if local.running || local.tcpConnected || mqtt.pairing != nil { lanCard }
                         acCard
                         envCard
                         tyreCard
@@ -169,6 +173,7 @@ struct DmVehicleView: View {
             }
             .background(t.bg).navigationBarHidden(true)
             .navigationDestination(isPresented: $showMoreControl) { DmMoreControlView(mqtt: mqtt) }
+            .navigationDestination(isPresented: $showReport) { DmReportView() }
             .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
             .fullScreenCover(isPresented: $showHud) { DmHudView(mqtt: mqtt, local: local) }
             .onReceive(NotificationCenter.default.publisher(for: .officialCloudSessionDidChange)
@@ -202,6 +207,14 @@ struct DmVehicleView: View {
                 Button("取消", role: .cancel) { cloudAction = nil }
             } message: { action in
                 Text("车辆 \(cloudSummary?.maskedVIN ?? "--")：\(cloudTitle(action))。发送后将查询协议回执，请现场核实执行结果。")
+            }
+            .confirmationDialog("临时下车时长", isPresented: $showTemporaryExit) {
+                ForEach([5, 10, 15, 20, 30, 60, 120], id: \.self) { minutes in
+                    Button("\(minutes) 分钟") { key.pauseForTemporaryExit(durationMinutes: minutes) }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("临时下车期间暂停自动熄火与自动锁车，手动控制保持可用。")
             }
             .confirmationDialog("确认指令", isPresented: Binding(
                 get: { confirmCommand != nil },
@@ -318,91 +331,109 @@ struct DmVehicleView: View {
         .padding(.bottom, 8)
     }
 
+    private var updateLine: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.clockwise").font(.system(size: 11))
+                .foregroundColor(t.textTertiary)
+            Text(reportOrigin.isEmpty || reportOrigin == "云端车况" ? DmFormat.time(receivedAt) : DmFormat.time(receivedAt) + " · " + reportOrigin)
+                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+            Spacer()
+        }.frame(height: 28)
+    }
+
     private var energyCard: some View {
-        DmCardBox(padding: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("能量").font(DmFont.micro()).foregroundColor(t.textTertiary)
+        DmCardBox(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button { showDetail.toggle() } label: {
+                            HStack(spacing: 5) {
+                                Text(cloudDisplayTitle).font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(t.textSecondary)
+                            }
+                        }.buttonStyle(.plain)
+                        Text(cloudDisplaySubtitle).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    }
                     Spacer()
-                    Text(DmFormat.time(receivedAt)).font(DmFont.micro()).foregroundColor(t.textTertiary)
-                    if cloudDataReady {
-                        Button(cloudTelemetryBusy ? "刷新中…" : "刷新") { refresh() }
-                            .font(DmFont.caption(.bold)).buttonStyle(.borderless)
-                            .disabled(cloudTelemetryBusy || cloudBusy)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Button { showReport = true } label: {
+                            Text("报表 ›").font(DmFont.caption(.bold)).foregroundColor(t.accentText)
+                        }.buttonStyle(.plain)
+                        HStack(spacing: 6) {
+                            Circle().fill(cloudDataReady ? t.success : t.textDisabled).frame(width: 6, height: 6)
+                            Text(cloudDataReady ? "云端在线" : (cloudSessionExpired ? "仅可查看" : "云端未连接"))
+                                .font(DmFont.micro()).foregroundColor(cloudDataReady ? t.success : t.textTertiary)
+                            Circle().fill(key.authenticated ? t.success : t.textDisabled).frame(width: 6, height: 6)
+                            Text(key.authenticated ? "蓝牙已连接" : "蓝牙未连接")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        }
                     }
                 }
-                if let info = cloudSummary, info.hasToken, info.association != nil {
-                    Text(cloudDisplayTitle(for: info))
-                        .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
-                    Text(cloudDisplaySubtitle(for: info))
-                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
-                    if let date = cloudReceivedAt {
-                        let stamp = cloudReportTimeKnown
-                            ? "上报于 \(date.formatted(date: .numeric, time: .standard))"
-                            : "收到于 \(date.formatted(date: .numeric, time: .standard))·服务端未给上报时间"
-                        Text("\(reportOrigin) · \(stamp)")
-                            .font(DmFont.micro()).foregroundColor(t.textTertiary)
-                    }
-                    if !cloudDataStatus.isEmpty {
-                        Text(cloudDataStatus).font(DmFont.micro()).foregroundColor(t.textTertiary)
-                    }
+                HStack(alignment: .top, spacing: 16) {
+                    energyColumn("电量", value: DmFormat.value(snapshot.soc), unit: "%",
+                                 range: DmFormat.value(snapshot.rangeKm, unit: " km"), percent: snapshot.soc, color: Color(hex: 0xff6a2a))
+                    energyColumn("油量", value: DmFormat.value(snapshot.fuelPct), unit: "%",
+                                 range: DmFormat.value(snapshot.fuelRangeKm, unit: " km"), percent: snapshot.fuelPct, color: Color(hex: 0xffb52e))
                 }
-                HStack(alignment: .lastTextBaseline, spacing: 4) {
-                    Text(DmFormat.value(snapshot.soc))
-                        .font(DmFont.display()).foregroundColor(t.textPrimary)
-                    Text("%").font(DmFont.caption()).foregroundColor(t.textTertiary)
-                    Spacer()
-                    Text("纯电续航 \(DmFormat.value(snapshot.rangeKm, unit: " km"))")
-                        .font(DmFont.caption()).foregroundColor(t.textTertiary)
-                }
-                HStack(spacing: 12) {
-                    smallMetric("燃油", DmFormat.value(snapshot.fuelPct, unit: "%"))
-                    smallMetric("燃油续航", DmFormat.value(snapshot.fuelRangeKm, unit: " km"))
+                Divider().overlay(t.divider)
+                HStack(alignment: .top, spacing: 12) {
                     smallMetric("总里程", DmFormat.value(snapshot.totalMileageKm, unit: " km"))
-                }.padding(.top, 6)
-                if let hybrid = snapshot.hybridMileageKm {
-                    HStack(spacing: 12) {
-                        smallMetric("混动里程", DmFormat.value(hybrid, unit: " km"))
-                        Spacer(minLength: 0)
-                    }.padding(.top, 4)
+                    smallMetric("HEV 里程", DmFormat.value(snapshot.hybridMileageKm, unit: " km"))
+                    smallMetric("总能耗", snapshottedConsumption ?? "--")
                 }
-                if snapshottedConsumption != nil || snapshot.engineOn != nil || snapshot.charging != nil {
-                    HStack(spacing: 12) {
-                        if let consumption = snapshottedConsumption {
-                            smallMetric("总能耗", consumption)
-                        }
-                        if let engineOn = snapshot.engineOn {
-                            smallMetric("发动机", engineOn ? "已启动" : "已熄火")
-                        }
-                        if let charging = snapshot.charging {
-                            smallMetric("充电", charging ? "充电中" : "未充电")
-                        }
-                        Spacer(minLength: 0)
-                    }.padding(.top, 4)
-                }
-                if snapshot.locked != nil || snapshot.windowLf != nil || snapshot.windowRf != nil
-                    || snapshot.windowLr != nil || snapshot.windowRr != nil || snapshot.windowMoon != nil
-                    || snapshot.doorOpen != nil || snapshot.windowsOpen != nil {
+                if snapshot.engineOn != nil || snapshot.locked != nil || snapshot.windowsOpen != nil
+                    || snapshot.doorOpen != nil {
                     HStack(spacing: 6) {
-                        if snapshot.locked != nil {
-                            DmChip(text: "门锁 · \(snapshot.lockSummary)", fg: snapshot.locked == true ? t.success : t.textSecondary,
-                                   bg: snapshot.locked == true ? t.successSoft : t.surfaceSunken, height: 26)
-                        }
-                        if snapshot.windowsOpen != nil {
-                            DmChip(text: "车窗 · \(snapshot.windowsOpen == 0 ? "已关" : "开 \(snapshot.windowsOpen ?? 0) 扇")",
-                                   fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
-                        } else if snapshot.windowLf != nil || snapshot.windowRf != nil || snapshot.windowLr != nil || snapshot.windowRr != nil {
-                            DmChip(text: "车窗 · \(snapshot.windowsSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
-                        }
-                        if snapshot.doorOpen != nil {
-                            DmChip(text: "车门 · \(snapshot.doorOpen == 0 ? "已关" : "开 \(snapshot.doorOpen ?? 0) 扇")",
-                                   fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
-                        }
-                        if snapshot.windowMoon != nil {
-                            DmChip(text: "天窗 · \(snapshot.moonroofSummary)", fg: t.textSecondary, bg: t.surfaceSunken, height: 26)
-                        }
-                    }.padding(.top, 8)
+                        statusCapsule(snapshot.engineOn == true ? "已启动" : "已熄火", on: snapshot.engineOn == false)
+                        statusCapsule(snapshot.locked == false ? "未锁车" : "已锁车", on: snapshot.locked == true)
+                        statusCapsule((snapshot.windowsOpen ?? 0) > 0 ? "车窗未关" : "车窗已关", on: snapshot.windowsOpen == 0)
+                        statusCapsule((snapshot.doorOpen ?? 0) > 0 ? "车门未关" : "车门已关", on: snapshot.doorOpen == 0)
+                    }
                 }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.bottom, 10)
+    }
+
+    private func energyColumn(_ title: String, value: String, unit: String, range: String, percent: Double?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.system(size: 42, weight: .bold)).foregroundColor(t.textPrimary)
+                Text(unit).font(DmFont.caption()).foregroundColor(t.textTertiary)
+            }
+            ProgressView(value: min(100, max(0, percent ?? 0)), total: 100).tint(color)
+                .scaleEffect(x: 1, y: 1.5, anchor: .center)
+            Text(range).font(DmFont.caption()).foregroundColor(t.textPrimary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func statusCapsule(_ title: String, on: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(on ? t.success : t.textTertiary).frame(width: 7, height: 7)
+            Text(title).font(DmFont.micro()).foregroundColor(on ? t.success : t.textSecondary)
+        }
+        .padding(.horizontal, 8).frame(height: 30)
+        .background(on ? t.successSoft : t.surfaceSunken)
+        .clipShape(Capsule())
+    }
+
+    private var temporaryExitCard: some View {
+        DmCardBox(padding: 14) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("临时下车").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                    Text(key.temporaryDepartureSuppressed ? key.temporaryExitStatus : "车内有人时打开：暂停自动熄火与自动锁车")
+                        .font(DmFont.micro()).foregroundColor(key.temporaryDepartureSuppressed ? t.warning : t.textTertiary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { key.temporaryDepartureSuppressed },
+                    set: { value in
+                        if value { showTemporaryExit = true }
+                        else { key.resumeAfterTemporaryExit() }
+                    }
+                )).labelsHidden().tint(t.accent)
             }
         }.padding(.bottom, 10)
     }
@@ -417,8 +448,7 @@ struct DmVehicleView: View {
 
     private var cloudDisplaySubtitle: String {
         guard let info = cloudSummary ?? retainedCloudSummary else { return "" }
-        let base = cloudDisplaySubtitle(for: info)
-        return cloudSessionExpired ? base.replacingOccurrences(of: "云端授权已保存", with: "云端会话已失效 · 只读缓存") : base
+        return cloudDisplaySubtitle(for: info)
     }
 
     private func cloudDisplayTitle(for info: OfficialCloudSessionSummary) -> String {
@@ -429,10 +459,9 @@ struct DmVehicleView: View {
     }
 
     private func cloudDisplaySubtitle(for info: OfficialCloudSessionSummary) -> String {
-        [info.maskedVIN.isEmpty ? "" : "VIN \(info.maskedVIN)",
-         info.plate.isEmpty ? "" : "车牌 \(info.plate)",
-         info.hasToken ? "云端授权已保存" : "未授权"]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
+        if !info.plate.isEmpty { return info.plate }
+        if !info.maskedVIN.isEmpty { return "VIN \(info.maskedVIN)" }
+        return info.hasToken ? "云端已授权" : "未授权"
     }
 
     private func smallMetric(_ title: String, _ value: String) -> some View {
@@ -443,34 +472,37 @@ struct DmVehicleView: View {
     }
 
     private var controlCard: some View {
-        DmCardBox(padding: 14) {
+        DmCardBox(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
-                 HStack {
-                     Text("车辆控制").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
-                     Spacer()
-                     Picker("控制通道", selection: $controlChannel) {
-                         ForEach(DmControlChannel.allCases) { channel in
-                             Text(channel.rawValue).tag(channel)
-                         }
-                     }
-                     .pickerStyle(.menu)
-                     .tint(t.accent)
-                 }
-                 HStack(spacing: 12) {
-                    controlButton("解锁", icon: "lock.open.fill", command: .unlock, cloudAction: .unlock)
-                    controlButton("上锁", icon: "lock.fill", command: .lock, cloudAction: .lock)
-                    controlButton("车窗", icon: "rectangle.on.rectangle", command: .windowsClose, cloudAction: .windows)
-                    controlButton("尾箱", icon: "car.side.fill", command: .trunkOpen, cloudAction: .trunkOpen)
-                    controlButton("寻车", icon: "location.viewfinder", cloudAction: .find)
+                HStack {
+                    Text("车辆控制").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
+                    Spacer()
+                    Picker("控制通道", selection: $controlChannel) {
+                        ForEach(DmControlChannel.allCases) { channel in
+                            Text(channel.rawValue).tag(channel)
+                        }
+                    }.pickerStyle(.menu).tint(t.accent)
                 }
-                 if controlChannel == .bluetooth && !key.canControl {
-                     Text("蓝牙通道：请先在「蓝牙」页启动采集、绑定钥匙并认证")
-                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
-                 }
-                 if controlChannel == .cloud && !cloudReady {
-                     Text("云端通道：请先完成扫码授权并确保车辆关联、T-box 和控制密码已就绪")
-                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
-                 }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 10) {
+                    controlTile("解锁", icon: "lock.open", command: .unlock, cloudAction: .unlock)
+                    controlTile("锁车", icon: "lock", command: .lock, cloudAction: .lock)
+                    controlTile("关车窗", icon: "rectangle.portrait.and.arrow.right", command: .windowsClose, cloudAction: .windows)
+                    controlTile("车窗透气", icon: "rectangle.on.rectangle.angled", command: .windowsClose, cloudAction: .airVent)
+                    controlTile("开后备箱", icon: "car.side", command: .trunkOpen, cloudAction: .trunkOpen, danger: true)
+                    controlTile("关后备箱", icon: "car.side", cloudAction: .trunkClose)
+                    controlTile("闪灯", icon: "light.max", cloudAction: .flash)
+                    controlTile("寻车", icon: "car.side.front", cloudAction: .find)
+                    controlTile("熄火锁车", icon: "lock.rectangle", command: .engineStop, cloudAction: .off, danger: true)
+                    controlTile("熄火", icon: "minus.circle", command: .engineStop, cloudAction: .off, danger: true)
+                }
+                if controlChannel == .bluetooth && !key.canControl {
+                    Text("蓝牙通道：请先在「蓝牙」页启动采集、绑定钥匙并认证")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                }
+                if controlChannel == .cloud && !cloudReady {
+                    Text("云端通道：请先完成扫码授权并确保车辆关联、T-box 和控制密码已就绪")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                }
                 Button { showMoreControl = true } label: {
                     Text("更多控制 ›").font(DmFont.caption()).foregroundColor(t.textPrimary)
                         .frame(maxWidth: .infinity).frame(height: 40)
@@ -481,33 +513,39 @@ struct DmVehicleView: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.bottom, 10)
     }
-    private func controlButton(_ title: String, icon: String, command: VehicleKeyCommand? = nil, cloudAction: OfficialCloudAction? = nil) -> some View {
+    private func controlTile(_ title: String, icon: String, command: VehicleKeyCommand? = nil,
+                             cloudAction: OfficialCloudAction? = nil, danger: Bool = false) -> some View {
         Button {
-             if let command {
-                 if controlChannel == .cloud, let cloudAction {
-                     requestCloud(cloudAction)
-                 } else if confirmControl {
-                     confirmCommand = command
-                 } else {
-                     key.perform(command)
-                 }
-             } else if let cloudAction {
-                 requestCloud(cloudAction)
-             } else {
-                 cloudMenu = title
-             }
-        } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle().fill(t.keyBg).frame(width: 56, height: 56)
-                    Image(systemName: icon).font(.system(size: 24))
-                        .foregroundColor(((controlChannel == .cloud || command == nil) ? cloudReady && !cloudBusy && !cloudTelemetryBusy : key.canControl) ? t.accent : t.textDisabled)
+            if let command {
+                if title == "车窗透气" {
+                    if controlChannel == .cloud, let cloudAction { requestCloud(cloudAction) }
+                    else { key.perform(command) }
+                } else if controlChannel == .cloud, let cloudAction {
+                    requestCloud(cloudAction)
+                } else if controlChannel == .bluetooth && !key.canControl, let cloudAction, cloudReady {
+                    requestCloud(cloudAction)
+                } else if confirmControl || command.requiresConfirmation {
+                    confirmCommand = command
+                } else {
+                    key.perform(command)
                 }
-                Text(title).font(DmFont.micro()).foregroundColor(t.textPrimary)
-            }.frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.plain)
-        .disabled((controlChannel == .cloud || command == nil) ? (!cloudReady || cloudBusy || cloudTelemetryBusy) : !key.canControl)
+            } else if let cloudAction {
+                requestCloud(cloudAction)
+            }
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 22, weight: .medium))
+                    .foregroundColor(danger ? (key.canControl || cloudReady ? t.danger : t.textDisabled) : (controlReady ? t.textPrimary : t.textDisabled))
+                Text(title).font(DmFont.micro()).foregroundColor(danger ? t.danger : t.textSecondary).lineLimit(1)
+            }.frame(maxWidth: .infinity).frame(height: 76)
+            .background(t.keyBg)
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
+            .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.border, lineWidth: 0.75))
+        }.buttonStyle(.plain).disabled(!controlReady)
+    }
+    private var controlReady: Bool {
+        if controlChannel == .cloud { return cloudReady && !cloudBusy && !cloudTelemetryBusy }
+        return key.canControl || (cloudReady && !cloudBusy && !cloudTelemetryBusy)
     }
 
     private var lanCard: some View {
@@ -531,32 +569,34 @@ struct DmVehicleView: View {
         }.buttonStyle(.plain).padding(.bottom, 10)
     }
 
-    // 远程空调（截图1：温度/滑条/风量格/时长/循环）
+    // 远程空调（对齐安卓实机：温度/风量/时长/模式/循环）
     private var acCard: some View {
-        DmCardBox(padding: 14) {
+        DmCardBox(padding: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("远程空调").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
                     Spacer()
                     Text(acStateText).font(DmFont.micro()).foregroundColor(t.textSecondary)
                 }
-                Text("目标温度；运行时长暂不支持自定义").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                Text("点开启立即运行 20 分钟").font(DmFont.micro()).foregroundColor(t.textTertiary)
                 HStack(spacing: 8) {
                     Image(systemName: "snowflake").foregroundColor(t.accent)
                     Text(displayTemp).font(.system(size: 26, weight: .bold)).foregroundColor(t.textPrimary)
                 }
-                Slider(value: $acTemp, in: 17...33, step: 1).tint(t.accent)
+                Slider(value: $acTemp, in: 16...30, step: 1).tint(t.accent)
                 HStack(spacing: 8) {
                     Image(systemName: "fan").foregroundColor(t.accent)
                     Text(displayWind).font(.system(size: 22, weight: .bold)).foregroundColor(t.textPrimary)
                 }
-                // 风量格
                 HStack(spacing: 6) {
                     ForEach(0..<7, id: \.self) { i in
                         RoundedRectangle(cornerRadius: 2)
                             .fill(Double(i) < (snapshot.acWindLevel ?? 0) ? t.accent : t.surfaceSunken)
                             .frame(height: 4)
                     }
+                }
+                HStack(spacing: 8) {
+                    durationChip("10分"); durationChip("15分"); durationChip("20分"); durationChip("25分")
                 }
                 HStack(spacing: 8) {
                     cycleChip("内循环", active: snapshot.acCycleMode == 1)
@@ -572,27 +612,10 @@ struct DmVehicleView: View {
                             .overlay(RoundedRectangle(cornerRadius: DmRadius.md).strokeBorder(t.border, lineWidth: 0.75))
                     }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
                     Button { requestCloud(.acOn) } label: {
-                        Text(cloudTelemetryBusy ? "读取车辆数据中…" : (cloudBusy ? "查询回执中…" : "立即开启")).font(DmFont.body(.bold)).foregroundColor(.white)
+                        Text(cloudTelemetryBusy ? "读取车辆数据中…" : (cloudBusy ? "查询回执中…" : "立即开启 · 20分")).font(DmFont.body(.bold)).foregroundColor(.white)
                             .frame(maxWidth: .infinity).frame(height: 44)
                             .background(LinearGradient(colors: [t.accentTop, t.accentBottom], startPoint: .top, endPoint: .bottom))
                             .clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
-                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
-                }
-                HStack(spacing: 10) {
-                    Button { requestCloud(.flash) } label: {
-                        Text("闪灯").font(DmFont.caption()).foregroundColor(t.textPrimary)
-                            .frame(maxWidth: .infinity).frame(height: 36)
-                            .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
-                    Button { requestCloud(.find) } label: {
-                        Text("寻车").font(DmFont.caption()).foregroundColor(t.textPrimary)
-                            .frame(maxWidth: .infinity).frame(height: 36)
-                            .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
-                    }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
-                    Button { requestCloud(.start) } label: {
-                        Text("启动不驱动").font(DmFont.caption()).foregroundColor(t.textPrimary)
-                            .frame(maxWidth: .infinity).frame(height: 36)
-                            .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
                     }.buttonStyle(.plain).disabled(!cloudReady || cloudBusy || cloudTelemetryBusy)
                 }
                 if let result = lastCloudResult,
@@ -607,6 +630,13 @@ struct DmVehicleView: View {
                     .font(DmFont.micro()).foregroundColor(t.textTertiary)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.bottom, 10)
+    }
+    private func durationChip(_ title: String) -> some View {
+        Text(title).font(DmFont.caption())
+            .foregroundColor(t.textSecondary)
+            .frame(maxWidth: .infinity).frame(height: 26)
+            .background(t.surfaceSunken)
+            .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
     }
     private var displayTemp: String {
         return "\(Int(acTemp)) °C"
@@ -631,32 +661,39 @@ struct DmVehicleView: View {
     }
 
     private var envCard: some View {
-        DmCardBox(padding: 14) {
+        DmCardBox(padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("环境与健康").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
                     Spacer()
-                    Text(DmFormat.time(receivedAt)).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    Text("数据 \(receivedAt?.formatted(date: .omitted, time: .standard) ?? "--")")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
                 }
-                HStack {
-                    envItem("车内温度", DmFormat.value(snapshot.insideTempC, unit: " °C"))
-                    envItem("车外温度", DmFormat.value(snapshot.outsideTempC, unit: " °C"))
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 4), spacing: 12) {
+                    envItem("车外温", DmFormat.value(snapshot.outsideTempC, unit: "℃"))
+                    envItem("车内温", DmFormat.value(snapshot.insideTempC, unit: "℃"))
                     envItem("车内湿度", DmFormat.value(snapshot.insideHumidity, unit: "%"))
+                    envItem("坡度", "--")
                 }
-                Text("数据来源：\(presentation.sourceLabel)").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                Text("电池健康 \(DmFormat.value(nil, unit: "%")) · 近 50 km \(DmFormat.value(nil, unit: " kWh"))")
+                    .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                Text(snapshot.lampsAllNormal ? "✓ 车况自检通过 · 无告警"
+                     : (snapshot.lampsWarningCount > 0 ? "⚠ 车况自检发现告警"
+                        : (snapshot.lampsReportedCount > 0 ? "告警灯部分已上报" : "-- 告警灯状态未上报")))
+                    .font(DmFont.caption())
+                    .foregroundColor(snapshot.lampsWarningCount > 0 ? t.warning : (snapshot.lampsAllNormal ? t.success : t.textTertiary))
                 if let warnings = snapshot.warnings, !warnings.isEmpty {
                     Text("告警：" + warnings.joined(separator: "、"))
                         .font(DmFont.caption()).foregroundColor(t.warning)
                 }
-                Text(snapshot.lampsSummary).font(DmFont.caption())
-                    .foregroundColor(snapshot.lampsWarningCount > 0 ? t.warning : (snapshot.lampsAllNormal ? t.success : t.textTertiary))
                 Button { showLamps.toggle() } label: {
                     HStack {
-                        Text("告警灯 \(snapshot.lampsReportedCount)/5 已上报 · \(showLamps ? "收起" : "展开")")
+                        Text(snapshot.lampsAllNormal ? "5 灯正常 · \(showLamps ? "收起" : "展开")"
+                             : "告警灯 \(snapshot.lampsReportedCount)/5 · \(showLamps ? "收起" : "展开")")
                             .font(DmFont.caption()).foregroundColor(t.textSecondary)
                         Spacer()
-                        Text("\(snapshot.lampsWarningCount) 项告警").font(DmFont.micro())
-                            .foregroundColor(snapshot.lampsWarningCount > 0 ? t.warning : t.textTertiary)
+                        Text("自检 \(receivedAt?.formatted(date: .omitted, time: .standard) ?? "--")")
+                            .font(DmFont.micro()).foregroundColor(t.textTertiary)
                     }.frame(height: 40)
                 }.buttonStyle(.plain)
                 if showLamps {
@@ -718,38 +755,46 @@ struct DmVehicleView: View {
     }
 
     private var tyreCard: some View {
-        DmCardBox(padding: 14) {
-            VStack(alignment: .leading, spacing: 12) {
+        DmCardBox(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("四轮胎压").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
                     Spacer()
                     Text("单位 kPa").font(DmFont.micro()).foregroundColor(t.textTertiary)
                 }
                 HStack(spacing: 8) {
-                    VStack(spacing: 12) {
-                        tyre("左前", snapshot.tyreLf, temperature: snapshot.tyreLfT)
-                        tyre("左后", snapshot.tyreLb, temperature: snapshot.tyreLbT)
+                    VStack(spacing: 24) {
+                        largeTyre("左前", snapshot.tyreLf, temperature: snapshot.tyreLfT)
+                        largeTyre("左后", snapshot.tyreLb, temperature: snapshot.tyreLbT)
                     }.frame(maxWidth: .infinity)
-                    Image(systemName: "car.top.door.front.left.and.front.right.and.rear.left.and.rear.right.closed")
-                        .resizable().scaledToFit().frame(width: 70, height: 140)
-                        .foregroundColor(t.textTertiary)
-                        .accessibilityLabel("车辆，四周为对应轮胎的胎压与温度")
-                    VStack(spacing: 12) {
-                        tyre("右前", snapshot.tyreRf, temperature: snapshot.tyreRfT)
-                        tyre("右后", snapshot.tyreRb, temperature: snapshot.tyreRbT)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 28)
+                            .fill(LinearGradient(colors: [Color(hex: 0x5ec8ff).opacity(0.28), Color(hex: 0x8c6dff).opacity(0.22)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 96, height: 210)
+                        Image(systemName: "car.top.door.front.left.and.front.right.and.rear.left.and.rear.right.closed")
+                            .resizable().scaledToFit().frame(width: 72, height: 180)
+                            .foregroundColor(Color(hex: 0x9bc4ff))
+                    }
+                    .accessibilityLabel("车辆，四周为对应轮胎的胎压与温度")
+                    VStack(spacing: 24) {
+                        largeTyre("右前", snapshot.tyreRf, temperature: snapshot.tyreRfT)
+                        largeTyre("右后", snapshot.tyreRb, temperature: snapshot.tyreRbT)
                     }.frame(maxWidth: .infinity)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-    private func tyre(_ title: String, _ value: Double?, temperature: Double?) -> some View {
-        VStack(spacing: 4) {
-            Text(DmFormat.tyre(value)).font(.system(size: 18, weight: .bold)).foregroundColor(t.textPrimary)
-            Text(DmFormat.value(temperature, unit: "°C")).font(DmFont.micro()).foregroundColor(t.textSecondary)
+    private func largeTyre(_ title: String, _ value: Double?, temperature: Double?) -> some View {
+        VStack(spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(DmFormat.tyre(value)).font(.system(size: 28, weight: .bold)).foregroundColor(t.textPrimary)
+                Text("kPa").font(DmFont.micro()).foregroundColor(t.textTertiary)
+            }
+            Text("--").font(DmFont.caption()).foregroundColor(t.textSecondary)
             Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 10)
-        .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+        .frame(maxWidth: .infinity)
     }
 
     private var cloudDataReady: Bool {

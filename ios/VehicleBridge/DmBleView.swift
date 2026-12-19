@@ -17,11 +17,6 @@ struct DmBleView: View {
     @State private var temporaryExitMinutes = 30
 
     private var detecting: Bool { key.scanning }
-    private var connectionText: String {
-        if key.authenticated { return "已连接" }
-        if key.selectedIdentifier != nil { return "已选设备" }
-        return "未连接"
-    }
     private var zoneText: String {
         guard let rssi = key.signalRSSI else { return "远场" }
         return rssi > key.nearRSSI ? "近场" : "远场"
@@ -42,6 +37,7 @@ struct DmBleView: View {
                     VStack(spacing: 10) {
                         statusCard
                         if totalSwitch && !key.authenticated { locationWarning }
+                        signalCard
                         autoActionsCard
                         temporaryExitCard
                         paramEntryCard
@@ -67,34 +63,35 @@ struct DmBleView: View {
     private var statusCard: some View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
-                DmChip(text: key.authenticated ? "已授权" : "未授权",
-                       fg: key.authenticated ? t.success : t.textTertiary,
-                       bg: key.authenticated ? t.successSoft : t.offlineSoft)
-                DmChip(text: detecting ? "采集中" : "未采集")
+                DmChip(text: "限后台", fg: t.warning, bg: t.warningSoft)
+                DmChip(text: "● 手机静止")
                 Spacer()
                 Text("控制模式").font(DmFont.micro()).foregroundColor(t.textTertiary)
-                DmChip(text: "仅云端", fg: t.accentText, bg: t.accentSoft)
-                Button("蓝牙优先") {}.font(DmFont.micro()).foregroundColor(t.accentText)
+                DmChip(text: "仅云端", fg: t.textSecondary, bg: t.surfaceSunken)
+                DmChip(text: "蓝牙优先", fg: t.accentText, bg: t.accentSoft)
             }
 
             HStack {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: "key.fill")
                     .font(.system(size: 11)).foregroundColor(t.warning)
                 Text("授信车辆：\(key.authenticated ? "已绑定" : "未授权")")
                     .font(DmFont.micro()).foregroundColor(t.textSecondary)
                 Spacer()
                 Button("蓝牙数据") { showDiagnostics = true }
-                    .font(DmFont.micro()).foregroundColor(t.accentText)
+                    .font(DmFont.caption(.bold)).foregroundColor(t.accentText)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(t.keyBg).clipShape(Capsule())
             }
 
             HStack(spacing: 0) {
-                metricColumn("连接通道", connectionText,
-                             color: key.authenticated ? t.success : t.warning)
+                metricColumn("连接通道", key.authenticated ? "已连接" : "待连接",
+                             color: key.authenticated ? t.success : t.textPrimary)
                 metricColumn("判定结果", zoneText, color: t.textPrimary)
                 metricColumn("判定值", key.signalRSSI.map { "\($0) dBm" } ?? "-- dBm", color: t.textPrimary)
             }
 
-            Text("钥匙 / 授权 ✓ 解锁 × 锁车 × 未采集")
+            Text(key.authenticated ? "钥匙 ✓ 授权 ✓ 解锁 ✓ 锁车 ✓ · 已采集"
+                 : "钥匙 ✓ 授权 ✓ 解锁 × 锁车 × · 未采集")
                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -140,6 +137,54 @@ struct DmBleView: View {
         .background(t.warningSoft)
         .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
         .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.warning.opacity(0.4), lineWidth: 0.75))
+    }
+
+    private var signalCard: some View {
+        DmCardBox(padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("蓝牙信号波形").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
+                    Spacer()
+                    Text("采样 500 ms · 缓冲 10:00").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    DmChip(text: "RSSI", fg: t.textSecondary, bg: t.surfaceSunken)
+                }
+                ZStack {
+                    RoundedRectangle(cornerRadius: DmRadius.md).fill(t.surfaceSunken)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text("进入 \(key.nearRSSI)").font(DmFont.micro(.bold)).foregroundColor(t.textPrimary)
+                                .padding(.horizontal, 4).background(t.warning)
+                            Rectangle().fill(t.warning).frame(height: 2)
+                        }
+                        Spacer()
+                        HStack(spacing: 4) {
+                            Text("离开 \(key.farRSSI)").font(DmFont.micro(.bold)).foregroundColor(t.textPrimary)
+                                .padding(.horizontal, 4).background(Color(hex: 0xbf4dff))
+                            Rectangle().fill(Color(hex: 0xbf4dff)).frame(height: 2)
+                        }
+                    }.padding(.vertical, 14)
+                }.frame(height: 150)
+                HStack(spacing: 10) {
+                    legend("采样", t.accent); legend("进入", Color(hex: 0xff8a2a))
+                    legend("离开", Color(hex: 0xbf4dff))
+                    Spacer()
+                    Text(key.signalRSSI.map { "\($0) dBm" } ?? "--")
+                        .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
+                }
+                HStack {
+                    Text("离开 \(key.farRSSI) dBm").font(DmFont.caption()).foregroundColor(t.textSecondary)
+                    Spacer()
+                    Text("进入 \(key.nearRSSI) dBm").font(DmFont.caption()).foregroundColor(t.textSecondary)
+                }
+                Text("可拖动滑条调整阈值").font(DmFont.micro()).foregroundColor(t.textTertiary)
+            }
+        }
+    }
+    private func legend(_ title: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Capsule().fill(color).frame(width: 10, height: 4)
+            Text(title).font(DmFont.micro()).foregroundColor(t.textSecondary)
+        }
     }
 
     private var autoActionsCard: some View {
@@ -251,14 +296,18 @@ struct DmBleView: View {
     private var authPromptCard: some View {
         DmCardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(key.authenticated ? "已授权 · 可进行控车" : "尚未授权 · 扫码后自动绑定车辆")
+                Text(key.authenticated ? "已授权 · 手填凭据" : "尚未授权 · 扫码后自动绑定车辆")
                     .font(DmFont.caption()).foregroundColor(t.textSecondary)
-                if !key.authenticated {
-                    Button("扫码授权钥匙") { showQr = true }
-                        .buttonStyle(DmPrimaryButtonStyle(height: 44))
-                } else {
-                    Button("打开 HUD 投屏") { showHud = true }
+                Text("授信车辆：\(key.authenticated ? "已绑定" : "未授权")")
+                    .font(DmFont.body()).foregroundColor(t.textPrimary)
+                HStack(spacing: 8) {
+                    Button("扫码授权钥匙") { showCarKey = true }
                         .buttonStyle(DmSecondaryButtonStyle(height: 44))
+                    if key.authenticated {
+                        Button("移除授权") { key.disconnect() }
+                            .font(DmFont.body(.bold)).foregroundColor(t.danger)
+                            .frame(height: 44)
+                    }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -14,24 +14,14 @@ struct DmUserView: View {
 
     @State private var route: DmRoute?
     @State private var showCarKey = false
-    @State private var showAccountLogin = false
 
     private var themeMode: DmThemeMode { DmThemeMode(rawValue: themeModeRaw) ?? .system }
     private var vehicleTitle: String { cloud.vehicleTitle ?? mqtt.pairing?.vehicleId ?? "未添加车辆" }
     private var vehicleSummary: String {
-        var parts: [String] = []
-        if cloud.hasAuthorization { parts.append("云授权已保存") }
-        if let vin = cloud.summary?.maskedVIN, !vin.isEmpty { parts.append("VIN \(vin)") }
-        if mqtt.pairing != nil { parts.append("已配对车机") }
-        if !cloud.errorText.isEmpty { parts.append("云会话读取失败") }
-        return parts.isEmpty ? "添加车辆后开始控车" : parts.joined(separator: " · ")
+        if cloud.hasAuthorization { return "● 在线" }
+        if mqtt.pairing != nil { return "● 已配对" }
+        return "○ 离线"
     }
-    private var authorizationText: String {
-        if !cloud.errorText.isEmpty { return "读取失败" }
-        if cloud.hasAuthorization { return "云授权已保存" }
-        return key.authenticated ? "蓝牙已认证" : "未授权"
-    }
-
     enum DmRoute: String, Identifiable {
         case carManage, connection, report, logs, scene, noticeApps, bleTune,
              cloudData, about, releaseNotes, help, disclaimer, hudSettings, widgetButtons, keepAlive, backup
@@ -48,14 +38,11 @@ struct DmUserView: View {
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
                             DmSettingRow(icon: "car.2", title: "车辆管理",
-                                         detail: cloud.hasAuthorization ? "已保存云授权" : (mqtt.pairing == nil ? "未添加" : "已配对车机")) { route = .carManage }
+                                         detail: cloud.hasAuthorization ? "1 辆" : (mqtt.pairing == nil ? "0 辆" : "1 辆")) { route = .carManage }
                             sep
-                            DmSettingRow(icon: "qrcode", title: "扫码授权钥匙",
-                                         detail: authorizationText,
+                            DmSettingRow(icon: "qrcode.viewfinder", title: "扫码授权钥匙",
+                                         detail: cloud.hasAuthorization ? "已授权" : "未授权",
                                          detailColor: cloud.hasAuthorization || key.authenticated ? t.success : t.textTertiary) { showCarKey = true }
-                            sep
-                            DmSettingRow(icon: "person.crop.circle.badge.key", title: "账号密码登录",
-                                         detail: "原安卓 CN 登录链离线实现") { showAccountLogin = true }
                             sep
                             DmSettingRow(icon: "car", title: "车牌号",
                                          detail: cloud.summary?.plate.isEmpty == false ? cloud.summary?.plate : "未获取") { route = .carManage }
@@ -67,20 +54,26 @@ struct DmUserView: View {
 
                     DmSectionHeader(title: "应用常驻")
                     DmCardBox(padding: 0) {
-                        DmSettingRow(icon: "bolt.horizontal", title: "应用常驻",
-                                     detail: "待接入") { route = .keepAlive }
+                        DmSettingRow(icon: "memorychip", title: "应用常驻",
+                                     detail: "已关闭", detailColor: t.warning) { route = .keepAlive }
                     }
 
                     DmSectionHeader(title: "显示与控制")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            themeRow
+                            Menu {
+                                ForEach(DmThemeMode.allCases) { mode in
+                                    Button(mode.title) { themeModeRaw = mode.rawValue }
+                                }
+                            } label: {
+                                DmSettingRowLabel(icon: "paintbrush", title: "主题", detail: themeMode.title)
+                            }.buttonStyle(.plain)
                             sep
                             DmSettingRow(icon: "rectangle.on.rectangle", title: "HUD 设置",
-                                         detail: "打开 HUD") { route = .hudSettings }
+                                         detail: "已关闭") { route = .hudSettings }
                             sep
                             HStack(spacing: 12) {
-                                Image(systemName: "lock.shield").font(.system(size: 16))
+                                Image(systemName: "lock").font(.system(size: 16))
                                     .foregroundColor(t.textSecondary).frame(width: 24)
                                 Text("控车二次确认").font(DmFont.body()).foregroundColor(t.textPrimary)
                                 Spacer()
@@ -92,24 +85,16 @@ struct DmUserView: View {
                     DmSectionHeader(title: "桌面卡片")
                     DmCardBox(padding: 0) {
                         VStack(spacing: 0) {
-                            DmSettingRow(icon: "paintpalette", title: "卡片配色", detail: "待接入") { route = .widgetButtons }
+                            DmSettingRow(icon: "paintpalette", title: "卡片配色", detail: "跟随主题") { route = .widgetButtons }
                             sep
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.on.square.dashed").font(.system(size: 16))
-                                    .foregroundColor(t.textSecondary).frame(width: 24)
-                                Text("卡片透明度").font(DmFont.body()).foregroundColor(t.textPrimary)
-                                Spacer()
-                                Text("\(Int(cardOpacity))%").font(DmFont.caption()).foregroundColor(t.textTertiary)
-                            }.frame(minHeight: 52).padding(.horizontal, 14)
-                            Slider(value: $cardOpacity, in: 20...100, step: 5).tint(t.accent)
-                                .disabled(true)
-                                .padding(.horizontal, 14).padding(.bottom, 8)
+                            DmSettingRow(icon: "square.on.square.dashed", title: "卡片透明度",
+                                         detail: "\(Int(cardOpacity))%") { route = .widgetButtons }
                             sep
                             DmSettingRow(icon: "plus.rectangle.on.rectangle", title: "添加卡片到桌面",
-                                         detail: "待接入") { route = .widgetButtons }
+                                         detail: "点击添加") { route = .widgetButtons }
                             sep
                             DmSettingRow(icon: "square.grid.2x2", title: "卡片四个按钮",
-                                         detail: "待接入") { route = .widgetButtons }
+                                         detail: "配置") { route = .widgetButtons }
                         }
                     }
 
@@ -172,7 +157,6 @@ struct DmUserView: View {
             .background(t.bg).navigationBarHidden(true)
             .modifier(DmCloudSessionRefresh(model: cloud, refreshID: "\(showCarKey)-\(route?.rawValue ?? "root")"))
             .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
-            .navigationDestination(isPresented: $showAccountLogin) { DmAccountLoginView() }
             .navigationDestination(isPresented: Binding(
                 get: { route != nil },
                 set: { if !$0 { route = nil } }
@@ -220,7 +204,7 @@ struct DmUserView: View {
                     .font(DmFont.micro()).foregroundColor(t.textTertiary)
             }
             Spacer()
-            Button("管理车辆 ›") { route = .carManage }
+            Button("切换车辆 ›") { route = .carManage }
                 .font(DmFont.caption()).foregroundColor(t.accentText)
         }
         .padding(14)
@@ -230,25 +214,8 @@ struct DmUserView: View {
         .padding(.top, 8)
     }
 
-    private var themeRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "paintbrush").font(.system(size: 16))
-                .foregroundColor(t.textSecondary).frame(width: 24)
-            Text("主题").font(DmFont.body()).foregroundColor(t.textPrimary)
-            Spacer()
-            Menu {
-                ForEach(DmThemeMode.allCases) { mode in
-                    Button(mode.title) { themeModeRaw = mode.rawValue }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(themeMode.title).font(DmFont.caption()).foregroundColor(t.textTertiary)
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(t.textTertiary)
-                }
-            }
-        }
-        .frame(minHeight: 52).padding(.horizontal, 14)
+    private var themeFooter: some View {
+        EmptyView()
     }
 }
 
