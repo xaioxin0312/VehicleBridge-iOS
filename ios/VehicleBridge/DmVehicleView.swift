@@ -172,7 +172,7 @@ struct DmVehicleView: View {
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .background(t.bg).navigationBarHidden(true)
-            .navigationDestination(isPresented: $showMoreControl) { DmMoreControlView(mqtt: mqtt) }
+            .navigationDestination(isPresented: $showMoreControl) { DmMoreControlView(mqtt: mqtt, local: local) }
             .navigationDestination(isPresented: $showReport) { DmReportView() }
             .navigationDestination(isPresented: $showCarKey) { DmCarKeyView(key: key) }
             .fullScreenCover(isPresented: $showHud) { DmHudView(mqtt: mqtt, local: local) }

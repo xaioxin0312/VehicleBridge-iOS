@@ -18,6 +18,9 @@ final class LocalVehicleModel: ObservableObject {
     @Published private(set) var rejectedCount = 0
     @Published private(set) var error = ""
     @Published private(set) var querySubmittedAt: Date?
+    @Published private(set) var lastCommand = ""
+    @Published private(set) var commandSubmittedAt: Date?
+    @Published private(set) var commandStatus = ""
     private let defaults: UserDefaults
     private var link: LocalHeadUnitLink?
     private var aggregator = VehicleStateAggregator()
@@ -62,6 +65,12 @@ final class LocalVehicleModel: ObservableObject {
                 guard let self, self.generation == run else { return }
                 self.querySubmittedAt = Date()
             }
+            next.onCommandSubmitted = { [weak self] text in
+                guard let self, self.generation == run else { return }
+                self.lastCommand = text
+                self.commandSubmittedAt = Date()
+                self.commandStatus = "已通过局域网 UDP 提交（不代表车辆已执行）"
+            }
             next.onPayload = { [weak self] payload, context in
                 guard let self, self.generation == run else { return }
                 self.receive(payload, context: context)
@@ -93,6 +102,24 @@ final class LocalVehicleModel: ObservableObject {
         link?.requestSnapshot()
     }
 
+    @discardableResult
+    func sendCommand(_ command: String) -> Bool {
+        guard running, udpListening else {
+            error = "请先启动局域网监听并确认车机地址"
+            return false
+        }
+        let value = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.contains("\n"), !value.contains("\r") else {
+            error = "命令为空或包含换行"
+            return false
+        }
+        error = ""
+        commandStatus = "正在发送：\(value)"
+        lastCommand = value
+        link?.sendCommand(value)
+        return true
+    }
+
     private func receive(_ payload: Data, context: LocalHeadUnitLink.Context) {
         do {
             let now = Date()
@@ -119,6 +146,9 @@ final class LocalVehicleModel: ObservableObject {
         case "LOCAL_TCP_CONNECTED_UNAUTHENTICATED": return "车机 TCP 已连接；等待有效车况"
         case "LOCAL_UDP_QUERY_SUBMITTED_UNCONFIRMED": return "只读查询已交给本机 UDP；等待车况，尚无业务回执"
         case "LOCAL_QUERY_NOT_READY_OR_BUSY": return "查询通道尚未就绪或上次查询仍在发送"
+        case "LOCAL_COMMAND_INVALID": return "命令为空或包含换行，未发送"
+        case "LOCAL_COMMAND_SUBMITTED_UNCONFIRMED": return "命令已通过局域网 UDP 提交，等待车机状态确认"
+        case "LOCAL_COMMAND_SEND_FAILED": return "局域网命令发送失败"
         case "LOCAL_STOPPED": return "局域网已停止"
         case "TCP_IDLE_TIMEOUT": return "TCP 空闲已断开；车机可手动重连，UDP 监听继续"
         default: return "局域网状态：" + code

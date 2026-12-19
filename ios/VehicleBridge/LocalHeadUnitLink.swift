@@ -67,6 +67,7 @@ public final class LocalHeadUnitLink {
     public var onStatus: (@MainActor (Status) -> Void)?
     /// Means only UDP handed to the local stack, never receipt/authentication/business success.
     public var onQuerySubmitted: (@MainActor () -> Void)?
+    public var onCommandSubmitted: (@MainActor (String) -> Void)?
     private let configuration: Configuration
     private var engine: Engine?
     private var runID: UUID?
@@ -85,6 +86,7 @@ public final class LocalHeadUnitLink {
                 case .payload(let payload, let context): self.onPayload?(payload, context)
                 case .status(let status): self.onStatus?(status)
                 case .querySubmitted: self.onQuerySubmitted?()
+                case .commandSubmitted(let text): self.onCommandSubmitted?(text)
                 }
             }
         }
@@ -102,6 +104,14 @@ public final class LocalHeadUnitLink {
             onStatus?(Status(running: false, tcpListening: false, tcpConnected: false, udpListening: false, code: "LOCAL_STOPPED")); return
         }
         engine.requestSnapshot()
+    }
+    /// Android-compatible LAN text command: `<vehicleId>联动=<command>`.
+    /// This reports only local UDP submission; no receipt or physical outcome is implied.
+    public func sendCommand(_ command: String) {
+        guard let engine else {
+            onStatus?(Status(running: false, tcpListening: false, tcpConnected: false, udpListening: false, code: "LOCAL_STOPPED")); return
+        }
+        engine.sendCommand(command)
     }
     public func stop() {
         runID = nil; engine?.cancel(); engine = nil
@@ -121,6 +131,7 @@ public final class LocalHeadUnitLink {
 
     private enum Event: Sendable {
         case payload(Data, Context), status(Status), querySubmitted
+        case commandSubmitted(String)
     }
     /// All network state is queue-confined; only the cancellation registry is protected by a lock.
     private final class Engine: @unchecked Sendable {
@@ -338,6 +349,41 @@ public final class LocalHeadUnitLink {
             udp = nil; unregister(peer.cancellationID); peer.connection.cancel()
         }
         func requestSnapshot() { queue.async { [self] in queryOnQueue() } }
+        func sendCommand(_ command: String) { queue.async { [self] in commandOnQueue(command) } }
+
+        private func commandOnQueue(_ command: String) {
+            guard !isCancelled, let pinnedIP else { return }
+            guard udpReady, query == nil else { status("LOCAL_QUERY_NOT_READY_OR_BUSY"); return }
+            let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !trimmed.contains("\n"), !trimmed.contains("\r") else {
+                status("LOCAL_COMMAND_INVALID"); return
+            }
+            let bytes = Data((configuration.vehicleId + "联动=" + trimmed).utf8)
+            guard bytes.count <= 60000 else { status("LOCAL_UDP_MESSAGE_LIMIT"); return }
+            let connection = NWConnection(host: NWEndpoint.Host(pinnedIP),
+                                          port: NWEndpoint.Port(rawValue: configuration.headUnitUDPPort)!, using: .udp)
+            queryCancellationID = register { connection.cancel() }; query = connection
+            queryStarted = ProcessInfo.processInfo.systemUptime
+            connection.stateUpdateHandler = { [weak self, weak connection] state in
+                guard let self, let connection, self.query === connection, !self.isCancelled else { return }
+                switch state {
+                case .ready:
+                    connection.send(content: bytes, completion: .contentProcessed { [weak self, weak connection] error in
+                        guard let self, let connection, self.query === connection, !self.isCancelled else { return }
+                        self.closeQuery()
+                        if error == nil {
+                            self.event(.commandSubmitted(trimmed))
+                            self.status("LOCAL_COMMAND_SUBMITTED_UNCONFIRMED")
+                        } else {
+                            self.status("LOCAL_COMMAND_SEND_FAILED")
+                        }
+                    })
+                case .failed, .waiting: self.closeQuery(); self.status("LOCAL_COMMAND_SEND_FAILED")
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+        }
         private func queryOnQueue() {
             guard !isCancelled else { return }
             guard udpReady, let pinnedIP, query == nil else { status("LOCAL_QUERY_NOT_READY_OR_BUSY"); return }

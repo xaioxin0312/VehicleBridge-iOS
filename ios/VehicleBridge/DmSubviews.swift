@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct DmMoreControlView: View {
     @ObservedObject var mqtt: VehicleViewModel
+    @ObservedObject var local: LocalVehicleModel
     @Environment(\.dismiss) private var dismiss
     @State private var tab = 0
     @State private var changed = false
@@ -11,6 +12,24 @@ struct DmMoreControlView: View {
     @State private var wind = 4
     @State private var mode = 0
     @State private var cycle = 1
+    @State private var frontDefrost = false
+    @State private var rearDefrost = false
+    @State private var mainSeat = 0
+    @State private var passengerSeat = 0
+    @State private var windowStates = [-1, -1, -1, -1]
+    @State private var themeSunroof = false
+    @State private var themeSunshade = false
+    @State private var volume = 15
+    @State private var customCommands: [CustomHeadUnitCommand] = []
+    @State private var newCommandName = ""
+    @State private var newCommandText = ""
+    @State private var resultText = ""
+
+    struct CustomHeadUnitCommand: Identifiable, Codable, Equatable {
+        var id = UUID()
+        var name: String
+        var command: String
+    }
 
     private let tabs = ["空调", "车窗", "多媒体", "自定义"]
 
@@ -29,12 +48,24 @@ struct DmMoreControlView: View {
                 HStack {
                     Text("⚠ 有改动未生效").font(DmFont.caption()).foregroundColor(DmColor.warning)
                     Spacer()
-                    Button("立即生效") { changed = false }
+                    Button("立即生效") { applyAc() }
                         .font(DmFont.caption(.bold)).foregroundColor(DmColor.textPrimary)
                 }
                 .padding(.horizontal, 14).frame(height: 44)
                 .dmCard(padding: 0)
                 .padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            if !resultText.isEmpty {
+                Text(resultText + (local.commandStatus.isEmpty ? "" : " · " + local.commandStatus))
+                    .font(DmFont.micro()).foregroundColor(DmColor.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            if !local.udpListening {
+                Text("局域网 UDP 未启动：请先在“车辆 → 车辆控制”打开局域网页填写车机地址并启动")
+                    .font(DmFont.micro()).foregroundColor(DmColor.warning)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
             }
             HStack(spacing: 4) {
                 ForEach(Array(tabs.enumerated()), id: \.offset) { idx, name in
@@ -73,6 +104,7 @@ struct DmMoreControlView: View {
         }
         .background(DmColor.bg)
         .navigationBarHidden(true)
+        .task { loadCustomCommands() }
     }
 
     private var acTab: some View {
@@ -138,26 +170,211 @@ struct DmMoreControlView: View {
                     }
                 }.padding(4).background(DmColor.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
             }.padding(16).dmCard(padding: 0)
+
+            DmCardBox(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("除霜与座椅").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                    Toggle("前除霜", isOn: $frontDefrost).tint(DmColor.accent)
+                    Toggle("后除霜", isOn: $rearDefrost).tint(DmColor.accent)
+                    HStack {
+                        Text("主驾座椅").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                        Spacer()
+                        ForEach(["关闭座椅", "通风", "加热"], id: \.self) { label in
+                            Button(label) { mainSeat = ["关闭座椅", "通风", "加热"].firstIndex(of: label) ?? 0; changed = true }
+                                .font(DmFont.micro()).foregroundColor(DmColor.textSecondary)
+                        }
+                    }
+                    HStack {
+                        Text("副驾座椅").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                        Spacer()
+                        ForEach(["关闭座椅", "通风", "加热"], id: \.self) { label in
+                            Button(label) { passengerSeat = ["关闭座椅", "通风", "加热"].firstIndex(of: label) ?? 0; changed = true }
+                                .font(DmFont.micro()).foregroundColor(DmColor.textSecondary)
+                        }
+                    }
+                }
+            }
+            Text("当前空调：\(acNote) · 温度 \(tempNote) · 风量 \(windNote)")
+                .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+            HStack(spacing: 10) {
+                Button("立即生效") { applyAc() }.buttonStyle(DmPrimaryButtonStyle(height: 46))
+                Button("关闭空调") { send("关闭空调") }.buttonStyle(DmSecondaryButtonStyle(height: 46))
+            }
         }
     }
     private var windowTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            controlTile("车窗透气", icon: "rectangle.on.rectangle.angled", note: "--")
-            controlTile("天窗", icon: "rectangle.topthird.inset.filled", note: "--")
-            controlTile("遮阳帘", icon: "curtains.closed", note: "--")
+            DmCardBox(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("车窗俯视图").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                    HStack(spacing: 8) {
+                        VStack(spacing: 14) {
+                            windowControl("左前", index: 0, open: "左前开", half: "左前半开", close: "左前关")
+                            windowControl("左后", index: 2, open: "左后开", half: "左后半开", close: "左后关")
+                        }
+                        Image(systemName: "car.top.door.front.left.and.front.right.and.rear.left.and.rear.right.closed")
+                            .resizable().scaledToFit().frame(width: 80, height: 150)
+                            .foregroundColor(DmColor.textTertiary)
+                        VStack(spacing: 14) {
+                            windowControl("右前", index: 1, open: "右前开", half: "右前半开", close: "右前关")
+                            windowControl("右后", index: 3, open: "右后开", half: "右后半开", close: "右后关")
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        smallButton("一键全开") { send("一键开窗") }
+                        smallButton("一键半开") { send("半开车窗") }
+                        smallButton("一键全关") { send("一键关窗") }
+                    }
+                    HStack(spacing: 8) {
+                        smallButton("前排通风") { send("前排通风") }
+                        smallButton("后排通风") { send("后排通风") }
+                        smallButton("对角通风") { send("对角通风") }
+                    }
+                    HStack {
+                        Text("天窗").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                        Spacer()
+                        Button("打开") { send("打开天窗") }.font(DmFont.caption())
+                        Button("关闭") { send("关闭天窗") }.font(DmFont.caption())
+                    }.frame(height: 44)
+                    HStack {
+                        Text("遮阳帘").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                        Spacer()
+                        Button("打开") { send("开遮阳帘") }.font(DmFont.caption())
+                        Button("关闭") { send("关遮阳帘") }.font(DmFont.caption())
+                    }.frame(height: 44)
+                }
+            }
+            Text("命令按 Android 原版格式通过局域网 UDP 提交（端口 19323）；提交不等于车机已执行。")
+                .font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
         }
     }
+    private func windowControl(_ title: String, index: Int, open: String, half: String, close: String) -> some View {
+        VStack(spacing: 4) {
+            Text(title).font(DmFont.caption()).foregroundColor(DmColor.textPrimary)
+            HStack(spacing: 4) {
+                Button("开") { windowStates[index] = 2; send(open) }.font(DmFont.micro())
+                Button("半") { windowStates[index] = 1; send(half) }.font(DmFont.micro())
+                Button("关") { windowStates[index] = 0; send(close) }.font(DmFont.micro())
+            }
+        }.frame(maxWidth: .infinity)
+    }
+    private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(DmFont.micro())
+            .frame(maxWidth: .infinity).frame(height: 36)
+            .background(DmColor.surface).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+            .overlay(RoundedRectangle(cornerRadius: DmRadius.sm).strokeBorder(DmColor.border, lineWidth: 0.75))
+    }
+
     private var mediaTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            controlTile("音量", icon: "speaker.wave.2", note: "--")
-            controlTile("媒体控制", icon: "play.circle", note: "--")
+            DmCardBox(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("多媒体").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                    HStack(spacing: 8) {
+                        smallButton("上一曲") { send("上一曲") }
+                        smallButton("播放暂停") { send("暂停播放") }
+                        smallButton("下一曲") { send("下一曲") }
+                    }
+                    Text("音量 \(volume) / 30").font(DmFont.caption()).foregroundColor(DmColor.textSecondary)
+                    Slider(value: Binding(get: { Double(volume) }, set: { volume = Int($0) }), in: 0...30, step: 1)
+                        .tint(DmColor.accent)
+                    Button("应用音量") { send("音量 \(volume)") }
+                        .buttonStyle(DmSecondaryButtonStyle(height: 40))
+                }
+            }
+            DmCardBox(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("屏控").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                    Text("作用于车机中控屏").font(DmFont.caption()).foregroundColor(DmColor.textTertiary)
+                    HStack(spacing: 8) {
+                        smallButton("上一页") { send("上一页") }
+                        smallButton("截图") { send("截图") }
+                        smallButton("下一页") { send("下一页") }
+                    }
+                }
+            }
         }
     }
+
     private var customTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("自定义控件").font(DmFont.body()).foregroundColor(DmColor.textSecondary)
-            Text("在车机端配置自定义按钮后在此显示。").font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
-        }.frame(maxWidth: .infinity, alignment: .leading).dmCard()
+            DmCardBox(padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("自定义指令").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                        Spacer()
+                        Text("\(customCommands.count) 项").font(DmFont.caption()).foregroundColor(DmColor.textTertiary)
+                    }
+                    if customCommands.isEmpty {
+                        Text("把常用动作存成指令，一键执行").font(DmFont.caption()).foregroundColor(DmColor.textTertiary)
+                    } else {
+                        ForEach(customCommands) { item in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name).font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                                    Text(item.command).font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
+                                }
+                                Spacer()
+                                Button("执行") { send(item.command) }.font(DmFont.caption(.bold)).foregroundColor(DmColor.accentText)
+                                Button("删除") { customCommands.removeAll { $0.id == item.id }; saveCustomCommands() }
+                                    .font(DmFont.micro()).foregroundColor(DmColor.danger)
+                            }.frame(height: 48)
+                        }
+                    }
+                }
+            }
+            DmCardBox(padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("新建指令").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                    TextField("名称，如：提前开空调", text: $newCommandName).textFieldStyle(.roundedBorder)
+                    TextField("命令原文，如：打开天窗", text: $newCommandText).textFieldStyle(.roundedBorder)
+                    Button("保存指令") {
+                        let name = newCommandName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cmd = newCommandText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !name.isEmpty, !cmd.isEmpty else { resultText = "请填写名称和命令"; return }
+                        customCommands.append(.init(name: name, command: cmd))
+                        saveCustomCommands()
+                        newCommandName = ""; newCommandText = ""
+                        resultText = "已保存自定义指令"
+                    }.buttonStyle(DmPrimaryButtonStyle(height: 40))
+                }
+            }
+        }
+    }
+
+    private func send(_ command: String) {
+        if local.sendCommand(command) {
+            resultText = "已提交局域网 UDP：\(command)"
+        } else {
+            resultText = local.error
+        }
+    }
+
+    private func applyAc() {
+        var parts: [String] = []
+        parts.append("温度 \(String(format: "%.1f", temp))")
+        parts.append("风量 \(wind)")
+        parts.append(["制冷", "制热", "通风"][mode])
+        parts.append(["内循环", "外循环"][cycle])
+        if frontDefrost { parts.append("前除霜开") } else { parts.append("前除霜关") }
+        if rearDefrost { parts.append("后除霜开") } else { parts.append("后除霜关") }
+        if mainSeat != 0 { parts.append("主驾\(mainSeat == 1 ? "通风" : "加热")") }
+        if passengerSeat != 0 { parts.append("副驾\(passengerSeat == 1 ? "通风" : "加热")") }
+        send("空调 " + parts.joined(separator: " "))
+        changed = false
+    }
+
+    private func saveCustomCommands() {
+        if let data = try? JSONEncoder().encode(customCommands) {
+            UserDefaults.standard.set(data, forKey: "dm.custom.headUnit.commands")
+        }
+    }
+    private func loadCustomCommands() {
+        if let data = UserDefaults.standard.data(forKey: "dm.custom.headUnit.commands"),
+           let saved = try? JSONDecoder().decode([CustomHeadUnitCommand].self, from: data) {
+            customCommands = saved
+        }
     }
 
     private var acNote: String {
