@@ -391,7 +391,14 @@ public final class LocalHeadUnitLink {
         private func queryOnQueue() {
             guard !isCancelled else { return }
             guard udpReady, let pinnedIP, query == nil else { status("LOCAL_QUERY_NOT_READY_OR_BUSY"); return }
-            let bytes = try LocalHeadUnitTextCommand.query(vehicleId: configuration.vehicleId)
+            let bytes: Data
+            do {
+                bytes = try LocalHeadUnitTextCommand.query(vehicleId: configuration.vehicleId)
+            } catch LocalTCPFrames.Failure.messageLimit {
+                status("LOCAL_UDP_MESSAGE_LIMIT"); return
+            } catch {
+                status("LOCAL_INVALID_VEHICLE_ID"); return
+            }
             guard bytes.count <= 60000 else { status("LOCAL_UDP_MESSAGE_LIMIT"); return }
             let connection = NWConnection(host: NWEndpoint.Host(pinnedIP),
                                           port: NWEndpoint.Port(rawValue: configuration.headUnitUDPPort)!, using: .udp)
