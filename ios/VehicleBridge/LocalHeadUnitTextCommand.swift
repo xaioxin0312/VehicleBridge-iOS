@@ -19,7 +19,7 @@ public enum LocalHeadUnitTextCommand {
         guard LocalTCPFrames.validVehicleId(vehicleId) else {
             throw LocalTCPFrames.Failure.invalidUTF8
         }
-        guard !command.contains("\n"), !command.contains("\r") else {
+        guard !command.unicodeScalars.contains(where: { $0.value == 0x0A || $0.value == 0x0D }) else {
             throw LocalTCPFrames.Failure.invalidUTF8
         }
         let value = command.trimmingCharacters(in: .whitespacesAndNewlines)
