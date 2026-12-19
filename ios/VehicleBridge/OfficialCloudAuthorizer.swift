@@ -737,7 +737,17 @@ public actor OfficialCloudAuthorizer {
         ]
         let pressureValues = tyrePressures.enumerated().map { $0.element ?? arrayNumber(["tires", "tirePressure", "tirepressure"], $0.offset) }
         let temperatureValues = tyreTemps.enumerated().map { $0.element ?? arrayNumber(["tire_temp", "tireTemp", "tireTemperature"], $0.offset) }
-        let warnings = deepTextArray(in: object, aliases: ["warnings", "warning", "rapidTireLeak", "tire_leak", "tireLeak"])
+        let warningValues = deepTextArray(in: object, aliases: ["warnings", "warning", "rapidTireLeak", "tire_leak", "tireLeak"])
+        let warnings: [String] = warningValues.isEmpty
+            ? deepStrings(in: object, aliases: ["warnings", "warning"]).flatMap { raw in
+                guard let data = raw.data(using: .utf8),
+                      let values = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
+                return values.compactMap { value in
+                    let text = String(describing: value).trimmingCharacters(in: .whitespacesAndNewlines)
+                    return text.isEmpty ? nil : text
+                }
+            }
+            : warningValues
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
             elecPercent: number(["battery", "socPct", "bP", "elecPercent"]),
             evEnduranceKm: number(["evRange", "ev_range", "batteryRangeKm", "bR", "evEndurance", "enduranceMileage"]),

@@ -590,7 +590,7 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
                        "environment temperature and humidity fields")
             try expect(detail.lampAbs == 0 && detail.lampEps == 0 && detail.lampEsp == 1,
                        "health lamp values")
-            try expect(detail.warnings == ["左前胎压偏低"], "health warning list")
+            try expect(detail.warnings == ["左前胎压偏低"], "health warning list got \(detail.warnings ?? [])")
             pass("Android tire, environment and health fields")
         }
         do {
