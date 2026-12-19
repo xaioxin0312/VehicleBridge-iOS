@@ -1608,7 +1608,12 @@ public actor OfficialCloudAuthorizer {
                 }
             }
         case .array(let values):
-            for child in values { appendTextValues(from: child, into: &result) }
+            for child in values {
+                if case .object = child {
+                    collectTextArray(in: child, aliases: aliases, depth: depth + 1,
+                                     maxDepth: maxDepth, into: &result)
+                }
+            }
         case .string, .number, .bool, .null:
             break
         }
