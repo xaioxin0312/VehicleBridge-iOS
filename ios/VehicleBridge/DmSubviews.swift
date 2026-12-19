@@ -352,16 +352,7 @@ struct DmMoreControlView: View {
     }
 
     private func applyAc() {
-        var parts: [String] = []
-        parts.append("温度 \(String(format: "%.1f", temp))")
-        parts.append("风量 \(wind)")
-        parts.append(["制冷", "制热", "通风"][mode])
-        parts.append(["内循环", "外循环"][cycle])
-        if frontDefrost { parts.append("前除霜开") } else { parts.append("前除霜关") }
-        if rearDefrost { parts.append("后除霜开") } else { parts.append("后除霜关") }
-        if mainSeat != 0 { parts.append("主驾\(mainSeat == 1 ? "通风" : "加热")") }
-        if passengerSeat != 0 { parts.append("副驾\(passengerSeat == 1 ? "通风" : "加热")") }
-        send("空调 " + parts.joined(separator: " "))
+        send(AndroidHeadUnitCommand.acSummary(temperature: temp, wind: wind, mode: mode))
         changed = false
     }
 

@@ -46,6 +46,12 @@ xcrun swiftc -swift-version 5 -O -parse-as-library \
   "$ROOT/tools/DmSnapshotContractTest.swift" -o "$OUT/dm-snapshot-test" \
   2>&1 | tee "$OUT/dm-snapshot-compile.log"
 "$OUT/dm-snapshot-test" 2>&1 | tee "$OUT/dm-snapshot-test.log"
+STAGE=headunit-command-contract
+xcrun swiftc -swift-version 5 -O -parse-as-library \
+  "$ROOT/ios/VehicleBridge/LocalTCPFrames.swift" "$ROOT/ios/VehicleBridge/LocalHeadUnitTextCommand.swift" \
+  "$ROOT/tools/LocalHeadUnitCommandContractTest.swift" -o "$OUT/local-headunit-command-test" \
+  2>&1 | tee "$OUT/local-headunit-command-compile.log"
+"$OUT/local-headunit-command-test" 2>&1 | tee "$OUT/local-headunit-command-test.log"
 STAGE=cloud-contract
 xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -pedantic -c \
   "$ROOT/ios/VehicleBridge/WatchCloudCodec.c" -o "$OUT/WatchCloudCodec.o" \

@@ -355,11 +355,15 @@ public final class LocalHeadUnitLink {
             guard !isCancelled, let pinnedIP else { return }
             guard udpReady, query == nil else { status("LOCAL_QUERY_NOT_READY_OR_BUSY"); return }
             let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !trimmed.contains("\n"), !trimmed.contains("\r") else {
+            let bytes: Data
+            do {
+                bytes = try LocalHeadUnitTextCommand.command(
+                    vehicleId: configuration.vehicleId, command: trimmed)
+            } catch LocalTCPFrames.Failure.messageLimit {
+                status("LOCAL_UDP_MESSAGE_LIMIT"); return
+            } catch {
                 status("LOCAL_COMMAND_INVALID"); return
             }
-            let bytes = Data((configuration.vehicleId + "联动=" + trimmed).utf8)
-            guard bytes.count <= 60000 else { status("LOCAL_UDP_MESSAGE_LIMIT"); return }
             let connection = NWConnection(host: NWEndpoint.Host(pinnedIP),
                                           port: NWEndpoint.Port(rawValue: configuration.headUnitUDPPort)!, using: .udp)
             queryCancellationID = register { connection.cancel() }; query = connection
@@ -387,7 +391,7 @@ public final class LocalHeadUnitLink {
         private func queryOnQueue() {
             guard !isCancelled else { return }
             guard udpReady, let pinnedIP, query == nil else { status("LOCAL_QUERY_NOT_READY_OR_BUSY"); return }
-            let bytes = Data((configuration.vehicleId + "联动=车辆状态").utf8)
+            let bytes = try LocalHeadUnitTextCommand.query(vehicleId: configuration.vehicleId)
             guard bytes.count <= 60000 else { status("LOCAL_UDP_MESSAGE_LIMIT"); return }
             let connection = NWConnection(host: NWEndpoint.Host(pinnedIP),
                                           port: NWEndpoint.Port(rawValue: configuration.headUnitUDPPort)!, using: .udp)
