@@ -23,9 +23,11 @@
 - 2026-12-18 雷电模拟器实测 Android 迪联管家 `1.26.1208`：当前页面显示“宋PLUS DM-i”、车牌、纯电/油量/续航、总里程、HEV 里程、总能耗及门锁/车窗/车门状态；当实例处于离线缓存时，顶部明确标记“仅可查看最后上报数据”，报表近 30 天的耗电量、用油量、行驶里程、HEV 里程、综合电耗和综合油耗均显示 `--`。Android `EnergyCardView` 的主卡绑定字段为 `totalMile`、`hevMile`、`costInfo`，详情页另支持 `energyConsumption`/`totalConsumption` 等原始键；没有有效原始回包时，iOS 保持 `--`，不把缓存或 0 推断成实时值。
 - iOS 现按 Android `WatchCloud.brief` 的顺序，在车型/车牌缺失时补查 `vehicleInfo`，再回退 `watchBlueInfo`，覆盖 `autoPlate`、`plateNo`、`vehicleName`、`seriesName`、`autoType`、`vehicleBrand`、`brandName` 等候选键，并通过会话 CAS 保存；能量卡增加已知门锁、车窗、天窗摘要。
 - iOS 继续同步 Android `dmqtt_live_last_v2` 的合并状态字段：云端车况可解析 `engineOn`、`locked`、`windowsOpen`、`doorOpen`、`charging` 和 `consumption`/`totalConsumption`；能量主卡展示总能耗、发动机/充电状态、门锁、车窗和车门摘要，车况详情同步显示这些字段。缓存编解码兼容新增字段。
-- 2026-12-19 本轮离线回归：Swift 全量语法解析通过；官方云端契约 43 组、快照契约 125 项断言、车辆字段回归 22 项通过。
+- 2026-12-19 本轮离线回归：Swift 全量语法解析通过；官方云端契约 44 组、快照契约 125 项断言、车辆字段回归 22 项通过。
+- 2026-12-19 对照 Android `WatchCloud.brief`：Android 合并快照使用 `battery`、`evRange`、`fuel`、`fuelRange`、`mileage`、`hevMileage`；iOS `measurement(_:)` 已补齐这些归一化键及 `bP/bR/fP/fR/tM/hevM` 兼容别名，回归值为 `100 / 110 / 6 / 111 / 54996 / 24850`，对应此前卡片中除 HEV 里程外全部为零的根因。
+- 2026-12-19 远程构建 run `50450916519`：macOS 15 / Xcode 编译、模拟器构建、设备归档、未签名 IPA 结构校验全部通过；IPA SHA-256 `141b2222da82206b01e5aa093bc97b8e2e619f33f5eb7029809c071d1d7f7d7d`。
 - 2026-12-19 核对 `business:9001`：服务端说明“已在其他手表设备登录”表示当前云会话被其他手表设备顶替。Android `WatchQrService.clearSession()` 会清除本地会话；iOS 新增同一处理，`OfficialCloudIssue.isCloudSessionSuperseded` 触发会话清除，车辆页丢弃旧读数并显示“重新扫码授权”入口，授权页显示明确的会话失效提示。9001 回归测试已加入。
-- 2026-12-19 进一步定位：模拟器内 Android `CoreService` 每 5 分钟仍用旧会话请求云端并持续返回 9001，根因是应用“后台守护运行”开关开启。模拟器中已关闭该开关，确认 `CoreService` 不再运行且旧会话不再定时请求；iOS 将 9001 清理统一到通用 `request`、`refreshVehicleIdentity`、`refreshSilently`、`refreshMaterials`、控制请求与回执路径，避免旧任务把旧会话/旧资料写回。云端契约测试现为 43 组。
+- 2026-12-19 进一步定位：模拟器内 Android `CoreService` 每 5 分钟仍用旧会话请求云端并持续返回 9001，根因是应用“后台守护运行”开关开启。模拟器中已关闭该开关，确认 `CoreService` 不再运行且旧会话不再定时请求；iOS 将 9001 清理统一到通用 `request`、`refreshVehicleIdentity`、`refreshSilently`、`refreshMaterials`、控制请求与回执路径，避免旧任务把旧会话/旧资料写回。云端契约测试现为 44 组。
 
 ## 功能清单
 
@@ -33,7 +35,7 @@
 | --- | --- | --- | --- |
 | 官方 App 扫码授权 | 手机出码、轮询、Token、材料与会话保存的原路径已恢复；iOS 授权、Token 与材料获取已实现；9001 会话被其他手表顶替时清除失效会话 | DEX 字节码与 UI 文案；离线契约 42 组通过；加密有限离线向量 | 真实会话、真实 App 扫码与账号/车型验收 |
 | 账号密码登录（CN） | 登录内层/外层请求、双 MD5 AES、SHA1 混合签名、checkcode、Wbsk 信封、响应 token 解析、单次 POST 客户端与用户页入口已实现 | BydWbsk 12 组离线向量；登录请求/响应向量；客户端 Mock URL/请求头/信封/响应解析 | 接入真实 `/app/auth/login`、后续车辆列表/蓝牙钥匙材料同步与真实服务端兼容性验收 |
-| 官方云车况 | 共享会话恢复、查询与结果接口已恢复；iOS 请求与轮询已实现；Android 同源车型/车牌/品牌在摘要缺失时补查 `vehicleInfo`/`watchBlueInfo` 并 CAS 持久化；9001 会话被其他手表顶替时清理会话 | 官方云端契约 43 组通过；雷电模拟器 Android 1.26.1208 离线缓存 UI 对照 | 真实账号/车型实测，观察实时状态刷新与缓存时效 |
+| 官方云车况 | 共享会话恢复、查询与结果接口已恢复；iOS 请求与轮询已实现；Android 同源车型/车牌/品牌在摘要缺失时补查 `vehicleInfo`/`watchBlueInfo` 并 CAS 持久化；9001 会话被其他手表顶替时清理会话 | 官方云端契约 44 组通过；雷电模拟器 Android 1.26.1208 离线缓存 UI 对照 | 真实账号/车型实测，观察实时状态刷新与缓存时效 |
 | 官方云远控 | 唤醒、控制密码、请求序列、命令和结果轮询已恢复；iOS 远控实现已接入 | 原动作映射与调用路径；离线契约；9001 会话失效时丢弃旧车况并要求重新扫码；空调参数保持 `WatchCloud` 固定 `timeSpan=1` | 权限与车辆真实结果验证；账号 SDK 的预约/循环参数暂未并入 |
 | 精简车机 OEM 采集 | BYDAutoManager 反射读取；补齐 SOC、门窗、轮胎与空调字段 | 生产 adapter 的 fixture 与车机模块构建分别记录 | 实际车机 OEM 权限、运行时 ID/车型、单位校准 |
 | 原四类车况兼容 | 能量、车辆、车速、空调的原始标题/JSON 已恢复；iOS 解析与聚合已实现 | 原 builder、parser 与样例对照；Swift 原生测试待执行 | Xcode 编译、真实双端消息 |
@@ -46,8 +48,8 @@
 | 后台 BLE | `bluetooth-central`、恢复标识、`willRestoreState`、已认证空闲连接通知后台保留 | Swift 语法与 plist 结构检查 | Xcode 真机后台切换、被系统回收/重新拉起验证 |
 | 靠近/离开设置 | 双阈值、稳定窗口、冷却、暂停/恢复和预览已实现；车辆状态帧可显示门盖/门锁/原始档位值 | C 自动化 44 测试 236564 检查、策略 97 检查、预览 33 检查 | 真实锁态/门盖/停车条件、命令事务关联与自动执行接入；iOS 自动发送仍关闭 |
 | 事件与执行记录 | 协议 ACK、未知结果、计数记录与现场核对分别表示 | 既有状态机和源码审查 | 与云/车机/BLE 的新车况关联、真实操作验收 |
-| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50429284160`；build 18 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
-| 云打包 | 0.3.2 / build 18 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；SHA-256 `b92261e525c61ba37b735c01113a54806e2d8dad3362471e8c4bad4123bd7c49` | 配置签名材料后签名、iPhone 安装与车辆验证 |
+| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50450916519`；build 18 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
+| 云打包 | 0.3.2 / build 18 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；SHA-256 `141b2222da82206b01e5aa093bc97b8e2e619f33f5eb7029809c071d1d7f7d7d` | 配置签名材料后签名、iPhone 安装与车辆验证 |
 
 ## 完成标准
 
