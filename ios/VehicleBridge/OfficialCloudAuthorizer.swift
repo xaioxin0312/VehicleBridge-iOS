@@ -739,10 +739,10 @@ public actor OfficialCloudAuthorizer {
         let temperatureValues = tyreTemps.enumerated().map { $0.element ?? arrayNumber(["tire_temp", "tireTemp", "tireTemperature"], $0.offset) }
         let warningValues = deepTextArray(in: object, aliases: ["warnings", "warning", "rapidTireLeak", "tire_leak", "tireLeak"])
         let warnings: [String] = warningValues.isEmpty
-            ? deepStrings(in: object, aliases: ["warnings", "warning"]).flatMap { raw in
+            ? deepStrings(in: object, aliases: ["warnings", "warning"]).flatMap { raw -> [String] in
                 guard let data = raw.data(using: .utf8),
                       let values = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
-                return values.compactMap { value in
+                return values.compactMap { (value: Any) -> String? in
                     let text = String(describing: value).trimmingCharacters(in: .whitespacesAndNewlines)
                     return text.isEmpty ? nil : text
                 }
