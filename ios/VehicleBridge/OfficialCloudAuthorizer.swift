@@ -702,10 +702,12 @@ public actor OfficialCloudAuthorizer {
             return nil
         }
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
-            elecPercent: number(["elecPercent"]),
-            evEnduranceKm: number(["evEndurance", "enduranceMileage"]),
-            oilPercent: number(["oilPercent"]), oilEnduranceKm: number(["oilEndurance"]),
-            totalMileageKm: number(["totalMileage"]), hybridMileageKm: number(["hevMileage"]),
+            elecPercent: number(["elecPercent", "battery", "socPct", "bP"]),
+            evEnduranceKm: number(["evEndurance", "enduranceMileage", "evRange", "ev_range", "batteryRangeKm", "bR"]),
+            oilPercent: number(["oilPercent", "fuel", "fuelPct", "fP"]),
+            oilEnduranceKm: number(["oilEndurance", "fuelRange", "fuel_range", "oilEnduranceKm", "fR"]),
+            totalMileageKm: number(["totalMileage", "mileage", "totalMileageKm", "tM"]),
+            hybridMileageKm: number(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"]),
             receivedAtMilliseconds: clock.nowMilliseconds(),
             engineOn: boolean(["engineOn", "engineStatus", "engine_on"]),
             locked: boolean(["locked"]),

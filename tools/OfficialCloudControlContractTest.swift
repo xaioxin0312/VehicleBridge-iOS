@@ -541,6 +541,23 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("telemetry-only readiness, polling, trimmed tbox and Android field mapping without command credentials")
         }
         do {
+            var normalizedSession = session
+            normalizedSession.cloudPassWord = nil
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"normalized-serial\"}"),
+                .encrypted("{\"time\":1700000003,\"battery\":100,\"evRange\":110,\"fuel\":6,\"fuelRange\":111,\"mileage\":54996,\"hevMileage\":24850}")
+            ], session: normalizedSession)
+            let normalized = try await authorizer(transport, SessionBox(normalizedSession))
+                .fetchVehicleStatus(authorizationID: normalizedSession.id, maximumPolls: 1)
+            try expect(normalized.elecPercent == 100 && normalized.evEnduranceKm == 110,
+                       "Android normalized battery and EV range aliases")
+            try expect(normalized.oilPercent == 6 && normalized.oilEnduranceKm == 111,
+                       "Android normalized fuel and fuel range aliases")
+            try expect(normalized.totalMileageKm == 54_996 && normalized.hybridMileageKm == 24_850,
+                       "Android normalized mileage aliases")
+            pass("Android WatchCloud.brief normalized energy and mileage fields")
+        }
+        do {
             let empty: MockTransport.Reply = .encrypted(#"{"time":1700000000}"#)
             let scenarios: [([MockTransport.Reply], Int?, String)] = [
                 ([.json(#"{"code":29,"message":"private"}"#)], nil, "business:29"),
