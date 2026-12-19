@@ -583,7 +583,8 @@ public actor OfficialCloudAuthorizer {
     }
 
     /// Read cloud telemetry without requiring the command-only account identifier or password.
-    public func fetchVehicleStatus(authorizationID: UUID, maximumPolls: Int = 6) async throws -> OfficialCloudTelemetry {
+    public func fetchVehicleStatus(authorizationID: UUID, maximumPolls: Int = 6,
+                                   includeStatusNow: Bool = false) async throws -> OfficialCloudTelemetry {
         while running {
             try Task.checkCancellation()
             try await Task.sleep(nanoseconds: 100_000_000)
@@ -638,7 +639,23 @@ public actor OfficialCloudAuthorizer {
                 continue
             }
             delay = 1200
-            if let result = try measurement(object, vin: vin) { return result }
+            if let result = try measurement(object, vin: vin) {
+                let supplemental: OfficialCloudTelemetry?
+                if includeStatusNow {
+                    do {
+                        let statusObject = try await telemetryRequest(
+                            params: OfficialCloudObject(strings: [("vin", vin)]),
+                            session: session, generation: generation, statusNow: true)
+                        supplemental = try measurement(statusObject, vin: vin)
+                    } catch {
+                        // 实时结果已经有效；statusNow 只负责补充详情，失败时保留主结果。
+                        supplemental = nil
+                    }
+                } else {
+                    supplemental = nil
+                }
+                return supplemental.map { result.merged(with: $0) } ?? result
+            }
             // 安卓 brief$2：快照 time 早于要求即判为陈旧，丢弃并换新串号重触发一次。
             // minTimeMs 默认 0，只有服务端给出更早快照且已存在更新读数时才会走到这里。
             let stamp = Int64(object["time"]?.scalarString ?? "") ?? 0
@@ -701,6 +718,26 @@ public actor OfficialCloudAuthorizer {
             }
             return nil
         }
+        func arrayNumber(_ aliases: [String], _ index: Int) -> Double? {
+            let values = deepNumbers(in: object, aliases: aliases)
+            return values.indices.contains(index) ? values[index] : nil
+        }
+        func firstNumber(_ aliases: [String]) -> Double? { number(aliases) }
+        let tyrePressures = [
+            firstNumber(["leftFrontTirepressure", "leftFrontTirePressure", "lfTyreP", "lfTireP"]),
+            firstNumber(["rightFrontTirepressure", "rightFrontTirePressure", "rfTyreP", "rfTireP"]),
+            firstNumber(["leftRearTirepressure", "leftRearTirePressure", "lbTyreP", "lrTyreP", "lbTireP"]),
+            firstNumber(["rightRearTirepressure", "rightRearTirePressure", "rbTyreP", "rrTyreP", "rbTireP"])
+        ]
+        let tyreTemps = [
+            firstNumber(["leftFrontTiretemperature", "leftFrontTireTemperature", "lfTyreT", "lfTireT"]),
+            firstNumber(["rightFrontTiretemperature", "rightFrontTireTemperature", "rfTyreT", "rfTireT"]),
+            firstNumber(["leftRearTiretemperature", "leftRearTireTemperature", "lbTyreT", "lrTyreT", "lbTireT"]),
+            firstNumber(["rightRearTiretemperature", "rightRearTireTemperature", "rbTyreT", "rrTyreT", "rbTireT"])
+        ]
+        let pressureValues = tyrePressures.enumerated().map { $0.element ?? arrayNumber(["tires", "tirePressure", "tirepressure"], $0.offset) }
+        let temperatureValues = tyreTemps.enumerated().map { $0.element ?? arrayNumber(["tire_temp", "tireTemp", "tireTemperature"], $0.offset) }
+        let warnings = deepTextArray(in: object, aliases: ["warnings", "warning", "rapidTireLeak", "tire_leak", "tireLeak"])
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
             elecPercent: number(["battery", "socPct", "bP", "elecPercent"]),
             evEnduranceKm: number(["evRange", "ev_range", "batteryRangeKm", "bR", "evEndurance", "enduranceMileage"]),
@@ -714,7 +751,18 @@ public actor OfficialCloudAuthorizer {
             windowsOpen: integer(["windowsOpen"]),
             doorOpen: integer(["doorOpen"]),
             charging: boolean(["charging", "chargeState"]),
-            consumption: text(["consumption", "totalConsumption", "totalConsumptionEn", "energyConsumption"]))
+            consumption: text(["consumption", "totalConsumption", "totalConsumptionEn", "energyConsumption"]),
+            insideTempC: firstNumber(["tempInCar", "in_car_temp", "temp_in_car", "tempIn", "tempInBt"]),
+            outsideTempC: firstNumber(["tempOutCar", "out_car_temp", "temp_out_car", "tempOut"]),
+            insideHumidity: firstNumber(["inHumidity", "insideHumidity", "humidity"]),
+            tyreLf: pressureValues[0], tyreRf: pressureValues[1], tyreLb: pressureValues[2], tyreRb: pressureValues[3],
+            tyreLfT: temperatureValues[0], tyreRfT: temperatureValues[1], tyreLbT: temperatureValues[2], tyreRbT: temperatureValues[3],
+            lampAbs: integer(["lampAbs", "abs", "absStatus"]),
+            lampEps: integer(["lampEps", "eps", "epsStatus"]),
+            lampEsp: integer(["lampEsp", "ESP", "esp", "espStatus"]),
+            lampSrs: integer(["lampSrs", "srs", "srsStatus"]),
+            lampSvs: integer(["lampSvs", "svs", "svsStatus"]),
+            warnings: warnings.isEmpty ? nil : warnings)
         guard telemetry.hasMeasurements else { return nil }
         if time > 0 { newestSnapshotSeconds = max(newestSnapshotSeconds ?? 0, time) }
         return telemetry
@@ -1478,6 +1526,91 @@ public actor OfficialCloudAuthorizer {
         collectStrings(in: .object(object), aliases: Set(aliases.map(normalizeFieldKey)), depth: 0,
                        maxDepth: maxDepth, into: &result)
         return result
+    }
+
+    private func deepNumbers(in object: OfficialCloudObject,
+                             aliases: [String],
+                             maxDepth: Int = 6) -> [Double] {
+        var result: [Double] = []
+        collectNumbers(in: .object(object), aliases: Set(aliases.map(normalizeFieldKey)), depth: 0,
+                       maxDepth: maxDepth, into: &result)
+        return result.filter { $0.isFinite }
+    }
+
+    private func deepTextArray(in object: OfficialCloudObject,
+                               aliases: [String],
+                               maxDepth: Int = 6) -> [String] {
+        var result: [String] = []
+        collectTextArray(in: .object(object), aliases: Set(aliases.map(normalizeFieldKey)), depth: 0,
+                         maxDepth: maxDepth, into: &result)
+        return result.filter { !$0.isEmpty && $0 != "--" && $0.lowercased() != "null" }
+    }
+
+    private func collectNumbers(in value: OfficialCloudValue,
+                                aliases: Set<String>, depth: Int, maxDepth: Int,
+                                into result: inout [Double]) {
+        guard depth <= maxDepth else { return }
+        switch value {
+        case .object(let object):
+            for field in object.fields {
+                if aliases.contains(normalizeFieldKey(field.key)) {
+                    appendNumbers(from: field.value, into: &result)
+                }
+                if depth < maxDepth {
+                    collectNumbers(in: field.value, aliases: aliases, depth: depth + 1,
+                                   maxDepth: maxDepth, into: &result)
+                }
+            }
+        case .array(let values):
+            for child in values { appendNumbers(from: child, into: &result) }
+        case .string, .number, .bool, .null:
+            break
+        }
+    }
+
+    private func appendNumbers(from value: OfficialCloudValue, into result: inout [Double]) {
+        switch value {
+        case .number(let raw), .string(let raw):
+            if let number = Double(raw), number.isFinite { result.append(number) }
+        case .array(let values):
+            for child in values { appendNumbers(from: child, into: &result) }
+        case .object, .bool, .null:
+            break
+        }
+    }
+
+    private func collectTextArray(in value: OfficialCloudValue,
+                                  aliases: Set<String>, depth: Int, maxDepth: Int,
+                                  into result: inout [String]) {
+        guard depth <= maxDepth else { return }
+        switch value {
+        case .object(let object):
+            for field in object.fields {
+                if aliases.contains(normalizeFieldKey(field.key)) {
+                    appendTextValues(from: field.value, into: &result)
+                }
+                if depth < maxDepth {
+                    collectTextArray(in: field.value, aliases: aliases, depth: depth + 1,
+                                     maxDepth: maxDepth, into: &result)
+                }
+            }
+        case .array(let values):
+            for child in values { appendTextValues(from: child, into: &result) }
+        case .string, .number, .bool, .null:
+            break
+        }
+    }
+
+    private func appendTextValues(from value: OfficialCloudValue, into result: inout [String]) {
+        switch value {
+        case .string(let raw), .number(let raw):
+            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !value.isEmpty { result.append(value) }
+        case .array(let values):
+            for child in values { appendTextValues(from: child, into: &result) }
+        case .object, .bool, .null:
+            break
+        }
     }
 
     private func deepFirstString(in value: OfficialCloudValue,

@@ -573,6 +573,26 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("Android normalized fields take precedence over legacy zero aliases")
         }
         do {
+            var detailSession = session
+            detailSession.cloudPassWord = nil
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"detail-serial\"}"),
+                .encrypted("{\"time\":1700000005,\"battery\":100,\"evRange\":110}"),
+                .encrypted("{\"time\":1700000005,\"leftFrontTirepressure\":245,\"rightFrontTirepressure\":246,\"leftRearTirepressure\":244,\"rightRearTirepressure\":247,\"tire_temp\":[31,32,30,29],\"tempInCar\":24.5,\"tempOutCar\":10,\"inHumidity\":45,\"abs\":0,\"eps\":0,\"ESP\":1,\"warnings\":[\"左前胎压偏低\"]}")
+            ], session: detailSession)
+            let detail = try await authorizer(transport, SessionBox(detailSession))
+                .fetchVehicleStatus(authorizationID: detailSession.id, maximumPolls: 1, includeStatusNow: true)
+            try expect(detail.tyreLf == 245 && detail.tyreRf == 246 && detail.tyreLb == 244 && detail.tyreRb == 247,
+                       "named tire pressure fields")
+            try expect(detail.tyreLfT == 31 && detail.tyreRfT == 32 && detail.tyreLbT == 30 && detail.tyreRbT == 29,
+                       "tire temperature array fields")
+            try expect(detail.insideTempC == 24.5 && detail.outsideTempC == 10 && detail.insideHumidity == 45,
+                       "environment temperature and humidity fields")
+            try expect(detail.lampAbs == 0 && detail.lampEps == 0 && detail.lampEsp == 1
+                       && detail.warnings == ["左前胎压偏低"], "health lamps and warnings")
+            pass("Android tire, environment and health fields")
+        }
+        do {
             let empty: MockTransport.Reply = .encrypted(#"{"time":1700000000}"#)
             let scenarios: [([MockTransport.Reply], Int?, String)] = [
                 ([.json(#"{"code":29,"message":"private"}"#)], nil, "business:29"),

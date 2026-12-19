@@ -50,7 +50,7 @@ struct DmVehiclePresentation {
             "doorLock", "windowLf", "windowRf", "windowLr", "windowRr", "windowMoon",
             "lampAbs", "lampEps", "lampEsp", "lampSrs", "lampSvs"]
         let displayKeys = integerKeys.union(["socPct", "batteryRangeKm", "speedKph", "totalMileageKm", "fuelPct", "oilEnduranceKm", "hybridMileageKm",
-            "tempIn", "tempOut", "airTemp", "airWindLevel", "lfTyreP", "rfTyreP", "lbTyreP", "rbTyreP", "engineOn", "charging", "consumption", "doorOpen", "windowsOpen",
+            "tempIn", "tempOut", "airTemp", "airWindLevel", "inHumidity", "humidity", "warnings", "lfTyreP", "rfTyreP", "lbTyreP", "rbTyreP", "engineOn", "charging", "consumption", "doorOpen", "windowsOpen",
             "locked", "lfTyreT", "rfTyreT", "lbTyreT", "rbTyreT"])
         var fields: [String: JSONValue] = [:]
         var dates: [String: Date] = [:]
@@ -112,6 +112,8 @@ struct DmVehicleSnapshot {
 
     let insideTempC: Double?
     let outsideTempC: Double?
+    let insideHumidity: Double?
+    let warnings: [String]?
     let acPowerState: Int?
     let acTempRaw: Double?
     let acWindLevel: Double?
@@ -147,7 +149,7 @@ struct DmVehicleSnapshot {
     var hasAny: Bool {
         locked != nil || soc != nil || rangeKm != nil || speedKph != nil || totalMileageKm != nil
             || fuelPct != nil || fuelRangeKm != nil || hybridMileageKm != nil
-            || insideTempC != nil || outsideTempC != nil || acTempRaw != nil || acWindLevel != nil
+            || insideTempC != nil || outsideTempC != nil || insideHumidity != nil || warnings != nil || acTempRaw != nil || acWindLevel != nil
             || tyreLf != nil || tyreRf != nil || tyreLb != nil || tyreRb != nil
             || doorOpen != nil || windowsOpen != nil
             || tyreLfT != nil || tyreRfT != nil || tyreLbT != nil || tyreRbT != nil
@@ -190,7 +192,7 @@ struct DmVehicleSnapshot {
     static let empty = DmVehicleSnapshot(
         soc: nil, rangeKm: nil, speedKph: nil, totalMileageKm: nil, fuelPct: nil, fuelRangeKm: nil, hybridMileageKm: nil,
         engineOn: nil, charging: nil, consumption: nil, doorOpen: nil, windowsOpen: nil,
-        insideTempC: nil, outsideTempC: nil, acPowerState: nil, acTempRaw: nil,
+        insideTempC: nil, outsideTempC: nil, insideHumidity: nil, warnings: nil, acPowerState: nil, acTempRaw: nil,
         acWindLevel: nil, acCycleMode: nil, acFrontDefrost: nil, acRearDefrost: nil,
         doorLock: nil, locked: nil, windowLf: nil, windowRf: nil, windowLr: nil, windowRr: nil, windowMoon: nil,
         tyreLf: nil, tyreRf: nil, tyreLb: nil, tyreRb: nil,
@@ -212,6 +214,8 @@ struct DmVehicleSnapshot {
             doorOpen: pick(doorOpen, newer.doorOpen), windowsOpen: pick(windowsOpen, newer.windowsOpen),
             insideTempC: pick(insideTempC, newer.insideTempC),
             outsideTempC: pick(outsideTempC, newer.outsideTempC),
+            insideHumidity: pick(insideHumidity, newer.insideHumidity),
+            warnings: pick(warnings, newer.warnings),
             acPowerState: pick(acPowerState, newer.acPowerState),
             acTempRaw: pick(acTempRaw, newer.acTempRaw),
             acWindLevel: pick(acWindLevel, newer.acWindLevel),
@@ -247,6 +251,8 @@ struct DmVehicleSnapshot {
             consumption: { if case .string(let value) = state.metrics["consumption"] { return value }; return nil }(),
             doorOpen: i("doorOpen"), windowsOpen: i("windowsOpen"),
             insideTempC: n("tempIn"), outsideTempC: n("tempOut"),
+            insideHumidity: n("inHumidity") ?? n("humidity"),
+            warnings: { if case .array(let values) = state.metrics["warnings"] { return values.map(\.display) }; return nil }(),
             acPowerState: i("airPowerState") ?? i("power"),
             acTempRaw: n("airTemp") ?? n("temp"),
             acWindLevel: n("airWindLevel") ?? n("wind"),
