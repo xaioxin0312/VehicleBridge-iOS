@@ -1543,7 +1543,10 @@ public actor OfficialCloudAuthorizer {
         var result: [String] = []
         collectTextArray(in: .object(object), aliases: Set(aliases.map(normalizeFieldKey)), depth: 0,
                          maxDepth: maxDepth, into: &result)
-        return result.filter { !$0.isEmpty && $0 != "--" && $0.lowercased() != "null" }
+        var seen = Set<String>()
+        return result.filter {
+            !$0.isEmpty && $0 != "--" && $0.lowercased() != "null" && seen.insert($0).inserted
+        }
     }
 
     private func collectNumbers(in value: OfficialCloudValue,
