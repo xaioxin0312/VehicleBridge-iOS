@@ -844,7 +844,15 @@ struct DmVehicleView: View {
                 if let bytes = try? JSONEncoder().encode(value) {
                     UserDefaults.standard.set(digest + bytes, forKey: cacheKey)
                 }
-                                 let readOnlyRecord = DmCloudReadOnlyCacheRecord(\r\n                     authorizationID: refreshed.authorizationID, association: association,\r\n                     model: refreshed.model, alias: refreshed.alias, plate: refreshed.plate,\r\n                     energyType: refreshed.energyType, vehicleBrand: refreshed.vehicleBrand, telemetry: value)\r\n                 if let recordData = try? JSONEncoder().encode(readOnlyRecord) {\r\n                     UserDefaults.standard.set(recordData, forKey: "vehicle.lastReport.readOnly.\\(association.vin)")\r\n                     UserDefaults.standard.set(recordData, forKey: "vehicle.lastReport.readOnly.latest")\r\n                 }\r\n                 cloudDataStatus = value.snapshotTimeSeconds > 0 ? "" : "服务端未提供上报时间，读数时间以本机收到为准"
+                                 let readOnlyRecord = DmCloudReadOnlyCacheRecord(
+                     authorizationID: refreshed.authorizationID, association: association,
+                     model: refreshed.model, alias: refreshed.alias, plate: refreshed.plate,
+                     energyType: refreshed.energyType, vehicleBrand: refreshed.vehicleBrand, telemetry: value)
+                 if let recordData = try? JSONEncoder().encode(readOnlyRecord) {
+                     UserDefaults.standard.set(recordData, forKey: "vehicle.lastReport.readOnly.\(association.vin)")
+                     UserDefaults.standard.set(recordData, forKey: "vehicle.lastReport.readOnly.latest")
+                 }
+                 cloudDataStatus = value.snapshotTimeSeconds > 0 ? "" : "服务端未提供上报时间，读数时间以本机收到为准"
             }
             cloudDataStatus = "正在读取车辆数据…"
             do {
