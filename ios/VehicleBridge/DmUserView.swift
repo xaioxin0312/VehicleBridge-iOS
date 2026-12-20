@@ -175,7 +175,7 @@ struct DmUserView: View {
         case .logs:        DmLogsView(key: key)
         case .scene:       DmSceneListView(mqtt: mqtt, local: local)
         case .noticeApps:  DmNoticeAppsView()
-        case .bleTune:     DmBleTuneView()
+        case .bleTune:     DmBleTuneView(key: key)
         case .cloudData:   DmCloudDataView()
         case .about:       DmAboutView()
         case .releaseNotes:
@@ -183,9 +183,9 @@ struct DmUserView: View {
         case .help:        DmTextPageView(title: "常见问题", body_: DmSupportText.help)
         case .disclaimer:  DmTextPageView(title: "免责声明", body_: DmSupportText.disclaimer)
         case .hudSettings: DmHudView(mqtt: mqtt, local: local)
-        case .widgetButtons: DmTextPageView(title: "桌面卡片", body_: "桌面组件尚未接入。当前版本无法添加桌面卡片，配色、透明度和快捷按钮设置暂不可用。")
-        case .keepAlive:   DmTextPageView(title: "应用常驻", body_: "安卓原版的后台常驻与电池优化设置尚未接入 iOS。当前没有后台持续运行服务；连接与诊断状态以对应页面的实时显示为准。")
-        case .backup:      DmTextPageView(title: "数据备份", body_: "安卓 .zip 数据导入导出尚未接入。当前可通过「导出诊断日志」分享脱敏诊断文本。")
+        case .widgetButtons: DmWidgetConfigView()
+        case .keepAlive:   DmKeepAliveView()
+        case .backup:      DmBackupView()
         }
     }
 

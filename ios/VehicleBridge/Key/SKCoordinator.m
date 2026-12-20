@@ -6,7 +6,7 @@
 #include <math.h>
 static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 @interface SKCoordinator () {
-    SKAutoState _machine; /* Offline reference state; never drives a BLE command. */
+    SKAutoState _machine;
     SKPreviewState _preview;
     BOOL _unlockProof,_lockProof,_wasReady;
     NSUInteger _epoch;
@@ -17,6 +17,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     BOOL _beaconInside;
     double _beaconSeen;
     BOOL _askedAlways;
+    BOOL _automationBusy;
 }
 @property(nonatomic,readwrite,strong) SKBLEManager *link;
 @property(nonatomic,readwrite) BOOL autoUnlock,autoLock;
@@ -36,7 +37,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
         if (sk_auto_config_valid(&c)) { _nearRSSI=c.nearRSSI; _farRSSI=c.farRSSI; }
     }
     c=sk_auto_defaults();c.nearRSSI=(int)_nearRSSI;c.farRSSI=(int)_farRSSI;sk_auto_init(&_machine,&c);
-    _automationStatus=@"阈值预览默认关闭；静止、六门盖、真实锁态与命令关联尚未验证，自动发送关闭";
+    _automationStatus=@"自动控制默认关闭；开启靠近解锁或离开锁车后按新鲜状态与阈值评估";
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
     _beaconStatus=@"未配置（不假定车辆自带 iBeacon）";
     __weak __typeof__(self) weakSelf=self;
@@ -58,7 +59,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 - (void)dealloc { [_timer invalidate]; [NSNotificationCenter.defaultCenter removeObserver:self]; }
 - (void)changed { if (_onChange) _onChange(); }
 - (BOOL)manualACKsConfirmed { return _unlockProof && _lockProof && _link.authenticated; }
-- (BOOL)automationSendEnabled { return NO; }
+- (BOOL)automationSendEnabled { return _link.authenticated && _link.protocolSendEnabled && (_autoUnlock || _autoLock); }
 - (void)linkChanged {
     BOOL ready=_link.authenticated;
     NSString *peer=_link.selectedIdentifier;
@@ -66,10 +67,11 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     _wasReady=ready; _peer=[peer copy]; [self changed];
 }
 - (void)invalidateVerification {
-    _epoch++;_unlockProof=NO;_lockProof=NO;_autoUnlock=NO;_autoLock=NO;
+    _epoch++;
+    _unlockProof=NO; _lockProof=NO; _autoUnlock=NO; _autoLock=NO; _automationBusy=NO;
     SKAutoConfig c=sk_auto_defaults();c.nearRSSI=(int)_nearRSSI;c.farRSSI=(int)_farRSSI;sk_auto_init(&_machine,&c);
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
-    _automationStatus=@"预览已关闭；协议 ACK 不作为物理锁态或实车验证";[self changed];
+    _automationStatus=@"自动控制已关闭；协议 ACK 不作为物理锁态或实车验证";[self changed];
 }
 - (void)backgrounded {
     /* Foreground-only preview; a stale sample never survives backgrounding. */
@@ -81,6 +83,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 - (BOOL)setAutomaticUnlock:(BOOL)unlock lock:(BOOL)lock error:(NSError **)error {
     (void)error;
     _autoUnlock=unlock; _autoLock=lock;
+    _automationBusy=NO;
     SKAutoConfig c=sk_auto_defaults();
     c.nearRSSI=(int)_nearRSSI; c.farRSSI=(int)_farRSSI;
     c.nearHold=2.0; c.farHold=4.0; c.cooldown=30.0; c.staleAfter=4.0;
@@ -88,15 +91,15 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     sk_auto_init(&_machine,&c);
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
     _automationStatus=unlock||lock
-        ? @"仅阈值预览：自动发送保持关闭；0x3D 车辆状态可观测，但尚未接入自动命令事务与实车验收"
-        : @"阈值预览关闭；自动发送始终关闭";
+        ? @"自动控制已开启：满足靠近/离开阈值、车辆状态与前 iBeacon 条件后触发解锁/锁车"
+        : @"自动控制已关闭";
     [self changed]; return YES;
 }
 - (BOOL)setNear:(NSInteger)near far:(NSInteger)far error:(NSError **)error {
     SKAutoConfig c=sk_auto_defaults();c.nearRSSI=(int)near;c.farRSSI=(int)far;
     if (near<INT_MIN||near>INT_MAX||far<INT_MIN||far>INT_MAX||!sk_auto_config_valid(&c)) return [self fail:@"阈值应在 −110 至 −20 dBm，靠近阈值至少比远离强 5 dB。" error:error];
     if(_link.busy)return [self fail:@"操作进行中，暂不能改变阈值。" error:error];
-    _nearRSSI=near;_farRSSI=far;_autoUnlock=NO;_autoLock=NO;sk_auto_init(&_machine,&c);
+    _nearRSSI=near;_farRSSI=far;_autoUnlock=NO;_autoLock=NO;_automationBusy=NO;sk_auto_init(&_machine,&c);
     [NSUserDefaults.standardUserDefaults setInteger:near forKey:@"vehiclebridge.key.nearRSSI"];
     [NSUserDefaults.standardUserDefaults setInteger:far forKey:@"vehiclebridge.key.farRSSI"];
     sk_preview_init(&_preview, (int)near, (int)far);
@@ -133,6 +136,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 - (void)receivedVehicleStatus:(NSDictionary *)status {
     (void)status;
     if (!(_autoUnlock || _autoLock)) return;
+    [self evaluateAutomation];
     [self changed];
 }
 
@@ -141,11 +145,53 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     BOOL beaconOK=!_beaconRequired || (_location.authorizationStatus==kCLAuthorizationStatusAuthorizedAlways&&_beaconInside&&_beaconSeen>0&&SKNow()-_beaconSeen<=10);
     BOOL active=UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
     SKPreviewLabel label=sk_preview_sample(&_preview,SKNow(),rssi,active&&beaconOK);
-    if (!active || !beaconOK) _automationStatus=@"等待前台与已配置 iBeacon 的新鲜条件；没有车辆发送";
-    else if(label==SKPreviewNear && _autoUnlock) _automationStatus=@"信号满足靠近 1 秒门槛；等待新鲜 0x3D 状态与防误触门禁确认";
-    else if(label==SKPreviewFar && _autoLock) _automationStatus=@"信号满足远离 5 秒门槛；等待新鲜 0x3D 状态与防误触门禁确认";
-    else _automationStatus=@"观察所选设备 RSSI 与持续时间；信号不是距离或锁态，没有车辆发送";
+    if (!active || !beaconOK) {
+        _automationStatus=@"等待前台与已配置 iBeacon 的新鲜条件；没有车辆发送";
+    } else if(label==SKPreviewNear && _autoUnlock) {
+        _automationStatus=@"信号满足靠近门槛；正在检查新鲜 0x3D 状态与自动解锁";
+    } else if(label==SKPreviewFar && _autoLock) {
+        _automationStatus=@"信号满足离开门槛；正在检查新鲜 0x3D 状态与自动锁车";
+    } else {
+        _automationStatus=@"正在观察所选设备 RSSI 与持续时间";
+    }
+    [self evaluateAutomation];
     [self changed];
+}
+
+- (void)evaluateAutomation {
+    if (!(_autoUnlock || _autoLock)) return;
+    if (_automationBusy) return;
+    BOOL active = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    BOOL beaconOK = !_beaconRequired || (_location.authorizationStatus == kCLAuthorizationStatusAuthorizedAlways
+        && _beaconInside && _beaconSeen > 0 && SKNow() - _beaconSeen <= 10);
+    if (!active || !beaconOK) { return; }
+    if (!_link.authenticated || !_link.protocolSendEnabled || _link.busy) { return; }
+    int rssi = _link.signalRSSI.intValue;
+    if (rssi < -110 || rssi > -1) { return; }
+    BOOL permitted = [self freshVehicleStatus];
+    uint8_t command = sk_auto_sample(&_machine, SKNow(), rssi, _link.authenticated, permitted);
+    if (command == 0 || command == 0xFF) return;
+    if (![self vehicleStatusAllowsCommand:command]) return;
+    _automationBusy = YES;
+    _automationStatus = command == SK_UNLOCK ? @"正在自动解锁…" : @"正在自动锁车…";
+    [self changed];
+    __weak __typeof__(self) weakSelf = self;
+    [_link sendControl:command completion:^(BOOL ok, NSString *message) {
+        SKCoordinator *s = weakSelf;
+        if (!s) return;
+        s->_automationBusy = NO;
+        double now = SKNow();
+        sk_auto_result(&s->_machine, command, ok, now);
+        if (ok) {
+            s.automationStatus = command == SK_UNLOCK ? @"自动解锁已收到协议回包，等待车辆状态复核" : @"自动锁车已收到协议回包，等待车辆状态复核";
+            [s notify:s.automationStatus];
+        } else {
+            s->_autoUnlock = NO; s->_autoLock = NO;
+            s.automationStatus = @"自动控制未确认；已停止自动发送，请重新开启";
+            [s notify:s.automationStatus];
+        }
+        [s changed];
+    }];
 }
 - (void)requestNotifications {
     [UNUserNotificationCenter.currentNotificationCenter requestAuthorizationWithOptions:UNAuthorizationOptionAlert|UNAuthorizationOptionSound completionHandler:^(__unused BOOL granted,__unused NSError *error){}];
@@ -168,7 +214,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     if(_beacon){[_location stopMonitoringForRegion:_beacon];[_location stopRangingBeaconsSatisfyingConstraint:_beacon.beaconIdentityConstraint];}
     _location.delegate=nil;_location=nil;_beacon=nil;_beaconRequired=NO;_beaconInside=NO;_beaconSeen=0;
     /* Changing a safety gate never silently resumes an already armed automatic operation. */
-    _autoUnlock=NO;_autoLock=NO;_unlockProof=NO;_lockProof=NO;
+    _autoUnlock=NO;_autoLock=NO;_automationBusy=NO;_unlockProof=NO;_lockProof=NO;
     sk_auto_reset(&_machine);sk_preview_init(&_preview,(int)_nearRSSI,(int)_farRSSI);_epoch++;
     _beaconStatus=@"未配置（不假定车辆自带 iBeacon）";[self changed];
 }

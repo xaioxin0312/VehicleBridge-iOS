@@ -603,6 +603,22 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("nested zero placeholders fall through to real values")
         }
         do {
+            var embeddedSession = session
+            embeddedSession.cloudPassWord = nil
+            let embedded = #"{"time":1700000008,"data":"{\"elecPercent\":26,\"enduranceMileage\":22,\"oilPercent\":42,\"oilEndurance\":474,\"totalMileage\":55194,\"hevMileage\":24937}"}"#
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"embedded-json-serial\"}"),
+                .encrypted(embedded)
+            ], session: embeddedSession)
+            let telemetry = try await authorizer(transport, SessionBox(embeddedSession))
+                .fetchVehicleStatus(authorizationID: embeddedSession.id, maximumPolls: 1)
+            try expect(telemetry.elecPercent == 26 && telemetry.evEnduranceKm == 22
+                       && telemetry.oilPercent == 42 && telemetry.oilEnduranceKm == 474
+                       && telemetry.totalMileageKm == 55_194 && telemetry.hybridMileageKm == 24_937,
+                       "embedded JSON string fields must be visible")
+            pass("embedded JSON string telemetry is parsed")
+        }
+        do {
             var detailSession = session
             detailSession.cloudPassWord = nil
             let transport = MockTransport([

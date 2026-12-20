@@ -51,7 +51,7 @@ struct DmBleView: View {
             .navigationDestination(isPresented: $showDiagnostics) {
                 BLEDiagnosticsView(model: ble, onClose: { showDiagnostics = false })
             }
-            .navigationDestination(isPresented: $showTune) { DmBleTuneView() }
+            .navigationDestination(isPresented: $showTune) { DmBleTuneView(key: key) }
             .navigationDestination(isPresented: $showHud) {
                 DmHudView(mqtt: mqtt, local: local)
             }

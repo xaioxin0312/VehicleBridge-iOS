@@ -29,6 +29,9 @@ struct DmMoreControlView: View {
         var id = UUID()
         var name: String
         var command: String
+        init(id: UUID = UUID(), name: String, command: String) {
+            self.id = id; self.name = name; self.command = command
+        }
     }
 
     private let tabs = ["空调", "车窗", "多媒体", "自定义"]
@@ -37,7 +40,7 @@ struct DmMoreControlView: View {
         VStack(spacing: 0) {
             DmTopBar(title: "更多控制", onBack: { dismiss() }) {
                 AnyView(
-                    Button(action: {}) {
+                    Button(action: { refreshState() }) {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 18)).foregroundColor(DmColor.textSecondary)
                             .frame(width: 44, height: 44)
@@ -162,7 +165,7 @@ struct DmMoreControlView: View {
                 HStack(spacing: 4) {
                     ForEach(["内循环", "外循环"], id: \.self) { title in
                         let idx = ["内循环", "外循环"].firstIndex(of: title) ?? 0
-                        Button(title) { cycle = idx; changed = true }
+                        Button(title) { cycle = idx; send(idx == 0 ? AndroidHeadUnitCommand.innerCycle : AndroidHeadUnitCommand.outerCycle) }
                             .font(DmFont.body(.bold)).foregroundColor(cycle == idx ? DmColor.textPrimary : DmColor.textSecondary)
                             .frame(maxWidth: .infinity).frame(height: 40)
                             .background(cycle == idx ? DmColor.surface : Color.clear)
@@ -174,13 +177,17 @@ struct DmMoreControlView: View {
             DmCardBox(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("除霜与座椅").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
-                    Toggle("前除霜", isOn: $frontDefrost).tint(DmColor.accent)
-                    Toggle("后除霜", isOn: $rearDefrost).tint(DmColor.accent)
+                    Toggle("前除霜", isOn: Binding(get: { frontDefrost }, set: { value in
+                        frontDefrost = value; send(value ? AndroidHeadUnitCommand.frontDefrostOn : AndroidHeadUnitCommand.frontDefrostOff)
+                    })).tint(DmColor.accent)
+                    Toggle("后除霜", isOn: Binding(get: { rearDefrost }, set: { value in
+                        rearDefrost = value; send(value ? AndroidHeadUnitCommand.rearDefrostOn : AndroidHeadUnitCommand.rearDefrostOff)
+                    })).tint(DmColor.accent)
                     HStack {
                         Text("主驾座椅").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
                         Spacer()
                         ForEach(["关闭座椅", "通风", "加热"], id: \.self) { label in
-                            Button(label) { mainSeat = ["关闭座椅", "通风", "加热"].firstIndex(of: label) ?? 0; changed = true }
+                            Button(label) { mainSeat = ["关闭座椅", "通风", "加热"].firstIndex(of: label) ?? 0; send(label == "通风" ? AndroidHeadUnitCommand.driverVent : (label == "加热" ? AndroidHeadUnitCommand.driverHeat : AndroidHeadUnitCommand.closeSeat)) }
                                 .font(DmFont.micro()).foregroundColor(DmColor.textSecondary)
                         }
                     }
@@ -188,7 +195,7 @@ struct DmMoreControlView: View {
                         Text("副驾座椅").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
                         Spacer()
                         ForEach(["关闭座椅", "通风", "加热"], id: \.self) { label in
-                            Button(label) { passengerSeat = ["关闭座椅", "通风", "加热"].firstIndex(of: label) ?? 0; changed = true }
+                            Button(label) { passengerSeat = ["关闭座椅", "通风", "加热"].firstIndex(of: label) ?? 0; send(label == "通风" ? AndroidHeadUnitCommand.passengerVent : (label == "加热" ? AndroidHeadUnitCommand.passengerHeat : AndroidHeadUnitCommand.closeSeat)) }
                                 .font(DmFont.micro()).foregroundColor(DmColor.textSecondary)
                         }
                     }
@@ -341,6 +348,12 @@ struct DmMoreControlView: View {
                 }
             }
         }
+    }
+
+    private func refreshState() {
+        if mqtt.canQuery { mqtt.querySnapshot() }
+        if local.running { local.querySnapshot() }
+        resultText = "已刷新车辆状态"
     }
 
     private func send(_ command: String) {

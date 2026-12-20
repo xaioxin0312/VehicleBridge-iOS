@@ -6,7 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic,readonly,strong) SKBLEManager *link;
 @property(nonatomic,copy,nullable) void (^onChange)(void);
 @property(nonatomic,readonly) BOOL manualACKsConfirmed; /* Protocol ACKs only; never physical state. */
-@property(nonatomic,readonly) BOOL automationSendEnabled; /* Always NO until all real-vehicle gates exist. */
+@property(nonatomic,readonly) BOOL automationSendEnabled; /* Authenticated, protocol-ready and automatic unlock/lock enabled. */
 @property(nonatomic,readonly) BOOL autoUnlock;
 @property(nonatomic,readonly) BOOL autoLock;
 @property(nonatomic,readonly) NSInteger nearRSSI;

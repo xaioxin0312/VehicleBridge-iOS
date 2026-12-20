@@ -763,11 +763,11 @@ public actor OfficialCloudAuthorizer {
             }
             : warningValues
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
-            elecPercent: quantity(["battery", "socPct", "bP", "elecPercent"]),
-            evEnduranceKm: quantity(["evRange", "ev_range", "batteryRangeKm", "bR", "evEndurance", "enduranceMileage"]),
-            oilPercent: quantity(["fuel", "fuelPct", "fP", "oilPercent"]),
-            oilEnduranceKm: quantity(["fuelRange", "fuel_range", "oilEnduranceKm", "fR", "oilEndurance"]),
-            totalMileageKm: quantity(["mileage", "totalMileageKm", "tM", "totalMileage"]),
+            elecPercent: quantity(["elecPercent", "elec_percent", "soc", "battery", "socPct", "bP"]),
+            evEnduranceKm: quantity(["enduranceMileage", "endurance_mileage", "evEndurance", "ev_range", "evRange", "batteryRangeKm", "bR"]),
+            oilPercent: quantity(["oilPercent", "oil_percent", "fuel_level", "fuel", "fuelPct", "fP"]),
+            oilEnduranceKm: quantity(["oilEndurance", "oil_endurance", "fuelRange", "fuel_range", "oilEnduranceKm", "fR"]),
+            totalMileageKm: quantity(["totalMileage", "total_mileage", "mileage", "totalMileageKm", "tM"]),
             hybridMileageKm: quantity(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"]),
             receivedAtMilliseconds: clock.nowMilliseconds(),
             engineOn: boolean(["engineOn", "engineStatus", "engine_on"]),
@@ -1545,7 +1545,7 @@ public actor OfficialCloudAuthorizer {
 
     private func deepStrings(in object: OfficialCloudObject,
                              aliases: [String],
-                             maxDepth: Int = 6) -> [String] {
+                             maxDepth: Int = 8) -> [String] {
         var result: [String] = []
         collectStrings(in: .object(object), aliases: Set(aliases.map(normalizeFieldKey)), depth: 0,
                        maxDepth: maxDepth, into: &result)
@@ -1678,9 +1678,21 @@ public actor OfficialCloudAuthorizer {
                 collectStrings(in: child, aliases: aliases, depth: depth + 1,
                                maxDepth: maxDepth, into: &result)
             }
-        case .string, .number, .bool, .null:
+        case .string(let text):
+            // 云端部分回包会把完整车况 JSON 再包成字符串；只展开看起来是对象的有限长度文本。
+            if depth < maxDepth, let nested = nestedJSONObject(text) {
+                collectStrings(in: .object(nested), aliases: aliases, depth: depth + 1,
+                               maxDepth: maxDepth, into: &result)
+            }
+        case .number, .bool, .null:
             break
         }
+    }
+
+    private func nestedJSONObject(_ text: String) -> OfficialCloudObject? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2, trimmed.count <= 1_000_000, trimmed.first == "{" else { return nil }
+        return try? OfficialCloudWireAdapter.parseObject(Data(trimmed.utf8))
     }
 
     private func cleanedScalar(_ value: OfficialCloudValue) -> String? {
