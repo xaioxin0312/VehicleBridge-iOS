@@ -196,8 +196,8 @@ public struct AndroidScene: Codable, Equatable, Identifiable {
                 "expect": condition.expect
             ]
             if let text = condition.expectText, !text.isEmpty { item["expectTxt"] = text }
-            if let lat = condition.latitude, lat.isFinite { item["lat"] = lat }
-            if let lng = condition.longitude, lng.isFinite { item["lng"] = lng }
+            if let lat = condition.latitude, lat.isFinite, (-90.0 ... 90.0).contains(lat) { item["lat"] = lat }
+            if let lng = condition.longitude, lng.isFinite, (-180.0 ... 180.0).contains(lng) { item["lng"] = lng }
             return item
         }
         return payload

@@ -772,13 +772,21 @@ public actor OfficialCloudAuthorizer {
                 }
             }
             : warningValues
+        let totalMileage = quantity(["totalMileage", "total_mileage", "mileage", "totalMileageKm", "tM"])
+        let reportedHybridMileage = quantity(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"])
+        let hybridMileage: Double?
+        if let totalMileage, let reportedHybridMileage, reportedHybridMileage > totalMileage {
+            hybridMileage = 0
+        } else {
+            hybridMileage = reportedHybridMileage
+        }
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
             elecPercent: quantity(["elecPercent", "elec_percent", "soc", "battery", "socPct", "bP"], percent: true),
             evEnduranceKm: quantity(["evEndurance", "ev_endurance", "enduranceMileage", "endurance_mileage", "ev_range", "evRange", "batteryRangeKm", "bR"]),
             oilPercent: quantity(["oilPercent", "oil_percent", "fuel_level", "fuel", "fuelPct", "fP"], percent: true),
             oilEnduranceKm: quantity(["oilEndurance", "oil_endurance", "fuelRange", "fuel_range", "oilEnduranceKm", "fR"]),
-            totalMileageKm: quantity(["totalMileage", "total_mileage", "mileage", "totalMileageKm", "tM"]),
-            hybridMileageKm: quantity(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"]),
+            totalMileageKm: totalMileage,
+            hybridMileageKm: hybridMileage,
             receivedAtMilliseconds: clock.nowMilliseconds(),
             engineOn: boolean(["engineOn", "engineStatus", "engine_on"]),
             locked: boolean(["locked"]),

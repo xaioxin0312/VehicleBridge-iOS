@@ -854,7 +854,7 @@ struct DmVehicleView: View {
                 Text(DmFormat.tyre(value)).font(.system(size: 28, weight: .bold)).foregroundColor(t.textPrimary)
                 Text("kPa").font(DmFont.micro()).foregroundColor(t.textTertiary)
             }
-            Text("--").font(DmFont.caption()).foregroundColor(t.textSecondary)
+            Text(temperature.map { String(format: "%.0f °C", $0) } ?? "--").font(DmFont.caption()).foregroundColor(t.textSecondary)
             Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
         }
         .frame(maxWidth: .infinity)

@@ -71,6 +71,11 @@ enum DmBackupCodec {
         var scenes: [AndroidScene]
         var customCommands: [[String: String]]
         var cloudData: Data?
+        var notificationApps: [String]?
+        var keepAliveEnabled: Bool?
+        var themeMode: String?
+        var confirmControl: Bool?
+        var cardOpacity: Double?
     }
 
     static func export(settings: DmAndroidSettingsStore = .shared) -> Data {
@@ -85,7 +90,7 @@ enum DmBackupCodec {
         let commands: [[String: String]]
         if let data = defaults.data(forKey: "dm.custom.headUnit.commands"),
            let decoded = try? JSONDecoder().decode([DmMoreControlView.CustomHeadUnitCommand].self, from: data) {
-            commands = decoded.map { ["name": $0.name, "command": $0.command] }
+            commands = decoded.map { ["id": $0.id.uuidString, "name": $0.name, "command": $0.command] }
         } else {
             commands = []
         }
@@ -95,7 +100,12 @@ enum DmBackupCodec {
                               bleAutomation: settings.bleAutomation,
                               scenes: scenes,
                               customCommands: commands,
-                              cloudData: defaults.data(forKey: "vehicle.lastReport.v1"))
+                              cloudData: defaults.data(forKey: "vehicle.lastReport.v1"),
+                               notificationApps: settings.notificationApps.sorted(),
+                               keepAliveEnabled: settings.keepAliveEnabled,
+                               themeMode: defaults.string(forKey: "dm.themeMode") ?? DmThemeMode.system.rawValue,
+                               confirmControl: defaults.object(forKey: "dm.confirmControl") as? Bool ?? false,
+                               cardOpacity: defaults.object(forKey: "dm.cardOpacity") as? Double ?? 90.0)
         return (try? JSONEncoder().encode(payload)) ?? Data()
     }
 
@@ -103,19 +113,31 @@ enum DmBackupCodec {
         guard let payload = try? JSONDecoder().decode(Payload.self, from: data),
               payload.schema == schema else { return false }
         let defaults = UserDefaults.standard
-        if !payload.scenes.isEmpty, let encoded = try? JSONEncoder().encode(payload.scenes) {
+        if let encoded = try? JSONEncoder().encode(payload.scenes) {
             defaults.set(encoded, forKey: "dmqtt_scenes.items")
         }
-        if !payload.customCommands.isEmpty,
-           let encoded = try? JSONEncoder().encode(payload.customCommands.map {
-               DmMoreControlView.CustomHeadUnitCommand(name: $0["name"] ?? "",
-                                                       command: $0["command"] ?? "")
-           }) {
+        let restoredCommands = payload.customCommands.compactMap { item -> DmMoreControlView.CustomHeadUnitCommand? in
+            guard let name = item["name"], let command = item["command"] else { return nil }
+            return DmMoreControlView.CustomHeadUnitCommand(id: UUID(uuidString: item["id"] ?? "") ?? UUID(),
+                                                           name: name, command: command)
+        }
+        if let encoded = try? JSONEncoder().encode(restoredCommands) {
             defaults.set(encoded, forKey: "dm.custom.headUnit.commands")
+        }
+        if let apps = payload.notificationApps { settings.notificationApps = Set(apps) }
+        if let keepAlive = payload.keepAliveEnabled { settings.keepAliveEnabled = keepAlive }
+        if let theme = payload.themeMode { defaults.set(theme, forKey: "dm.themeMode") }
+        if let confirm = payload.confirmControl { defaults.set(confirm, forKey: "dm.confirmControl") }
+        if let opacity = payload.cardOpacity, opacity.isFinite {
+            defaults.set(min(100, max(30, opacity)), forKey: "dm.cardOpacity")
         }
         if let widget = payload.settings { settings.widgetConfig = widget }
         if let ble = payload.bleAutomation { settings.bleAutomation = ble }
-        if let cloud = payload.cloudData { defaults.set(cloud, forKey: "vehicle.lastReport.v1") }
+        if let cloud = payload.cloudData {
+            defaults.set(cloud, forKey: "vehicle.lastReport.v1")
+        } else {
+            defaults.removeObject(forKey: "vehicle.lastReport.v1")
+        }
         return true
     }
 }

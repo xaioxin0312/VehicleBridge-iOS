@@ -6,6 +6,102 @@
 /* RSSI 127 and the weak/unavailable sentinel range are never observations. */
 #define SK_AUTO_MIN_RSSI (-110)
 #define SK_AUTO_MAX_RSSI (-1)
+#define SK_RSSI_DEFAULT_ALPHA (0.2)
+
+static bool valid_alpha(double alpha)
+{
+    return isfinite(alpha) && alpha >= 0.01 && alpha <= 1.0;
+}
+
+double sk_rssi_filter_default_alpha(void)
+{
+    return SK_RSSI_DEFAULT_ALPHA;
+}
+
+bool sk_rssi_filter_init(SKRSSIFilter *filter, double alpha)
+{
+    if (filter == NULL) return false;
+    filter->alpha = valid_alpha(alpha) ? alpha : SK_RSSI_DEFAULT_ALPHA;
+    filter->value = 0.0;
+    filter->initialized = false;
+    return valid_alpha(alpha);
+}
+
+void sk_rssi_filter_reset(SKRSSIFilter *filter)
+{
+    if (filter == NULL) return;
+    filter->value = 0.0;
+    filter->initialized = false;
+}
+
+bool sk_rssi_filter_sample(SKRSSIFilter *filter, int rawRSSI, int *filteredRSSI)
+{
+    if (filter == NULL || filteredRSSI == NULL) return false;
+    if (!valid_alpha(filter->alpha)) {
+        sk_rssi_filter_reset(filter);
+        return false;
+    }
+    if (rawRSSI < SK_AUTO_MIN_RSSI || rawRSSI > SK_AUTO_MAX_RSSI) {
+        sk_rssi_filter_reset(filter);
+        return false;
+    }
+    if (!filter->initialized) {
+        filter->value = (double)rawRSSI;
+        filter->initialized = true;
+    } else {
+        filter->value += filter->alpha * ((double)rawRSSI - filter->value);
+    }
+    if (!isfinite(filter->value)) {
+        sk_rssi_filter_reset(filter);
+        return false;
+    }
+    *filteredRSSI = (int)lround(filter->value);
+    return true;
+}
+
+void sk_motion_power_init(SKMotionPowerState *state)
+{
+    if (state == NULL) return;
+    memset(state, 0, sizeof(*state));
+    state->mode = SKMotionPowerNormal;
+}
+
+SKMotionPowerMode sk_motion_power_update(SKMotionPowerState *state, double now,
+                                         bool observationValid, bool stationary,
+                                         bool automaticEnabled)
+{
+    if (state == NULL) return SKMotionPowerNormal;
+    if (!isfinite(now) || now < 0.0 || !observationValid) {
+        sk_motion_power_init(state);
+        return state->mode;
+    }
+    if (state->hasTime && now < state->lastNow) {
+        sk_motion_power_init(state);
+        return state->mode;
+    }
+    state->hasTime = true;
+    state->lastNow = now;
+    if (!stationary) {
+        state->stationary = false;
+        state->stationarySince = 0.0;
+        state->mode = SKMotionPowerNormal;
+        return state->mode;
+    }
+    if (!state->stationary) {
+        state->stationary = true;
+        state->stationarySince = now;
+        state->mode = SKMotionPowerNormal;
+    }
+    double duration = now - state->stationarySince;
+    if (duration >= 600.0 && !automaticEnabled) {
+        state->mode = SKMotionPowerPaused;
+    } else if (duration >= 120.0) {
+        state->mode = SKMotionPowerLowRate;
+    } else {
+        state->mode = SKMotionPowerNormal;
+    }
+    return state->mode;
+}
 
 static bool known_command(uint8_t command)
 {
@@ -27,6 +123,9 @@ static void clear_samples(SKAutoState *s)
     clear_holds(s);
     s->hasSample = false;
     s->lastSample = 0.0;
+    s->rawAwayFrames = 0;
+    s->rawAwaySince = 0.0;
+    s->lastRawFrameAt = 0.0;
 }
 
 /* Deliberately preserve the failure latch, clock, and cooldown history. */
@@ -153,8 +252,9 @@ void sk_auto_reset(SKAutoState *s)
     s->blocked = !sk_auto_config_valid(&c);
 }
 
-uint8_t sk_auto_sample(SKAutoState *s, double now, int rssi,
-                       bool authenticated, bool permitted)
+static uint8_t auto_sample(SKAutoState *s, double now, int rssi, int rawRSSI,
+                           bool requireRawDepartureFrames,
+                           bool authenticated, bool permitted)
 {
     bool near;
     bool far;
@@ -172,6 +272,21 @@ uint8_t sk_auto_sample(SKAutoState *s, double now, int rssi,
     if (s->blocked) {
         clear_observations(s);
         return 0;
+    }
+    if (requireRawDepartureFrames) {
+        if (rawRSSI >= SK_AUTO_MIN_RSSI && rawRSSI <= s->config.farRSSI) {
+            if (s->rawAwayFrames == 0 || now - s->rawAwaySince > 4.0) {
+                s->rawAwaySince = now;
+                s->rawAwayFrames = 1;
+            } else if (now > s->lastRawFrameAt) {
+                if (s->rawAwayFrames < UINT8_MAX) s->rawAwayFrames++;
+            }
+            s->lastRawFrameAt = now;
+        } else {
+            s->rawAwayFrames = 0;
+            s->rawAwaySince = 0.0;
+            s->lastRawFrameAt = 0.0;
+        }
     }
     if (s->pending) {
         /* Samples, including valid ones, cannot extend the ACK deadline. */
@@ -221,7 +336,8 @@ uint8_t sk_auto_sample(SKAutoState *s, double now, int rssi,
         if (now - s->farSince >= s->config.farHold) {
             if (!s->unlockedVisit) {
                 s->awayArmed = true;
-            } else if (s->config.lockEnabled && s->nearSeen && cooldown_done(s, now)) {
+            } else if (s->config.lockEnabled && s->nearSeen && cooldown_done(s, now) &&
+                       (!requireRawDepartureFrames || s->rawAwayFrames >= 4)) {
                 return emit_command(s, SK_LOCK, now);
             }
         }
@@ -230,6 +346,18 @@ uint8_t sk_auto_sample(SKAutoState *s, double now, int rssi,
         clear_holds(s);
     }
     return 0;
+}
+
+uint8_t sk_auto_sample(SKAutoState *s, double now, int rssi,
+                       bool authenticated, bool permitted)
+{
+    return auto_sample(s, now, rssi, rssi, false, authenticated, permitted);
+}
+
+uint8_t sk_auto_sample_raw(SKAutoState *s, double now, int filteredRSSI, int rawRSSI,
+                           bool authenticated, bool permitted)
+{
+    return auto_sample(s, now, filteredRSSI, rawRSSI, true, authenticated, permitted);
 }
 
 void sk_auto_result(SKAutoState *s, uint8_t command, bool confirmed, double now)

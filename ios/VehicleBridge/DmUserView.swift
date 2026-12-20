@@ -5,6 +5,7 @@ import SwiftUI
 struct DmUserView: View {
     @Environment(\.dm) private var t
     @StateObject private var cloud = DmCloudSessionModel()
+    @StateObject private var settings = DmAndroidSettingsStore.shared
     @ObservedObject var key: VehicleKeyModel
     @ObservedObject var mqtt: VehicleViewModel
     @ObservedObject var local: LocalVehicleModel
@@ -55,7 +56,7 @@ struct DmUserView: View {
                     DmSectionHeader(title: "应用常驻")
                     DmCardBox(padding: 0) {
                         DmSettingRow(icon: "memorychip", title: "应用常驻",
-                                     detail: "已关闭", detailColor: t.warning) { route = .keepAlive }
+                                     detail: settings.keepAliveEnabled ? "偏好已开启" : "已关闭", detailColor: t.textSecondary) { route = .keepAlive }
                     }
 
                     DmSectionHeader(title: "显示与控制")
@@ -237,7 +238,7 @@ enum DmSupportText {
     云远控需要完整授权和车辆参数。主页支持空调开关与目标温度，时长尚未接入。二次确认默认关闭；开启后解锁、上锁和空调开关先确认。打开尾箱始终需要确认。协议回执需结合车辆实际状态核实。
 
     6. 桌面卡片与备份在哪里？
-    桌面组件、安卓 ZIP 备份、后台常驻和通知托管仍待接入。诊断文本可在用户页直接分享。
+    「数据备份」支持本应用 JSON 格式，包含场景、自定义指令、显示偏好和部分设置，不含账号密钥。桌面组件、安卓 ZIP 导入、后台常驻和通知托管仍待接入。导入后请重新打开相关页面；诊断文本可在用户页直接分享。
     """
 
     static let disclaimer = """

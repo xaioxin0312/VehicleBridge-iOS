@@ -825,8 +825,94 @@ static void test_deterministic_event_trace_invariants(void)
     }
 }
 
+static void test_android_raw_departure_four_frame_gate(void)
+{
+    SKAutoState s;
+    SKAutoConfig c = enabled();
+    c.farHold = 2.0;
+    c.cooldown = 10.0;
+    sk_auto_init(&s, &c);
+    s.unlockedVisit = true;
+    s.nearSeen = true;
+    s.hasCommand = false;
+    s.lastCommand = 0.0;
+    CHECK(sk_auto_sample_raw(&s, 1.0, -60, -60, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 2.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 3.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 3.0, -80, -80, true, true) == 0);
+    CHECK(s.rawAwayFrames == 2);
+    CHECK(sk_auto_sample_raw(&s, 4.0, -80, -80, true, true) == 0);
+    CHECK(s.rawAwayFrames == 3);
+    CHECK(sk_auto_sample_raw(&s, 5.0, -80, -80, true, true) == SK_LOCK);
+    sk_auto_init(&s, &c);
+    s.unlockedVisit = true;
+    s.nearSeen = true;
+    s.hasCommand = true;
+    s.lastCommand = 0.0;
+    CHECK(sk_auto_sample_raw(&s, 1.0, -60, -60, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 2.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 3.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 4.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 6.001, -80, -80, true, true) == 0);
+    CHECK(s.rawAwayFrames == 1 && !s.pending);
+    CHECK(sk_auto_sample_raw(&s, 7.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 8.0, -80, -80, true, true) == 0);
+    CHECK(sk_auto_sample_raw(&s, 9.0, -80, -80, true, true) == 0);
+    CHECK(!s.pending && s.rawAwayFrames == 4);
+    CHECK(sk_auto_sample_raw(&s, 10.0, -80, -80, true, true) == SK_LOCK);
+    CHECK(s.pending && s.pendingCommand == SK_LOCK);
+}
+
+static void test_motion_power_policy(void)
+{
+    SKMotionPowerState state;
+    sk_motion_power_init(&state);
+    CHECK(sk_motion_power_update(&state, 0.0, true, true, false) == SKMotionPowerNormal);
+    CHECK(sk_motion_power_update(&state, 119.999, true, true, false) == SKMotionPowerNormal);
+    CHECK(sk_motion_power_update(&state, 120.0, true, true, false) == SKMotionPowerLowRate);
+    CHECK(sk_motion_power_update(&state, 599.999, true, true, false) == SKMotionPowerLowRate);
+    CHECK(sk_motion_power_update(&state, 600.0, true, true, false) == SKMotionPowerPaused);
+    CHECK(sk_motion_power_update(&state, 900.0, true, true, true) == SKMotionPowerLowRate);
+    CHECK(sk_motion_power_update(&state, 901.0, true, false, false) == SKMotionPowerNormal);
+    CHECK(sk_motion_power_update(&state, 902.0, true, true, false) == SKMotionPowerNormal);
+    CHECK(sk_motion_power_update(&state, 903.0, false, true, false) == SKMotionPowerNormal);
+    CHECK(!state.stationary && state.stationarySince == 0.0);
+    CHECK(sk_motion_power_update(&state, 904.0, true, true, false) == SKMotionPowerNormal);
+    CHECK(sk_motion_power_update(&state, 1024.0, true, true, false) == SKMotionPowerLowRate);
+    CHECK(sk_motion_power_update(&state, 1023.0, true, true, false) == SKMotionPowerNormal);
+    CHECK(!state.stationary && !state.hasTime);
+}
+
+static void test_rssi_filter(void)
+{
+    SKRSSIFilter filter;
+    int value = 0;
+    CHECK(sk_rssi_filter_default_alpha() == 0.2);
+    CHECK(sk_rssi_filter_init(&filter, sk_rssi_filter_default_alpha()));
+    CHECK(sk_rssi_filter_sample(&filter, -50, &value) && value == -50);
+    CHECK(sk_rssi_filter_sample(&filter, -100, &value) && value == -60);
+    CHECK(sk_rssi_filter_sample(&filter, -100, &value) && value == -68);
+    CHECK(!sk_rssi_filter_sample(&filter, 127, &value) && !filter.initialized);
+    CHECK(sk_rssi_filter_sample(&filter, -80, &value) && value == -80);
+    CHECK(sk_rssi_filter_init(&filter, 0.5));
+    CHECK(sk_rssi_filter_sample(&filter, -50, &value) && value == -50);
+    CHECK(sk_rssi_filter_sample(&filter, -100, &value) && value == -75);
+    CHECK(sk_rssi_filter_init(&filter, 1.0));
+    CHECK(sk_rssi_filter_sample(&filter, -100, &value) && value == -100);
+    CHECK(!sk_rssi_filter_init(&filter, NAN) && filter.alpha == 0.2 && !filter.initialized);
+    CHECK(!sk_rssi_filter_init(&filter, 0.0) && filter.alpha == 0.2);
+    CHECK(!sk_rssi_filter_sample(&filter, -111, &value) && !filter.initialized);
+    CHECK(sk_rssi_filter_init(&filter, 0.2));
+    CHECK(sk_rssi_filter_sample(&filter, -60, &value) && filter.initialized);
+    filter.alpha = NAN;
+    CHECK(!sk_rssi_filter_sample(&filter, -50, &value) && !filter.initialized);
+}
+
 int main(void)
 {
+    RUN(test_rssi_filter);
+    RUN(test_android_raw_departure_four_frame_gate);
+    RUN(test_motion_power_policy);
     RUN(test_defaults_and_disabled);
     RUN(test_config_thresholds);
     RUN(test_config_times);

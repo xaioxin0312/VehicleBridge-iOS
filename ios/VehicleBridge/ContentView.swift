@@ -9,6 +9,8 @@ final class VehicleViewModel: ObservableObject {
     @Published var username = ""
     @Published var password = ""
     @Published var topic = ""
+    @Published var clientId = ""
+    @Published var tlsCertificatePEM = ""
     @Published private(set) var error = ""
     @Published private(set) var status: MQTTClient.Status = .idle
     @Published private(set) var phase = ""
@@ -42,6 +44,8 @@ final class VehicleViewModel: ObservableObject {
     }
 
     init() {
+        clientId = UserDefaults.standard.string(forKey: "dmqtt.mqtt.clientId") ?? ""
+        tlsCertificatePEM = UserDefaults.standard.string(forKey: "dmqtt.mqtt.tlsCertificatePEM") ?? ""
         mqtt.$status.sink { [weak self] value in
             guard let self else { return }
             switch value {
@@ -116,6 +120,20 @@ final class VehicleViewModel: ObservableObject {
         }
         let actualTopic = configuredTopic.isEmpty ? "vehiclebridge/\(id)/state" : configuredTopic
         let address = broker.trimmingCharacters(in: .whitespacesAndNewlines)
+        let certificateText = tlsCertificatePEM.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pinned: [Data]
+        if certificateText.isEmpty {
+            pinned = []
+        } else {
+            do { pinned = try MQTLCertificate.derCertificates(fromPEM: certificateText) }
+            catch { self.error = error.localizedDescription; return }
+        }
+        UserDefaults.standard.set(certificateText, forKey: "dmqtt.mqtt.tlsCertificatePEM")
+        let configuredClientId = clientId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveClientId = configuredClientId.isEmpty
+            ? "vehicle-bridge-ios-\(UUID().uuidString.prefix(8))"
+            : configuredClientId
+        UserDefaults.standard.set(configuredClientId, forKey: "dmqtt.mqtt.clientId")
         mqtt.close()
         clearReceipt()
         activePairing = nil
@@ -126,7 +144,8 @@ final class VehicleViewModel: ObservableObject {
             activeBroker = redacted(displayURL.string ?? "地址格式错误")
         } else { activeBroker = "地址格式错误" }
         topic = actualTopic
-        mqtt.connect(.init(address: address, topic: actualTopic, username: username, password: password, clientId: "vehicle-bridge-ios-\(UUID().uuidString.prefix(8))"))
+        mqtt.connect(.init(address: address, topic: actualTopic, username: username, password: password,
+                           clientId: effectiveClientId, tlsCertificates: pinned))
     }
 
     func querySnapshot() {

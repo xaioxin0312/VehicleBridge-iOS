@@ -29,7 +29,7 @@ trap record_failure EXIT
 python3 - <<'PY'
 import os, pathlib, hashlib, json
 root=pathlib.Path(os.environ['ROOT']); out=pathlib.Path(os.environ['OUT'])
-paths=[root/'tools/DmSnapshotContractTest.swift',root/'tools/OfficialCloudControlContractTest.swift',root/'tools/build_ios_review.sh',root/'tools/verify_unsigned_ipa.py']
+paths=[root/'tools/DmSnapshotContractTest.swift',root/'tools/OfficialCloudControlContractTest.swift',root/'tools/BleRSSIWaveformContractTest.swift',root/'tools/MQTTCertificateContractTest.swift',root/'tools/build_ios_review.sh',root/'tools/verify_unsigned_ipa.py',root/'ios/tests/test_automation.c']
 for base in [root/'ios/VehicleBridge',root/'ios/VehicleBridge.xcodeproj']:
     paths.extend(p for p in base.rglob('*') if p.is_file() and 'xcuserdata' not in p.parts)
 files={str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths)}
@@ -58,6 +58,25 @@ xcrun swiftc -swift-version 5 -O -parse-as-library \
   "$ROOT/tools/SceneSyncContractTest.swift" -o "$OUT/scene-sync-test" \
   2>&1 | tee "$OUT/scene-sync-compile.log"
 "$OUT/scene-sync-test" 2>&1 | tee "$OUT/scene-sync-test.log"
+STAGE=ble-automation-contract
+xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+  -I "$ROOT/ios/VehicleBridge/Key/Core" \
+  "$ROOT/ios/VehicleBridge/Key/Core/SKAutomation.c" \
+  "$ROOT/ios/tests/test_automation.c" -lm -o "$OUT/ble-automation-test" \
+  2>&1 | tee "$OUT/ble-automation-compile.log"
+"$OUT/ble-automation-test" 2>&1 | tee "$OUT/ble-automation-test.log"
+STAGE=ble-waveform-contract
+xcrun swiftc -swift-version 5 -O -parse-as-library \
+  "$ROOT/ios/VehicleBridge/BleRSSIWaveform.swift" \
+  "$ROOT/tools/BleRSSIWaveformContractTest.swift" -o "$OUT/ble-waveform-test" \
+  2>&1 | tee "$OUT/ble-waveform-compile.log"
+"$OUT/ble-waveform-test" 2>&1 | tee "$OUT/ble-waveform-test.log"
+STAGE=mqtt-certificate-contract
+xcrun swiftc -swift-version 5 -O -parse-as-library \
+  "$ROOT/ios/VehicleBridge/MQTLCertificate.swift" \
+  "$ROOT/tools/MQTTCertificateContractTest.swift" -o "$OUT/mqtt-certificate-test" \
+  2>&1 | tee "$OUT/mqtt-certificate-compile.log"
+"$OUT/mqtt-certificate-test" 2>&1 | tee "$OUT/mqtt-certificate-test.log"
 STAGE=cloud-contract
 xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -pedantic -c \
   "$ROOT/ios/VehicleBridge/WatchCloudCodec.c" -o "$OUT/WatchCloudCodec.o" \

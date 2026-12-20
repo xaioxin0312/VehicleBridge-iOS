@@ -3,6 +3,7 @@
 #import "Core/SKPreviewPolicy.h"
 #import <UserNotifications/UserNotifications.h>
 #import <UIKit/UIKit.h>
+#import <CoreMotion/CoreMotion.h>
 #include <math.h>
 static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 @interface SKCoordinator () {
@@ -18,12 +19,32 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     double _beaconSeen;
     BOOL _askedAlways;
     BOOL _automationBusy;
+    SKRSSIFilter _rssiFilter;
+    BOOL _hasFilteredRSSI;
+    int _filteredRSSI;
+    int _rawRSSI;
+    NSUInteger _rssiSampleGeneration,_evaluatedRSSIGeneration;
+    CMMotionActivityManager *_motionManager;
+    SKMotionPowerState _motionPolicy;
+    BOOL _motionPowerSavingEnabled,_motionObservationValid,_motionStationary;
+    SKMotionPowerMode _motionMode;
+    double _lastRSSIRead;
+    NSUInteger _motionGeneration;
 }
 @property(nonatomic,readwrite,strong) SKBLEManager *link;
 @property(nonatomic,readwrite) BOOL autoUnlock,autoLock;
 @property(nonatomic,readwrite) NSInteger nearRSSI,farRSSI;
+@property(nonatomic,readwrite) double rssiSmoothingAlpha;
+@property(nonatomic,readwrite) NSInteger lastObservedRSSI;
+@property(nonatomic,readwrite) NSTimeInterval lastObservedRSSIAt;
+@property(nonatomic,readwrite) NSUInteger rssiObservationGeneration;
 @property(nonatomic,readwrite,copy) NSString *automationStatus,*beaconStatus;
 @property(nonatomic,readwrite) BOOL beaconRequired;
+@property(nonatomic,readwrite) BOOL motionPowerSavingEnabled;
+@property(nonatomic,readwrite,copy) NSString *motionPowerStatus;
+- (void)startMotionUpdates;
+- (void)updateMotionPowerStatus;
+- (void)resetRSSIFilter;
 @end
 @implementation SKCoordinator
 - (instancetype)init {
@@ -37,6 +58,18 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
         if (sk_auto_config_valid(&c)) { _nearRSSI=c.nearRSSI; _farRSSI=c.farRSSI; }
     }
     c=sk_auto_defaults();c.nearRSSI=(int)_nearRSSI;c.farRSSI=(int)_farRSSI;sk_auto_init(&_machine,&c);
+    NSNumber *alpha = [NSUserDefaults.standardUserDefaults objectForKey:@"vehiclebridge.key.rssiSmoothingAlpha"];
+    double configuredAlpha = alpha ? alpha.doubleValue : sk_rssi_filter_default_alpha();
+    if (!sk_rssi_filter_init(&_rssiFilter, configuredAlpha)) {
+        configuredAlpha = sk_rssi_filter_default_alpha();
+        [NSUserDefaults.standardUserDefaults setDouble:configuredAlpha forKey:@"vehiclebridge.key.rssiSmoothingAlpha"];
+        sk_rssi_filter_init(&_rssiFilter, configuredAlpha);
+    }
+    _rssiSmoothingAlpha = _rssiFilter.alpha;
+    _motionPowerSavingEnabled=[NSUserDefaults.standardUserDefaults boolForKey:@"vehiclebridge.key.motionPowerSavingEnabled"];
+    _motionPowerStatus=_motionPowerSavingEnabled?@"等待设备运动状态":@"静止省电未启用";
+    _motionMode=SKMotionPowerNormal;sk_motion_power_init(&_motionPolicy);
+    if(_motionPowerSavingEnabled)[self startMotionUpdates];
     _automationStatus=@"自动控制默认关闭；开启靠近解锁或离开锁车后按新鲜状态与阈值评估";
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
     _beaconStatus=@"未配置（不假定车辆自带 iBeacon）";
@@ -46,18 +79,87 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     _link.onVehicleStatus=^(NSDictionary *status){ [weakSelf receivedVehicleStatus:status]; };
     _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(__unused NSTimer *t){
         SKCoordinator *s=weakSelf; if (!s) return;
-        if (s.link.authenticated && !s.link.busy) [s.link readRSSI];
-        if ((s.autoUnlock || s.autoLock) && !sk_preview_fresh(&s->_preview, SKNow())) {
+        double now=SKNow();
+        if(s.motionPowerSavingEnabled){
+            SKMotionPowerMode previous=s->_motionMode;
+            s->_motionMode=sk_motion_power_update(&s->_motionPolicy,now,s->_motionObservationValid,
+                s->_motionStationary,s.autoUnlock||s.autoLock);
+            if(previous!=s->_motionMode){
+                [s resetRSSIFilter];
+                sk_preview_init(&s->_preview,(int)s.nearRSSI,(int)s.farRSSI);
+                [s updateMotionPowerStatus];[s changed];
+            }
+        }
+        NSTimeInterval interval=s->_motionMode==SKMotionPowerLowRate?2.0:1.0;
+        if(s->_motionMode!=SKMotionPowerPaused&&s.link.authenticated&&!s.link.busy&&
+           UIApplication.sharedApplication.applicationState==UIApplicationStateActive&&
+           (s->_lastRSSIRead==0||now-s->_lastRSSIRead>=interval)){
+            s->_lastRSSIRead=now;[s.link readRSSI];
+        }
+        if ((s.autoUnlock || s.autoLock) && !sk_preview_fresh(&s->_preview, now)) {
             sk_preview_init(&s->_preview, (int)s.nearRSSI, (int)s.farRSSI);
             s.automationStatus=@"预览：RSSI 已过期或未采样；等待显式扫描所选设备，不据此发车锁命令";
             [s changed];
         }
     }];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(backgrounded) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(foregrounded) name:UIApplicationDidBecomeActiveNotification object:nil];
     return self;
 }
-- (void)dealloc { [_timer invalidate]; [NSNotificationCenter.defaultCenter removeObserver:self]; }
+- (void)dealloc { [_timer invalidate]; [_motionManager stopActivityUpdates]; [NSNotificationCenter.defaultCenter removeObserver:self]; }
 - (void)changed { if (_onChange) _onChange(); }
+- (void)updateMotionPowerStatus {
+    if(!_motionPowerSavingEnabled){_motionPowerStatus=@"静止省电未启用";return;}
+    if(!_motionObservationValid){_motionPowerStatus=@"设备运动状态不可用；保持正常采样";return;}
+    switch(_motionMode){
+        case SKMotionPowerLowRate:_motionPowerStatus=@"连续静止 2 分钟：RSSI 每 2 秒采样；连接保持";break;
+        case SKMotionPowerPaused:_motionPowerStatus=@"静止 10 分钟且自动化关闭：暂停 RSSI 采样；已认证连接保持";break;
+        default:_motionPowerStatus=@"静止省电已开启：正常采样";break;
+    }
+}
+- (void)startMotionUpdates {
+    if(!_motionPowerSavingEnabled||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;
+    if(![CMMotionActivityManager isActivityAvailable]){
+        _motionObservationValid=NO;_motionMode=SKMotionPowerNormal;sk_motion_power_init(&_motionPolicy);
+        [self updateMotionPowerStatus];[self changed];return;
+    }
+    if(!_motionManager)_motionManager=[CMMotionActivityManager new];
+    NSUInteger generation=++_motionGeneration;
+    __weak __typeof__(self) weakSelf=self;
+    [_motionManager startActivityUpdatesToQueue:NSOperationQueue.mainQueue withHandler:^(CMMotionActivity *activity,NSError *error){
+        SKCoordinator *s=weakSelf;if(!s||!s.motionPowerSavingEnabled||s->_motionGeneration!=generation)return;
+        BOOL known=activity&&(activity.stationary||activity.walking||activity.running||activity.automotive||activity.cycling)&&
+            activity.confidence>=CMMotionActivityConfidenceMedium;
+        s->_motionObservationValid=error==nil&&known;
+        s->_motionStationary=s->_motionObservationValid&&activity.stationary;
+        SKMotionPowerMode old=s->_motionMode;
+        s->_motionMode=sk_motion_power_update(&s->_motionPolicy,SKNow(),s->_motionObservationValid,
+            s->_motionStationary,s.autoUnlock||s.autoLock);
+        if(old!=s->_motionMode){
+            [s resetRSSIFilter];
+            sk_preview_init(&s->_preview,(int)s.nearRSSI,(int)s.farRSSI);
+            [s updateMotionPowerStatus];[s changed];
+        }else if(!s->_motionObservationValid){[s updateMotionPowerStatus];[s changed];}
+    }];
+    _motionObservationValid=NO;_motionMode=SKMotionPowerNormal;sk_motion_power_init(&_motionPolicy);
+    [self updateMotionPowerStatus];
+}
+- (void)setMotionPowerSavingEnabled:(BOOL)enabled {
+    if(_motionPowerSavingEnabled==enabled)return;
+    _motionPowerSavingEnabled=enabled;
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:@"vehiclebridge.key.motionPowerSavingEnabled"];
+    _motionObservationValid=NO;_motionStationary=NO;_motionMode=SKMotionPowerNormal;_lastRSSIRead=0;
+    sk_motion_power_init(&_motionPolicy);
+    if(enabled)[self startMotionUpdates];else{_motionGeneration++;[_motionManager stopActivityUpdates];[self updateMotionPowerStatus];}
+    [self changed];
+}
+- (void)resetRSSIFilter {
+    sk_rssi_filter_reset(&_rssiFilter);
+    _hasFilteredRSSI=NO;
+    _filteredRSSI=0;
+    _rssiSampleGeneration=0;
+    _evaluatedRSSIGeneration=0;
+}
 - (BOOL)manualACKsConfirmed { return _unlockProof && _lockProof && _link.authenticated; }
 - (BOOL)automationSendEnabled { return _link.authenticated && _link.protocolSendEnabled && (_autoUnlock || _autoLock); }
 - (void)linkChanged {
@@ -68,6 +170,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 }
 - (void)invalidateVerification {
     _epoch++;
+    [self resetRSSIFilter];
     _unlockProof=NO; _lockProof=NO; _autoUnlock=NO; _autoLock=NO; _automationBusy=NO;
     SKAutoConfig c=sk_auto_defaults();c.nearRSSI=(int)_nearRSSI;c.farRSSI=(int)_farRSSI;sk_auto_init(&_machine,&c);
     sk_preview_init(&_preview, (int)_nearRSSI, (int)_farRSSI);
@@ -75,7 +178,13 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 }
 - (void)backgrounded {
     /* Foreground-only preview; a stale sample never survives backgrounding. */
+    _motionGeneration++;[_motionManager stopActivityUpdates];
+    _motionObservationValid=NO;_motionStationary=NO;_motionMode=SKMotionPowerNormal;_lastRSSIRead=0;
+    sk_motion_power_init(&_motionPolicy);[self updateMotionPowerStatus];
     [self invalidateVerification];
+}
+- (void)foregrounded {
+    if(_motionPowerSavingEnabled)[self startMotionUpdates];
 }
 - (BOOL)fail:(NSString *)message error:(NSError **)error {
     if(error)*error=[NSError errorWithDomain:@"SongKey16" code:1 userInfo:@{NSLocalizedDescriptionKey:message}];return NO;
@@ -83,6 +192,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 - (BOOL)setAutomaticUnlock:(BOOL)unlock lock:(BOOL)lock error:(NSError **)error {
     (void)error;
     _autoUnlock=unlock; _autoLock=lock;
+    [self resetRSSIFilter];
     _automationBusy=NO;
     SKAutoConfig c=sk_auto_defaults();
     c.nearRSSI=(int)_nearRSSI; c.farRSSI=(int)_farRSSI;
@@ -95,11 +205,34 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
         : @"自动控制已关闭";
     [self changed]; return YES;
 }
+- (BOOL)setRSSISmoothingAlpha:(double)alpha error:(NSError **)error {
+    if (!isfinite(alpha) || alpha < 0.05 || alpha > 1.0) {
+        return [self fail:@"RSSI 平滑系数应在 0.05 至 1.00 之间。" error:error];
+    }
+    if (_automationBusy) {
+        return [self fail:@"自动车辆命令进行中，暂不能改变 RSSI 平滑系数。" error:error];
+    }
+    if (!sk_rssi_filter_init(&_rssiFilter, alpha)) {
+        return [self fail:@"RSSI 平滑系数无效。" error:error];
+    }
+    _rssiSmoothingAlpha = _rssiFilter.alpha;
+    [NSUserDefaults.standardUserDefaults setDouble:_rssiSmoothingAlpha
+                                             forKey:@"vehiclebridge.key.rssiSmoothingAlpha"];
+    _hasFilteredRSSI = NO;
+    _filteredRSSI = 0;
+    [self setAutomaticUnlock:_autoUnlock lock:_autoLock error:error];
+    _automationStatus = [NSString stringWithFormat:@"RSSI 平滑系数已保存：%.2f；自动判定窗口已重新开始", _rssiSmoothingAlpha];
+    [self changed];
+    return YES;
+}
+
 - (BOOL)setNear:(NSInteger)near far:(NSInteger)far error:(NSError **)error {
     SKAutoConfig c=sk_auto_defaults();c.nearRSSI=(int)near;c.farRSSI=(int)far;
     if (near<INT_MIN||near>INT_MAX||far<INT_MIN||far>INT_MAX||!sk_auto_config_valid(&c)) return [self fail:@"阈值应在 −110 至 −20 dBm，靠近阈值至少比远离强 5 dB。" error:error];
     if(_link.busy)return [self fail:@"操作进行中，暂不能改变阈值。" error:error];
-    _nearRSSI=near;_farRSSI=far;_autoUnlock=NO;_autoLock=NO;_automationBusy=NO;sk_auto_init(&_machine,&c);
+    _nearRSSI=near;_farRSSI=far;_autoUnlock=NO;_autoLock=NO;_automationBusy=NO;
+    [self resetRSSIFilter];
+    sk_auto_init(&_machine,&c);
     [NSUserDefaults.standardUserDefaults setInteger:near forKey:@"vehiclebridge.key.nearRSSI"];
     [NSUserDefaults.standardUserDefaults setInteger:far forKey:@"vehiclebridge.key.farRSSI"];
     sk_preview_init(&_preview, (int)near, (int)far);
@@ -141,10 +274,28 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 }
 
 - (void)receivedRSSI:(int)rssi {
-    if (!(_autoUnlock || _autoLock)) return;
+    BOOL validObservation = rssi <= -1 && rssi >= -110;
+    if (validObservation) {
+        _lastObservedRSSI = rssi;
+        _lastObservedRSSIAt = SKNow();
+        _rssiObservationGeneration++;
+    }
+    if (!(_autoUnlock || _autoLock)) {
+        if (validObservation) [self changed];
+        return;
+    }
+    int filtered = 0;
+    if (!sk_rssi_filter_sample(&_rssiFilter, rssi, &filtered)) {
+        _hasFilteredRSSI=NO;_filteredRSSI=0;
+        sk_preview_init(&_preview,(int)_nearRSSI,(int)_farRSSI);
+        _automationStatus=@"RSSI 样本无效；平滑窗口已清空，不发送自动指令";
+        [self changed];
+        return;
+    }
+    _filteredRSSI=filtered;_rawRSSI=rssi;_hasFilteredRSSI=YES;_rssiSampleGeneration++;
     BOOL beaconOK=!_beaconRequired || (_location.authorizationStatus==kCLAuthorizationStatusAuthorizedAlways&&_beaconInside&&_beaconSeen>0&&SKNow()-_beaconSeen<=10);
     BOOL active=UIApplication.sharedApplication.applicationState==UIApplicationStateActive;
-    SKPreviewLabel label=sk_preview_sample(&_preview,SKNow(),rssi,active&&beaconOK);
+    SKPreviewLabel label=sk_preview_sample(&_preview,SKNow(),filtered,active&&beaconOK);
     if (!active || !beaconOK) {
         _automationStatus=@"等待前台与已配置 iBeacon 的新鲜条件；没有车辆发送";
     } else if(label==SKPreviewNear && _autoUnlock) {
@@ -166,10 +317,14 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
         && _beaconInside && _beaconSeen > 0 && SKNow() - _beaconSeen <= 10);
     if (!active || !beaconOK) { return; }
     if (!_link.authenticated || !_link.protocolSendEnabled || _link.busy) { return; }
-    int rssi = _link.signalRSSI.intValue;
+    if (!_hasFilteredRSSI || !sk_preview_fresh(&_preview, SKNow()) ||
+        _rssiSampleGeneration == _evaluatedRSSIGeneration) return;
+    int rssi = _filteredRSSI;
     if (rssi < -110 || rssi > -1) { return; }
     BOOL permitted = [self freshVehicleStatus];
-    uint8_t command = sk_auto_sample(&_machine, SKNow(), rssi, _link.authenticated, permitted);
+    _evaluatedRSSIGeneration = _rssiSampleGeneration;
+    uint8_t command = sk_auto_sample_raw(&_machine, SKNow(), rssi, _rawRSSI,
+                                         _link.authenticated, permitted);
     if (command == 0 || command == 0xFF) return;
     if (![self vehicleStatusAllowsCommand:command]) return;
     _automationBusy = YES;
@@ -182,6 +337,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
         s->_automationBusy = NO;
         double now = SKNow();
         sk_auto_result(&s->_machine, command, ok, now);
+        if (s.onAutomaticResult) s.onAutomaticResult(command, ok);
         if (ok) {
             s.automationStatus = command == SK_UNLOCK ? @"自动解锁已收到协议回包，等待车辆状态复核" : @"自动锁车已收到协议回包，等待车辆状态复核";
             [s notify:s.automationStatus];
@@ -215,6 +371,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     _location.delegate=nil;_location=nil;_beacon=nil;_beaconRequired=NO;_beaconInside=NO;_beaconSeen=0;
     /* Changing a safety gate never silently resumes an already armed automatic operation. */
     _autoUnlock=NO;_autoLock=NO;_automationBusy=NO;_unlockProof=NO;_lockProof=NO;
+    [self resetRSSIFilter];
     sk_auto_reset(&_machine);sk_preview_init(&_preview,(int)_nearRSSI,(int)_farRSSI);_epoch++;
     _beaconStatus=@"未配置（不假定车辆自带 iBeacon）";[self changed];
 }
@@ -283,7 +440,7 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     NSBundle *bundle = NSBundle.mainBundle;
     NSString *version = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"--";
     NSString *build = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"--";
-    return [NSString stringWithFormat:@"迪联管家 iOS %@ (%@)\niOS: %@\n目标: 宋 PLUS DM-i（未实车验证；无默认GATT）\n协议: strict Swift DK16/CRC/SHA256/AES-CMAC 与 Legacy/KA 手动会话串行；Legacy仅源码接入、待真机实车验证\n目标配置: %@\n连接: %@\n密钥已配置: %@\n认证: %@\nRSSI: %@\n阈值: %ld / %ld dBm（近1秒/远5秒/样本4秒过期）\n自动化: %@\niBeacon: %@\n说明: 单会话一条命令；counter写前持久消费；匹配ACK不代表车辆执行，物理状态未知。\n",version,build,UIDevice.currentDevice.systemVersion,_link.targetConfigurationStatus,_link.status,_link.hasKey?@"是":@"否",_link.authenticated?@"是":@"否",_link.RSSI?:@"无",(long)_nearRSSI,(long)_farRSSI,_automationStatus,_beaconStatus];
+    return [NSString stringWithFormat:@"迪联管家 iOS %@ (%@)\niOS: %@\n目标: 宋 PLUS DM-i（未实车验证；无默认GATT）\n协议: strict Swift DK16/CRC/SHA256/AES-CMAC 与 Legacy/KA 手动会话串行；Legacy仅源码接入、待真机实车验证\n目标配置: %@\n连接: %@\n密钥已配置: %@\n认证: %@\nRSSI: %@\n阈值: %ld / %ld dBm（近1秒/远5秒/样本4秒过期）· 平滑 α=%.2f\n自动化: %@\niBeacon: %@\n说明: 单会话一条命令；counter写前持久消费；匹配ACK不代表车辆执行，物理状态未知。\n",version,build,UIDevice.currentDevice.systemVersion,_link.targetConfigurationStatus,_link.status,_link.hasKey?@"是":@"否",_link.authenticated?@"是":@"否",_link.RSSI?:@"无",(long)_nearRSSI,(long)_farRSSI,_rssiSmoothingAlpha,_automationStatus,_beaconStatus];
 }
 
 @end

@@ -23,6 +23,7 @@ struct DmMoreControlView: View {
     @State private var customCommands: [CustomHeadUnitCommand] = []
     @State private var newCommandName = ""
     @State private var newCommandText = ""
+    @State private var editingCommandID: UUID?
     @State private var resultText = ""
 
     struct CustomHeadUnitCommand: Identifiable, Codable, Equatable {
@@ -322,32 +323,78 @@ struct DmMoreControlView: View {
                                     Text(item.name).font(DmFont.body()).foregroundColor(DmColor.textPrimary)
                                     Text(item.command).font(DmFont.micro()).foregroundColor(DmColor.textTertiary)
                                 }
-                                Spacer()
-                                Button("执行") { send(item.command) }.font(DmFont.caption(.bold)).foregroundColor(DmColor.accentText)
-                                Button("删除") { customCommands.removeAll { $0.id == item.id }; saveCustomCommands() }
-                                    .font(DmFont.micro()).foregroundColor(DmColor.danger)
-                            }.frame(height: 48)
+                                Spacer(minLength: 8)
+                                Button("执行") { send(item.command) }
+                                    .font(DmFont.caption(.bold)).foregroundColor(DmColor.accentText)
+                                Menu {
+                                    Button("编辑") { beginEditing(item) }
+                                    Button("上移") { moveCustomCommand(item.id, by: -1) }
+                                    Button("下移") { moveCustomCommand(item.id, by: 1) }
+                                    Button("删除", role: .destructive) {
+                                        customCommands.removeAll { $0.id == item.id }
+                                        if editingCommandID == item.id { cancelCommandEditing() }
+                                        saveCustomCommands()
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(.system(size: 18)).foregroundColor(DmColor.textSecondary)
+                                }
+                                .accessibilityLabel("管理指令 \(item.name)")
+                            }.frame(minHeight: 48)
                         }
                     }
                 }
             }
             DmCardBox(padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("新建指令").font(DmFont.body()).foregroundColor(DmColor.textPrimary)
+                    Text(editingCommandID == nil ? "新建指令" : "编辑指令")
+                        .font(DmFont.body()).foregroundColor(DmColor.textPrimary)
                     TextField("名称，如：提前开空调", text: $newCommandName).textFieldStyle(.roundedBorder)
                     TextField("命令原文，如：打开天窗", text: $newCommandText).textFieldStyle(.roundedBorder)
-                    Button("保存指令") {
+                    Button(editingCommandID == nil ? "保存指令" : "保存修改") {
                         let name = newCommandName.trimmingCharacters(in: .whitespacesAndNewlines)
                         let cmd = newCommandText.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !name.isEmpty, !cmd.isEmpty else { resultText = "请填写名称和命令"; return }
-                        customCommands.append(.init(name: name, command: cmd))
+                        if let editingCommandID,
+                           let index = customCommands.firstIndex(where: { $0.id == editingCommandID }) {
+                            customCommands[index].name = name
+                            customCommands[index].command = cmd
+                            resultText = "已更新自定义指令"
+                        } else {
+                            customCommands.append(.init(name: name, command: cmd))
+                            resultText = "已保存自定义指令"
+                        }
                         saveCustomCommands()
-                        newCommandName = ""; newCommandText = ""
-                        resultText = "已保存自定义指令"
+                        cancelCommandEditing()
                     }.buttonStyle(DmPrimaryButtonStyle(height: 40))
+                    if editingCommandID != nil {
+                        Button("取消编辑") { cancelCommandEditing() }
+                            .buttonStyle(DmSecondaryButtonStyle(height: 38))
+                    }
                 }
             }
         }
+    }
+
+    private func beginEditing(_ item: CustomHeadUnitCommand) {
+        editingCommandID = item.id
+        newCommandName = item.name
+        newCommandText = item.command
+    }
+
+    private func cancelCommandEditing() {
+        editingCommandID = nil
+        newCommandName = ""
+        newCommandText = ""
+    }
+
+    private func moveCustomCommand(_ id: UUID, by offset: Int) {
+        guard let index = customCommands.firstIndex(where: { $0.id == id }) else { return }
+        let destination = index + offset
+        guard customCommands.indices.contains(destination) else { return }
+        let item = customCommands.remove(at: index)
+        customCommands.insert(item, at: destination)
+        saveCustomCommands()
     }
 
     private func refreshState() {

@@ -8,7 +8,6 @@ struct DmBleView: View {
     @ObservedObject var ble: BLEDiagnosticsManager
     @ObservedObject var mqtt: VehicleViewModel
     @ObservedObject var local: LocalVehicleModel
-    @AppStorage("dm.bleTotalSwitch") private var totalSwitch = false
     @State private var showCarKey = false
     @State private var showDiagnostics = false
     @State private var showTune = false
@@ -29,14 +28,17 @@ struct DmBleView: View {
                     Text("蓝牙钥匙").font(DmFont.h2(.bold)).foregroundColor(t.textPrimary)
                     Spacer()
                     Text("总开关").font(DmFont.caption()).foregroundColor(t.textTertiary)
-                    Toggle("", isOn: $totalSwitch).labelsHidden().tint(t.accent)
+                    Toggle("", isOn: Binding(
+                        get: { key.bleMasterEnabled },
+                        set: { key.setBleMasterEnabled($0) }))
+                        .labelsHidden().tint(t.accent)
                 }
                 .frame(height: 56).padding(.horizontal, 16)
 
                 ScrollView {
                     VStack(spacing: 10) {
                         statusCard
-                        if totalSwitch && !key.authenticated { locationWarning }
+                        if key.bleMasterEnabled && !key.authenticated { locationWarning }
                         signalCard
                         autoActionsCard
                         temporaryExitCard
@@ -64,7 +66,7 @@ struct DmBleView: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 DmChip(text: "限后台", fg: t.warning, bg: t.warningSoft)
-                DmChip(text: "● 手机静止")
+                DmChip(text: key.motionPowerSavingEnabled ? "静止省电开" : "静止省电关")
                 Spacer()
                 Text("控制模式").font(DmFont.micro()).foregroundColor(t.textTertiary)
                 DmChip(text: "仅云端", fg: t.textSecondary, bg: t.surfaceSunken)
@@ -90,8 +92,9 @@ struct DmBleView: View {
                 metricColumn("判定值", key.signalRSSI.map { "\($0) dBm" } ?? "-- dBm", color: t.textPrimary)
             }
 
-            Text(key.authenticated ? "钥匙 ✓ 授权 ✓ 解锁 ✓ 锁车 ✓ · 已采集"
-                 : "钥匙 ✓ 授权 ✓ 解锁 × 锁车 × · 未采集")
+            Text(!key.bleMasterEnabled ? "蓝牙钥匙总开关关闭 · 自动解锁/上锁与蓝牙直控已停用"
+                 : (key.authenticated ? "钥匙 ✓ 授权 ✓ 解锁 ✓ 锁车 ✓ · 已采集"
+                    : "钥匙 ✓ 授权 ✓ 解锁 × 锁车 × · 未采集"))
                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -145,25 +148,11 @@ struct DmBleView: View {
                 HStack {
                     Text("蓝牙信号波形").font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
                     Spacer()
-                    Text("采样 500 ms · 缓冲 10:00").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    Text("缓冲 10:00 · 最多 1200 点").font(DmFont.micro()).foregroundColor(t.textTertiary)
                     DmChip(text: "RSSI", fg: t.textSecondary, bg: t.surfaceSunken)
                 }
-                ZStack {
-                    RoundedRectangle(cornerRadius: DmRadius.md).fill(t.surfaceSunken)
-                    VStack(spacing: 0) {
-                        HStack(spacing: 4) {
-                            Text("进入 \(key.nearRSSI)").font(DmFont.micro(.bold)).foregroundColor(t.textPrimary)
-                                .padding(.horizontal, 4).background(t.warning)
-                            Rectangle().fill(t.warning).frame(height: 2)
-                        }
-                        Spacer()
-                        HStack(spacing: 4) {
-                            Text("离开 \(key.farRSSI)").font(DmFont.micro(.bold)).foregroundColor(t.textPrimary)
-                                .padding(.horizontal, 4).background(Color(hex: 0xbf4dff))
-                            Rectangle().fill(Color(hex: 0xbf4dff)).frame(height: 2)
-                        }
-                    }.padding(.vertical, 14)
-                }.frame(height: 150)
+                rssiWaveformChart
+                    .frame(height: 150)
                 HStack(spacing: 10) {
                     legend("采样", t.accent); legend("进入", Color(hex: 0xff8a2a))
                     legend("离开", Color(hex: 0xbf4dff))
@@ -176,8 +165,62 @@ struct DmBleView: View {
                     Spacer()
                     Text("进入 \(key.nearRSSI) dBm").font(DmFont.caption()).foregroundColor(t.textSecondary)
                 }
-                Text("可拖动滑条调整阈值").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                Text(key.rssiWaveform.samples.isEmpty
+                     ? "等待所选设备的广播或已认证连接 RSSI 样本。"
+                     : "采样来自所选设备的广播与已认证连接；无效 RSSI 不绘入曲线。")
+                    .font(DmFont.micro()).foregroundColor(t.textTertiary)
             }
+        }
+    }
+
+    private var rssiWaveformChart: some View {
+        let samples = key.rssiWaveform.samples
+        let near = key.nearRSSI
+        let far = key.farRSSI
+        let accent = t.accent
+        let nearColor = Color(hex: 0xff8a2a)
+        let farColor = Color(hex: 0xbf4dff)
+        let background = t.surfaceSunken
+        return ZStack {
+            RoundedRectangle(cornerRadius: DmRadius.md).fill(background)
+            Canvas { context, size in
+                let topValue = -20.0
+                let bottomValue = -110.0
+                func yPosition(_ rssi: Double) -> CGFloat {
+                    let clamped = min(topValue, max(bottomValue, rssi))
+                    return size.height * CGFloat((topValue - clamped) / (topValue - bottomValue))
+                }
+                for (value, color) in [(near, nearColor), (far, farColor)] {
+                    var line = Path()
+                    let y = yPosition(Double(value))
+                    line.move(to: CGPoint(x: 0, y: y))
+                    line.addLine(to: CGPoint(x: size.width, y: y))
+                    context.stroke(line, with: .color(color.opacity(0.85)), lineWidth: 1)
+                }
+                guard let last = samples.last else { return }
+                let startTime = last.time - BleRSSIWaveform.maximumAge
+                let span = max(1.0, BleRSSIWaveform.maximumAge)
+                func xPosition(_ time: Double) -> CGFloat {
+                    CGFloat(min(1.0, max(0.0, (time - startTime) / span))) * size.width
+                }
+                if samples.count == 1, let only = samples.first {
+                    let point = CGPoint(x: xPosition(only.time), y: yPosition(Double(only.rssi)))
+                    context.fill(Path(ellipseIn: CGRect(x: point.x - 2, y: point.y - 2,
+                                                        width: 4, height: 4)),
+                                 with: .color(accent))
+                } else {
+                    var path = Path()
+                    for (index, sample) in samples.enumerated() {
+                        let point = CGPoint(x: xPosition(sample.time),
+                                            y: yPosition(Double(sample.rssi)))
+                        if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                    }
+                    context.stroke(path, with: .color(accent),
+                                   style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 10)
         }
     }
     private func legend(_ title: String, _ color: Color) -> some View {
@@ -211,6 +254,19 @@ struct DmBleView: View {
                         set: { key.setAutomation(unlock: key.automaticUnlock, lock: $0) }))
                         .labelsHidden().tint(t.accent)
                 }.frame(minHeight: 56).padding(.horizontal, 14)
+                Divider().overlay(t.divider).padding(.leading, 50)
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("手机静止省电", isOn: Binding(
+                        get: { key.motionPowerSavingEnabled },
+                        set: { key.setMotionPowerSavingEnabled($0) }))
+                        .font(DmFont.body()).tint(t.accent)
+                    Text(key.motionPowerStatus)
+                        .font(DmFont.micro()).foregroundColor(t.textSecondary)
+                    Text("静止 2 分钟后每 2 秒采样；静止 10 分钟且自动化关闭时暂停 RSSI 采样。运动立即恢复，已认证 BLE 直连保持。")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
             }
         }
     }

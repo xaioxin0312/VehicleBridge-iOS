@@ -17,4 +17,5 @@
 <key>NSBluetoothAlwaysUsageDescription</key><string>由您点击发起前台扫描，并对手动选择的设备进行只读 GATT 识别。配置与所选设备绑定后，认证和单次门锁指令由您显式发起；后台仅保留已认证会话接收状态通知，不主动连接、扫描或发送指令。当前未验证参数保持锁定。高级诊断仅导出只读结构。</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>仅在您主动配置真实 iBeacon 时，用于前台匹配其 UUID、major、minor 并显示附加条件；不据定位单独控制车辆。</string>
 <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>仅在您主动配置真实 iBeacon 时请求始终定位，以接收区域与新鲜测距作为附加条件。钥匙流程仍限前台，不通过离开区域或断连推断上锁。</string>
+<key>NSMotionUsageDescription</key><string>仅在您主动开启蓝牙静止省电时识别静止与运动：静止 2 分钟降低 RSSI 采样频率，静止 10 分钟且自动化关闭时暂停 RSSI 采样；运动时立即恢复。不会因此断开已认证车辆连接。</string>
 </dict></plist>

@@ -92,13 +92,14 @@ resources = phase_paths("PBXResourcesBuildPhase")
 assert (SOURCE / "KeyThirdPartyNotices.txt").resolve() in {path for _, path in resources}
 frameworks = phase_paths("PBXFrameworksBuildPhase")
 framework_names = {Path(field(files[file_id], "path")).name for file_id, _ in frameworks}
-assert {"Foundation.framework", "UIKit.framework", "CoreBluetooth.framework", "Security.framework", "CoreLocation.framework", "UserNotifications.framework", "Network.framework"} <= framework_names
+assert {"Foundation.framework", "UIKit.framework", "CoreBluetooth.framework", "Security.framework", "CoreLocation.framework", "UserNotifications.framework", "Network.framework", "CoreMotion.framework"} <= framework_names
 
 info = plistlib.loads((SOURCE / "Info.plist").read_bytes())
 assert info["CFBundlePackageType"] == "APPL"
 assert info.get("NSBluetoothAlwaysUsageDescription", "").strip()
 assert info.get("NSLocationWhenInUseUsageDescription", "").strip()
-assert "bluetooth-central" not in info.get("UIBackgroundModes", []), "Current manual-key workflow is foreground-only"
+assert info.get("NSMotionUsageDescription", "").strip()
+assert "bluetooth-central" in info.get("UIBackgroundModes", []), "Authenticated idle BLE notification link supports background delivery"
 assert clean.count('SWIFT_OBJC_BRIDGING_HEADER = "VehicleBridge/VehicleBridge-Bridging-Header.h"') == 2
 assert clean.count("CLANG_ENABLE_OBJC_ARC = YES") == 4
 assert clean.count("GCC_C_LANGUAGE_STANDARD = c11") == 4

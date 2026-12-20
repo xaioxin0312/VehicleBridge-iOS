@@ -268,6 +268,27 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
         let plain = try OfficialCloudCrypto.decrypt(body["encryData"]!.scalarString!, base64Key: session.encryToken!)
         return try OfficialCloudWireAdapter.parseObject(Data(plain.utf8))
     }
+    private static func verifyHevMileageBounds(session: OfficialAuthorizationSession) async throws {
+        var mileageSession = session
+        mileageSession.cloudPassWord = nil
+        let cases: [(String, String, Double?)] = [
+            ("below", "{\"time\":1700000003,\"totalMileage\":1000,\"hevMileage\":900}", 900),
+            ("equal", "{\"time\":1700000003,\"totalMileage\":1000,\"hevMileage\":1000}", 1000),
+            ("above", "{\"time\":1700000003,\"totalMileage\":1000,\"hevMileage\":1001}", 0),
+            ("missing-total", "{\"time\":1700000003,\"hevMileage\":1001}", 1001)
+        ]
+        for (name, payload, expected) in cases {
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"hev-\(name)\"}"),
+                .encrypted(payload)
+            ], session: mileageSession)
+            let client = authorizer(transport, SessionBox(mileageSession))
+            let report = try await client.fetchVehicleStatus(authorizationID: mileageSession.id, maximumPolls: 1)
+            try expect(report.hybridMileageKm == expected,
+                       "Android HEV mileage bound: \(name), got \(String(describing: report.hybridMileageKm))")
+        }
+    }
+
     static func main() async throws {
         let session = try fixture(), association = session.vehicleAssociation!
         let trigger: MockTransport.Reply = .json("{\"code\":\"0\",\"requestSerial\":\"real-serial\"}")
@@ -572,6 +593,8 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
                        "normalized values override legacy zero aliases")
             pass("Android normalized fields take precedence over legacy zero aliases")
         }
+        try await verifyHevMileageBounds(session: session)
+        pass("Android HEV mileage is bounded by total mileage when available")
         do {
             var realSession = session
             realSession.cloudPassWord = nil

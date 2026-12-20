@@ -186,6 +186,12 @@ struct DmSceneEditView: View {
                                 .keyboardType(.numberPad).textFieldStyle(.roundedBorder)
                             Text("间隔 <300 秒 = 条件重新满足才再执行；≥300 秒 = 每到间隔重复；999 = 只执行一次。")
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            Text("车机原始字段 runDelayTime")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            TextField("原始整数值", value: $scene.runDelayTime, format: .number)
+                                .keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder)
+                            Text("按 Android Long 原值同步；单位和触发语义未确认，不自动换算。")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }
                     }
                     DmCardBox(padding: 14) {
@@ -264,7 +270,7 @@ struct DmSceneEditView: View {
                 }
             }
             .disabled(AndroidSceneTaskType(rawValue: condition.taskType)?.equalityOnly == true)
-            TextField("期望值", value: Binding(
+            TextField("期望值（数字）", value: Binding(
                 get: { condition.expect },
                 set: { value in
                     guard scene.conditions.indices.contains(index) else { return }
@@ -273,6 +279,51 @@ struct DmSceneEditView: View {
                 }
             ), format: .number)
             .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+            TextField("文本值：晴 / 粤B12345 / com.example.app", text: Binding(
+                get: { condition.expectText ?? "" },
+                set: { value in
+                    guard scene.conditions.indices.contains(index) else { return }
+                    scene.conditions[index].expectText = value.isEmpty ? nil : value
+                    store.save()
+                }
+            ))
+            .textFieldStyle(.roundedBorder)
+            if condition.taskType == AndroidSceneTaskType.position.rawValue {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(condition.latitude == nil || condition.longitude == nil ? "位置坐标尚未设置" : "位置条件（十进制度）")
+                        .font(DmFont.micro()).foregroundColor(t.textSecondary)
+                    HStack(spacing: 8) {
+                        TextField("纬度 −90…90", value: Binding(
+                            get: { condition.latitude ?? 0 },
+                            set: { value in
+                                guard scene.conditions.indices.contains(index), value.isFinite,
+                                      (-90.0 ... 90.0).contains(value) else { return }
+                                scene.conditions[index].latitude = value
+                                store.save()
+                            }
+                        ), format: .number)
+                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                        TextField("经度 −180…180", value: Binding(
+                            get: { condition.longitude ?? 0 },
+                            set: { value in
+                                guard scene.conditions.indices.contains(index), value.isFinite,
+                                      (-180.0 ... 180.0).contains(value) else { return }
+                                scene.conditions[index].longitude = value
+                                store.save()
+                            }
+                        ), format: .number)
+                        .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    }
+                    Button("清除经纬度") {
+                        guard scene.conditions.indices.contains(index) else { return }
+                        scene.conditions[index].latitude = nil
+                        scene.conditions[index].longitude = nil
+                        store.save()
+                    }.font(DmFont.micro()).foregroundColor(t.textSecondary)
+                }
+            }
+            Text("时间填 HHmm，日期填 MMDD；文本条件使用上方文本值。")
+                .font(DmFont.micro()).foregroundColor(t.textTertiary)
             Button("删除条件") {
                 guard scene.conditions.indices.contains(index) else { return }
                 scene.conditions.remove(at: index)

@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import Network
+import Security
 
 /// MQTT 3.1.1 snapshot transport. Every callback/deadline belongs to one connection
 /// generation. Connection, SUBACK, PINGRESP and outbound PUBACK timers are independent.
@@ -28,12 +29,17 @@ final class MQTTClient: NSObject, ObservableObject {
         let username: String
         let password: String
         let clientId: String
-        init(address: String, topics: [String], username: String, password: String, clientId: String) {
+        let tlsCertificates: [Data]
+        init(address: String, topics: [String], username: String, password: String, clientId: String,
+             tlsCertificates: [Data] = []) {
             self.address = address; self.topics = topics; self.username = username; self.password = password; self.clientId = clientId
+            self.tlsCertificates = tlsCertificates
         }
         // Preserve the manual legacy single-filter entry point.
-        init(address: String, topic: String, username: String, password: String, clientId: String) {
-            self.init(address: address, topics: [topic], username: username, password: password, clientId: clientId)
+        init(address: String, topic: String, username: String, password: String, clientId: String,
+             tlsCertificates: [Data] = []) {
+            self.init(address: address, topics: [topic], username: username, password: password, clientId: clientId,
+                      tlsCertificates: tlsCertificates)
         }
     }
     private struct Endpoint { let url: URL; let configuration: Configuration }
@@ -151,7 +157,15 @@ final class MQTTClient: NSObject, ObservableObject {
         guard let e = endpoint, let hostString = e.url.host,
               let portValue = UInt16(exactly: e.url.port ?? 8883), portValue != 0,
               let port = NWEndpoint.Port(rawValue: portValue) else { fail("mqtts 主机或端口无效"); return }
-        let parameters = NWParameters(tls: NWProtocolTLS.Options(), tcp: NWProtocolTCP.Options())
+        let tlsOptions = NWProtocolTLS.Options()
+        let anchors = e.configuration.tlsCertificates
+        if !anchors.isEmpty {
+            sec_protocol_options_set_verify_block(tlsOptions.securityProtocolOptions, { _, secTrust, complete in
+                let trust = sec_trust_copy_ref(secTrust).takeRetainedValue()
+                complete(MQTLCertificate.evaluate(trust: trust, anchorsDER: anchors))
+            }, DispatchQueue.global(qos: .userInitiated))
+        }
+        let parameters = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
         let c = NWConnection(host: NWEndpoint.Host(hostString), port: port, using: parameters)
         let identity = generation
         tcp = c
@@ -301,6 +315,25 @@ final class MQTTClient: NSObject, ObservableObject {
 }
 
 extension MQTTClient: URLSessionWebSocketDelegate {
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if self.session !== session {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        let anchors = endpoint?.configuration.tlsCertificates ?? []
+        guard !anchors.isEmpty else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              MQTLCertificate.evaluate(trust: trust, anchorsDER: anchors) else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol negotiatedProtocol: String?) {
         guard self.session === session, self.webSocket === webSocketTask else { return }
         let identity = generation

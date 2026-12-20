@@ -111,11 +111,13 @@ final class VehicleKeyModel: ObservableObject {
     @Published private(set) var temporaryExitStatus = "临时下车未启用"
     @Published private(set) var stagedOfficialMaterial: BleCredentialSet?
     @Published private(set) var officialBinding: OfficialCloudPeripheralBinding?
+    @Published private(set) var rssiWaveform = BleRSSIWaveform()
     /// Persists association metadata separately; it never authorizes a BLE write.
     var onOfficialBinding: ((OfficialCloudPeripheralBinding) -> Void)?
     private let journal = VehicleCommandJournal()
     private var liveReservation: VehicleCommandJournal.Reservation?
     private let coordinator = SKCoordinator()
+    private let cloudAuthorizer = OfficialCloudAuthorizer(transport: OfficialURLSessionTransport(session: .shared))
     private let diagnostics: BLEDiagnosticsManager
     private var diagnosticSubscription: AnyCancellable?
     private var credentialFamily: String? { coordinator.link.credentialFamily }
@@ -125,6 +127,12 @@ final class VehicleKeyModel: ObservableObject {
     private let temporaryExitStartKey = "vehiclebridge.key.temporaryExitStartedAt"
     private let temporaryExitEndKey = "vehiclebridge.key.temporaryExitEndsAt"
     private let temporaryExitLockKey = "vehiclebridge.key.temporaryExitLockPreference"
+    private let bleMasterKey = "dm.bleTotalSwitch"
+    private let officialBindingStorageKey = "vehiclebridge.officialBleBinding.v1"
+    private var officialSessionSubscription: AnyCancellable?
+    private var lastWaveformPeer: String?
+    private var lastRSSIObservationGeneration: UInt = 0
+    private var wasAuthenticatedForWaveform = false
 
     init(diagnostics: BLEDiagnosticsManager) {
         self.diagnostics = diagnostics
@@ -182,10 +190,21 @@ final class VehicleKeyModel: ObservableObject {
         coordinator.onChange = { [weak self] in
             Task { @MainActor in self?.refresh() }
         }
+        coordinator.onAutomaticResult = { [weak self] command, confirmed in
+            Task { @MainActor in
+                BleFeedback.play(confirmed: confirmed)
+                self?.verifyCloudLock(command: command, confirmed: confirmed)
+            }
+        }
         diagnosticSubscription = diagnostics.objectWillChange.sink { [weak self] _ in
             // @Published sends before mutation; publish the barrier after it commits.
             DispatchQueue.main.async { [weak self] in self?.objectWillChange.send() }
         }
+        restoreAutomationPreferences()
+        restoreOfficialBinding()
+        officialSessionSubscription = NotificationCenter.default.publisher(for: .officialCloudSessionDidChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.reconcileStagedOfficialMaterial() }
         refresh()
     }
 
@@ -199,14 +218,16 @@ final class VehicleKeyModel: ObservableObject {
     var scanning: Bool { coordinator.link.scanning || coordinator.link.scanRequested }
     var hasOutstandingOperations: Bool { coordinator.link.hasOutstandingOperations }
     var blockedByDiagnostics: Bool { diagnosticsPageOpen || diagnostics.hasOutstandingOperations }
-    var canScan: Bool { !hasOutstandingOperations && !blockedByDiagnostics }
+    var bleMasterEnabled: Bool { UserDefaults.standard.bool(forKey: bleMasterKey) }
+    var canScan: Bool { bleMasterEnabled && !hasOutstandingOperations && !blockedByDiagnostics }
     var canInspect: Bool { selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics }
     var canImport: Bool { selectedDevice != nil && !busy && !hasOutstandingOperations && !blockedByDiagnostics }
     var canAuthenticate: Bool {
-        credentialFamily == "dk" && protocolSendEnabled && journal.ready && targetConfigurationComplete
+        bleMasterEnabled && credentialFamily == "dk" && protocolSendEnabled && journal.ready && targetConfigurationComplete
             && bindingMatchesSelection && selectedDevice != nil && !hasOutstandingOperations && !blockedByDiagnostics
     }
     var canControl: Bool {
+        guard bleMasterEnabled else { return false }
         if credentialFamily == "legacy" {
             return protocolSendEnabled && journal.legacyReady && authenticated && !busy && !blockedByDiagnostics
         }
@@ -217,11 +238,13 @@ final class VehicleKeyModel: ObservableObject {
     }
     var canBindOfficialDK: Bool {
         canImport && stagedOfficialMaterial?.family == .dk && stagedOfficialMaterial?.hasUsableMaterial == true
+            && stagedOfficialMaterial.map(stagedMaterialMatchesCurrentSession) == true
     }
     var canBindOfficialLegacy: Bool {
         canImport && stagedOfficialMaterial?.family == .legacy
             && stagedOfficialMaterial?.hasUsableMaterial == true
             && legacyUID(from: stagedOfficialMaterial) != nil
+            && stagedOfficialMaterial.map(stagedMaterialMatchesCurrentSession) == true
     }
     private func legacyUID(from material: BleCredentialSet?) -> String? {
         guard let material, material.family == .legacy else { return nil }
@@ -230,7 +253,7 @@ final class VehicleKeyModel: ObservableObject {
         return digits.count == 11 && digits.first == "1" ? digits : nil
     }
     var canAuthenticateLegacy: Bool {
-        protocolSendEnabled && credentialFamily == "legacy"
+        bleMasterEnabled && protocolSendEnabled && credentialFamily == "legacy"
             && targetConfigurationComplete && bindingMatchesSelection && selectedDevice != nil
             && !hasOutstandingOperations && !blockedByDiagnostics
     }
@@ -241,13 +264,16 @@ final class VehicleKeyModel: ObservableObject {
     var targetConfigurationComplete: Bool { coordinator.link.targetConfigurationComplete }
     var targetConfigurationStatus: String { coordinator.link.targetConfigurationStatus }
     var automationSendEnabled: Bool { coordinator.automationSendEnabled }
-    var automaticUnlock: Bool { coordinator.autoUnlock }
-    var automaticLock: Bool { temporaryDepartureSuppressed ? preferredAutomaticLock : coordinator.autoLock }
+    var automaticUnlock: Bool { bleMasterEnabled && coordinator.autoUnlock }
+    var automaticLock: Bool { bleMasterEnabled && (temporaryDepartureSuppressed ? preferredAutomaticLock : coordinator.autoLock) }
     var nearRSSI: Int { coordinator.nearRSSI }
     var farRSSI: Int { coordinator.farRSSI }
+    var rssiSmoothingAlpha: Double { coordinator.rssiSmoothingAlpha }
     var automationStatus: String { coordinator.automationStatus }
     var beaconRequired: Bool { coordinator.beaconRequired }
     var beaconStatus: String { coordinator.beaconStatus }
+    var motionPowerSavingEnabled: Bool { coordinator.motionPowerSavingEnabled }
+    var motionPowerStatus: String { coordinator.motionPowerStatus }
     var signalRSSI: Int? {
         guard let number = coordinator.link.signalRSSI?.intValue, (-127 ... -1).contains(number) else { return nil }
         return number
@@ -309,9 +335,13 @@ final class VehicleKeyModel: ObservableObject {
         temporaryExitRemainingSeconds = max(1, Int(ceil(endsAt.timeIntervalSinceNow)))
         temporaryExitStatus = "临时离车抑制中，剩余 \(countdownText(temporaryExitRemainingSeconds))"
         if !wasSuppressed {
-            preferredAutomaticLock = coordinator.autoLock
+            preferredAutomaticLock = bleMasterEnabled
+                ? coordinator.autoLock
+                : DmAndroidSettingsStore.shared.bleAutomation.lockOnLeave
             UserDefaults.standard.set(preferredAutomaticLock, forKey: temporaryExitLockKey)
-            try? coordinator.setAutomation(unlock: coordinator.autoUnlock, lock: false)
+            if bleMasterEnabled {
+                try? coordinator.setAutomation(unlock: coordinator.autoUnlock, lock: false)
+            }
         }
         if temporaryExitTimer == nil {
             temporaryExitTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
@@ -335,8 +365,12 @@ final class VehicleKeyModel: ObservableObject {
         UserDefaults.standard.removeObject(forKey: temporaryExitLockKey)
         temporaryExitStatus = expired ? "临时下车时长已结束" : "临时下车已提前结束"
         if wasSuppressed {
-            try? coordinator.setAutomation(unlock: coordinator.autoUnlock, lock: preferredAutomaticLock)
-            preferredAutomaticLock = coordinator.autoLock
+            if bleMasterEnabled {
+                try? coordinator.setAutomation(unlock: coordinator.autoUnlock, lock: preferredAutomaticLock)
+            }
+            preferredAutomaticLock = bleMasterEnabled
+                ? coordinator.autoLock
+                : DmAndroidSettingsStore.shared.bleAutomation.lockOnLeave
         }
     }
 
@@ -354,6 +388,29 @@ final class VehicleKeyModel: ObservableObject {
         devices = coordinator.link.devices.compactMap { VehicleKeyDevice($0 as NSDictionary) }
         journal.select(peerIdentifier: selectedIdentifier)
         if !temporaryDepartureSuppressed { preferredAutomaticLock = coordinator.autoLock }
+        updateRSSIWaveform()
+    }
+
+    private func updateRSSIWaveform() {
+        let peer = selectedIdentifier
+        if peer != lastWaveformPeer {
+            lastWaveformPeer = peer
+            rssiWaveform.clear()
+            lastRSSIObservationGeneration = coordinator.rssiObservationGeneration
+        } else {
+            let generation = coordinator.rssiObservationGeneration
+            if generation != lastRSSIObservationGeneration {
+                lastRSSIObservationGeneration = generation
+                rssiWaveform.append(time: coordinator.lastObservedRSSIAt,
+                                    rssi: Int(coordinator.lastObservedRSSI))
+            }
+        }
+        let authenticated = coordinator.link.authenticated
+        if wasAuthenticatedForWaveform && !authenticated {
+            rssiWaveform.clear()
+            lastRSSIObservationGeneration = coordinator.rssiObservationGeneration
+        }
+        wasAuthenticatedForWaveform = authenticated
     }
 
     private func permitNewOperation() -> Bool {
@@ -370,6 +427,7 @@ final class VehicleKeyModel: ObservableObject {
     }
 
     func startScan() {
+        guard bleMasterEnabled else { message = "请先打开蓝牙钥匙总开关"; return }
         guard permitNewOperation(), canScan else { return }
         coordinator.link.startScan()
         refresh()
@@ -457,11 +515,61 @@ final class VehicleKeyModel: ObservableObject {
     /// Cloud refresh only stages material. Existing binding, counters and pending
     /// transactions are retained until a separate, explicit user action.
     func stageOfficialMaterial(_ material: BleCredentialSet?, authorizationID: UUID?) {
-        guard let material, material.authorizationID == authorizationID else {
+        guard let material, material.authorizationID == authorizationID,
+              stagedMaterialMatchesCurrentSession(material) else {
             stagedOfficialMaterial = nil
             return
         }
         stagedOfficialMaterial = material
+    }
+
+    private func stagedMaterialMatchesCurrentSession(_ material: BleCredentialSet) -> Bool {
+        guard let snapshot = try? OfficialCloudSessionStore.production.snapshot(),
+              let session = snapshot.session, session.id == material.authorizationID,
+              let association = session.vehicleAssociation else { return false }
+        return association == material.association
+    }
+
+    private func reconcileStagedOfficialMaterial() {
+        guard let material = stagedOfficialMaterial,
+              !stagedMaterialMatchesCurrentSession(material) else { return }
+        stagedOfficialMaterial = nil
+        message = "云会话或车辆已切换，旧蓝牙材料已清除；请重新获取当前车辆材料。"
+        refresh()
+    }
+
+    private func restoreAutomationPreferences() {
+        let config = DmAndroidSettingsStore.shared.bleAutomation
+        preferredAutomaticLock = config.lockOnLeave
+        guard bleMasterEnabled else {
+            try? coordinator.setAutomation(unlock: false, lock: false)
+            return
+        }
+        do {
+            try coordinator.setAutomation(unlock: config.unlockOnApproach,
+                                          lock: temporaryDepartureSuppressed ? false : config.lockOnLeave)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func restoreOfficialBinding() {
+        guard let data = UserDefaults.standard.data(forKey: officialBindingStorageKey),
+              data.count <= 16_384,
+              let binding = try? JSONDecoder().decode(OfficialCloudPeripheralBinding.self, from: data) else {
+            UserDefaults.standard.removeObject(forKey: officialBindingStorageKey)
+            officialBinding = nil
+            return
+        }
+        officialBinding = binding
+    }
+
+    private func persistOfficialBinding(_ binding: OfficialCloudPeripheralBinding?) {
+        guard let binding, let data = try? JSONEncoder().encode(binding), data.count <= 16_384 else {
+            UserDefaults.standard.removeObject(forKey: officialBindingStorageKey)
+            return
+        }
+        UserDefaults.standard.set(data, forKey: officialBindingStorageKey)
     }
 
     func bindStagedOfficialDK(keyNumber: String) {
@@ -477,6 +585,7 @@ final class VehicleKeyModel: ObservableObject {
             liveReservation = nil
             lastResult = nil
             officialBinding = prepared.binding
+            persistOfficialBinding(prepared.binding)
             onOfficialBinding?(prepared.binding)
             message = "官方 DK 已绑定所选本机设备；历史 counter 与未知结果记录保留。请配置已匹配的 GATT，再显式认证。"
         } catch {
@@ -511,7 +620,10 @@ final class VehicleKeyModel: ObservableObject {
             officialBinding = OfficialCloudPeripheralBinding(
                 material: material, peripheralIdentifier: UUID(uuidString: identifier)!,
                 boundAtMilliseconds: Int64(Date().timeIntervalSince1970 * 1000))
-            if let binding = officialBinding { onOfficialBinding?(binding) }
+            if let binding = officialBinding {
+                persistOfficialBinding(binding)
+                onOfficialBinding?(binding)
+            }
             message = "Legacy 凭据已绑定所选本机设备；请在钥匙页生成或导入匹配的 Legacy 目标配置，再显式认证。"
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? "Legacy 材料绑定失败；认证保持不变。"
@@ -555,12 +667,14 @@ final class VehicleKeyModel: ObservableObject {
         coordinator.invalidateVerification()
         coordinator.link.removeKey()
         officialBinding = nil
+        persistOfficialBinding(nil)
         lastResult = nil
         message = "已请求移除本应用的绑定钥匙；请查看连接状态中的结果。"
         refresh()
     }
 
     func connect() {
+        guard bleMasterEnabled else { message = "请先打开蓝牙钥匙总开关"; return }
         guard permitNewOperation(), canAuthenticate || canAuthenticateLegacy else { return }
         coordinator.invalidateVerification()
         lastResult = nil
@@ -577,13 +691,19 @@ final class VehicleKeyModel: ObservableObject {
 
     func stopForBackground() {
         // The BLE core retains only an already-authenticated idle link for
-        // background notifications. Revoke preview proof in all cases, but do
-        // not tear down that retained link.
+        // background notifications. Revoke preview proof in all cases; the
+        // user preference controls whether that idle link is retained.
         coordinator.invalidateVerification()
+        rssiWaveform.clear()
+        lastRSSIObservationGeneration = coordinator.rssiObservationGeneration
+        if !DmAndroidSettingsStore.shared.keepAliveEnabled {
+            coordinator.link.disconnect()
+        }
         refresh()
     }
 
     func perform(_ command: VehicleKeyCommand) {
+        guard bleMasterEnabled else { message = "请先打开蓝牙钥匙总开关"; return }
         guard permitNewOperation(), canControl else { return }
         message = "等待车辆协议确认；写入完成本身不代表执行成功。"
         let commandPeer = selectedIdentifier
@@ -592,24 +712,87 @@ final class VehicleKeyModel: ObservableObject {
                 guard let self, self.selectedIdentifier == commandPeer else { return }
                 self.lastResult = VehicleKeyResult(command: command.title, confirmed: confirmed, message: text, receivedAt: Date())
                 self.message = confirmed ? "已收到匹配的协议正回包，请现场核实车辆实际动作。" : "本次指令结果未确认；不会自动重发，请现场核实。"
+                BleFeedback.play(confirmed: confirmed)
+                self.verifyCloudLock(command: command.rawValue, confirmed: confirmed)
                 self.refresh()
             }
         }
         refresh()
     }
 
+    private func verifyCloudLock(command: UInt8, confirmed: Bool) {
+        guard confirmed, command == VehicleKeyCommand.lock.rawValue else { return }
+        guard let snapshot = try? OfficialCloudSessionStore.production.snapshot(),
+              let session = snapshot.session else {
+            message = "锁车已收到协议回包；当前无云端会话，未做云端复核，请现场确认。"
+            return
+        }
+        let authorizationID = session.id
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let telemetry = try await self.cloudAuthorizer.fetchVehicleStatus(
+                    authorizationID: authorizationID, maximumPolls: 3)
+                guard let current = try? OfficialCloudSessionStore.production.snapshot(),
+                      current.session?.id == authorizationID else { return }
+                switch telemetry.locked {
+                case .some(true):
+                    self.message = "锁车已收到协议回包；云端复核显示已锁。云端结果仍不等同于现场车辆状态。"
+                case .some(false):
+                    self.message = "锁车已收到协议回包，但云端复核仍显示未锁；请现场确认车辆状态。"
+                case .none:
+                    self.message = "锁车已收到协议回包；云端复核未返回锁态，请现场确认。"
+                }
+            } catch {
+                guard let current = try? OfficialCloudSessionStore.production.snapshot(),
+                      current.session?.id == authorizationID else { return }
+                self.message = "锁车已收到协议回包；云端复核失败，请现场确认。"
+            }
+            self.refresh()
+        }
+    }
+
     func setAutomation(unlock: Bool, lock: Bool) {
         let increasesUnlock = unlock && !automaticUnlock
         let increasesEffectiveLock = lock && !automaticLock && !temporaryDepartureSuppressed
-        if (increasesUnlock || increasesEffectiveLock) && !permitNewOperation() { return }
+        if increasesUnlock || increasesEffectiveLock {
+            guard bleMasterEnabled else { message = "请先打开蓝牙钥匙总开关"; return }
+            if !permitNewOperation() { return }
+        }
         preferredAutomaticLock = lock
         if temporaryDepartureSuppressed {
             UserDefaults.standard.set(lock, forKey: temporaryExitLockKey)
         }
         do {
             try coordinator.setAutomation(unlock: unlock, lock: temporaryDepartureSuppressed ? false : lock)
+            var config = DmAndroidSettingsStore.shared.bleAutomation
+            config.unlockOnApproach = unlock
+            config.lockOnLeave = lock
+            DmAndroidSettingsStore.shared.bleAutomation = config
             message = ""
         } catch { message = error.localizedDescription }
+        refresh()
+    }
+
+    func setMotionPowerSavingEnabled(_ enabled: Bool) {
+        coordinator.setMotionPowerSavingEnabled(enabled)
+        refresh()
+    }
+
+    func setBleMasterEnabled(_ enabled: Bool) {
+        if bleMasterEnabled == enabled { return }
+        UserDefaults.standard.set(enabled, forKey: bleMasterKey)
+        if enabled {
+            restoreAutomationPreferences()
+            message = "蓝牙钥匙总开关已开启；自动解锁/上锁与蓝牙直控可用"
+        } else {
+            coordinator.link.stopScan()
+            coordinator.invalidateVerification()
+            coordinator.link.disconnect()
+            rssiWaveform.clear()
+            lastRSSIObservationGeneration = coordinator.rssiObservationGeneration
+            message = "蓝牙钥匙总开关已关闭；自动解锁/上锁与蓝牙直控已停用"
+        }
         refresh()
     }
 
@@ -666,6 +849,15 @@ final class VehicleKeyModel: ObservableObject {
             try coordinator.setThresholds(near: near, far: far)
             clearAutomaticLockPreference()
             message = "阈值已保存；预览已关闭，自动发送保持关闭。"
+        } catch { message = error.localizedDescription }
+        refresh()
+    }
+
+    func setRSSISmoothingAlpha(_ alpha: Double) {
+        guard !blockedByDiagnostics else { message = "诊断操作进行中，暂不能修改 RSSI 平滑系数。"; return }
+        do {
+            try coordinator.setRSSISmoothingAlpha(alpha)
+            message = "RSSI 平滑系数已保存。"
         } catch { message = error.localizedDescription }
         refresh()
     }

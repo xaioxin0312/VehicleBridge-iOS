@@ -17,7 +17,7 @@ struct DmNoticeAppsView: View {
                 Button("清空") { settings.notificationApps.removeAll() }
                     .font(.system(size: 13)).foregroundColor(t.accentText).padding(.horizontal, 10)
             }
-            TextField("搜索应用名或包名", text: $search)
+            TextField("搜索应用名", text: $search)
                 .font(DmFont.caption()).foregroundColor(t.textPrimary)
                 .padding(.horizontal, 12).frame(height: 42)
                 .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
@@ -29,7 +29,7 @@ struct DmNoticeAppsView: View {
                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
                 }.font(.system(size: 12)).foregroundColor(t.accentText)
             }.padding(.horizontal, 16).padding(.top, 10)
-            Text("iOS 不向第三方应用开放通知内容读取。这里保存允许转发的应用配置并请求系统通知权限；实际通知转发需系统或键盘扩展配合。")
+            Text("这里仅保存应用选择偏好。本应用的通知权限只用于自身消息；当前版本没有跨应用通知读取或转发入口，键盘扩展也不具备此能力。")
                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                 .padding(.horizontal, 16).padding(.top, 8)
             ScrollView {
@@ -62,13 +62,17 @@ struct DmBleTuneView: View {
     @ObservedObject var key: VehicleKeyModel
     @State private var nearThreshold = -70.0
     @State private var farThreshold = -82.0
+    @State private var smoothingAlpha = 0.2
     @State private var unsaved = false
+    @State private var smoothingUnsaved = false
     @State private var result = ""
+    @AppStorage("vehiclebridge.ble.feedbackSound") private var feedbackSound = true
+    @AppStorage("vehiclebridge.ble.feedbackHaptic") private var feedbackHaptic = true
 
     var body: some View {
         VStack(spacing: 0) {
             DmTopBar(title: "蓝牙设置", titleFont: DmFont.h2(.bold), onBack: { dismiss() }) {
-                if unsaved { Text("• 未保存").font(DmFont.micro()).foregroundColor(t.warning) }
+                if unsaved || smoothingUnsaved { Text("• 未保存").font(DmFont.micro()).foregroundColor(t.warning) }
             }
             ScrollView {
                 VStack(spacing: 12) {
@@ -78,6 +82,22 @@ struct DmBleTuneView: View {
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                             sliderRow("走近阈值（进入）", value: $nearThreshold, range: -110 ... -20)
                             sliderRow("离开阈值（退出）", value: $farThreshold, range: -110 ... -20)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("RSSI 指数平滑系数 α").font(DmFont.caption()).foregroundColor(t.textSecondary)
+                                    Spacer()
+                                    Text(String(format: "%.2f", smoothingAlpha)).font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
+                                }
+                                Slider(value: Binding(get: { smoothingAlpha }, set: { smoothingAlpha = $0; smoothingUnsaved = true }),
+                                       in: 0.05 ... 1.0, step: 0.05).tint(t.accent)
+                                Text("Android 默认 0.20。系数较小更平滑但响应更慢；保存后重新累计靠近/离开持续时间。")
+                                    .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                                Button("保存平滑系数") {
+                                    key.setRSSISmoothingAlpha(smoothingAlpha)
+                                    smoothingUnsaved = !key.message.hasPrefix("RSSI 平滑系数已保存")
+                                    result = key.message
+                                }.buttonStyle(DmSecondaryButtonStyle(height: 40))
+                            }
                             Text("走近与离开阈值至少相差 5 dB。自动执行还需蓝牙已认证、新鲜车辆状态帧和稳定前缀确认。")
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }
@@ -106,6 +126,16 @@ struct DmBleTuneView: View {
                             Text("自动发送状态：\(key.automationSendEnabled ? "已就绪" : "未就绪")").font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }
                     }
+                    DmCardBox(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("操作反馈").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                            Toggle("提示音", isOn: $feedbackSound).tint(t.accent)
+                            Toggle("震动", isOn: $feedbackHaptic).tint(t.accent)
+                            Text("仅在应用前台收到协议回包时触发；提示音受硬件静音开关影响，不代表车辆已实际动作。")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     if !result.isEmpty { Text(result).font(DmFont.micro()).foregroundColor(t.textTertiary) }
                 }.padding(16)
             }
@@ -114,6 +144,8 @@ struct DmBleTuneView: View {
         .onAppear {
             nearThreshold = Double(key.nearRSSI)
             farThreshold = Double(key.farRSSI)
+            smoothingAlpha = key.rssiSmoothingAlpha
+            smoothingUnsaved = false
         }
         .onChange(of: nearThreshold) { _ in unsaved = true }
         .onChange(of: farThreshold) { _ in unsaved = true }
@@ -209,7 +241,7 @@ struct DmWidgetConfigView: View {
             DmTopBar(title: "桌面卡片", onBack: { dismiss() })
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("iOS 主屏幕小组件需在系统桌面添加「VehicleBridge」；以下配置会保存并供小组件读取。")
+                    Text("以下为卡片配置偏好。当前工程尚未包含 WidgetKit 扩展，暂时没有可添加的主屏幕小组件。")
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
                     DmCardBox(padding: 14) {
                         VStack(alignment: .leading, spacing: 12) {
@@ -222,7 +254,7 @@ struct DmWidgetConfigView: View {
                             Slider(value: Binding(get: { settings.widgetConfig.opacity }, set: { settings.widgetConfig.opacity = $0 }), in: 0.3...1.0, step: 0.05).tint(t.accent)
                             Text("四个按钮：\(settings.widgetConfig.buttons.joined(separator: " / "))")
                                 .font(DmFont.caption()).foregroundColor(t.textSecondary)
-                            Text("小组件按钮执行对应的车辆动作；车辆控制的安全确认与回执仍由 App 内流程处理。")
+                            Text("按钮列表当前仅保存配置，尚未连接桌面执行入口。车辆动作请在 App 内操作并查看回执。")
                                 .font(DmFont.micro()).foregroundColor(t.textTertiary)
                         }
                     }
@@ -253,7 +285,7 @@ struct DmKeepAliveView: View {
                             Toggle("", isOn: $settings.keepAliveEnabled).labelsHidden().tint(t.accent)
                         }
                     }
-                    Text("iOS 由系统管理后台生命周期。开启后 App 会请求蓝牙后台模式并在锁屏时保留已认证的蓝牙通知；系统仍可能因省电或重启回收连接。")
+                    Text("开启时 App 进入后台会尽量保留已认证、空闲的蓝牙通知连接；关闭时后台会主动断开。iOS 仍由系统管理生命周期；此设置不启用后台扫描、重新认证或自动控车，也不等同 Android 常驻服务。")
                         .font(DmFont.micro()).foregroundColor(t.textTertiary)
                 }.padding(16)
             }
