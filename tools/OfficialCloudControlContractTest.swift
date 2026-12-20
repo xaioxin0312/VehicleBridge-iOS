@@ -684,6 +684,27 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("timestamp-only telemetry waits for usable partial readings including zero")
         }
         do {
+            var placeholderSession = session
+            placeholderSession.cloudPassWord = nil
+            let placeholder = #"{"time":0,"elecPercent":0,"evEndurance":0,"oilPercent":0,"oilEndurance":0,"totalMileage":0,"hevMileage":24937,"leftFrontTirepressure":0,"rightFrontTirepressure":0,"leftRearTirepressure":0,"rightRearTirepressure":0,"engineStatus":0,"onlineStatus":-1,"requestSerial":"6F5E07C43A0B4B8AA768D2E894437779"}"#
+            let real = #"{"time":1797739035,"elecPercent":100,"evEndurance":110,"oilPercent":42,"oilEndurance":474,"totalMileage":55194,"hevMileage":24937,"leftFrontTirepressure":227,"rightFrontTirepressure":232,"leftRearTirepressure":230,"rightRearTirepressure":222,"engineStatus":0,"onlineStatus":1,"totalConsumption":"(6.9度+3.3升)/百公里"}"#
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"placeholder-serial\"}"),
+                .encrypted(placeholder),
+                .encrypted(real)
+            ], session: placeholderSession)
+            let telemetry = try await authorizer(transport, SessionBox(placeholderSession))
+                .fetchVehicleStatus(authorizationID: placeholderSession.id, maximumPolls: 2)
+            try expect(telemetry.snapshotTimeSeconds == 1_797_739_035
+                       && telemetry.elecPercent == 100 && telemetry.evEnduranceKm == 110
+                       && telemetry.oilPercent == 42 && telemetry.oilEnduranceKm == 474
+                       && telemetry.totalMileageKm == 55_194 && telemetry.hybridMileageKm == 24_937
+                       && telemetry.tyreLf == 227 && telemetry.tyreRf == 232
+                       && telemetry.tyreLb == 230 && telemetry.tyreRb == 222,
+                       "zero placeholder must be skipped until real telemetry arrives")
+            pass("Android zero placeholder is skipped for the real snapshot")
+        }
+        do {
             var partial = session
             partial.vehicle.tboxVersion = ""
             let transport = MockTransport([.encrypted(#"{"data":{"time":1700000001000,"oilPercent":101,"elecPercent":0}}"#),

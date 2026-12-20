@@ -452,6 +452,17 @@ public struct OfficialCloudTelemetry: Sendable, Equatable, Codable {
     public let warnings: [String]?
     public let receivedAtMilliseconds: Int64
 
+    /// Android's first realtime result can be a zero-filled placeholder with time=0.
+    /// It may contain engineStatus=0, tyres 0 and HEV mileage, while battery/fuel/range/mileage are all 0.
+    public var isZeroPlaceholder: Bool {
+        guard snapshotTimeSeconds == 0 else { return false }
+        return (elecPercent ?? 0) <= 0
+            && (evEnduranceKm ?? 0) <= 0
+            && (oilPercent ?? 0) <= 0
+            && (oilEnduranceKm ?? 0) <= 0
+            && (totalMileageKm ?? 0) <= 0
+    }
+
     var hasMeasurements: Bool {
         elecPercent != nil || evEnduranceKm != nil || oilPercent != nil || oilEnduranceKm != nil
             || totalMileageKm != nil || hybridMileageKm != nil

@@ -611,6 +611,7 @@ public actor OfficialCloudAuthorizer {
         var extraReads = 0
         var staleSnapshots = 0
         var retriggered = false
+        var provisional: OfficialCloudTelemetry?
         for index in 0..<maximumPolls {
             try checkTelemetrySession(session, generation: generation)
             if let delay { try await clock.sleep(milliseconds: delay) }
@@ -640,6 +641,14 @@ public actor OfficialCloudAuthorizer {
             }
             delay = 1200
             if let result = try measurement(object, vin: vin) {
+                // Android 首个实时结果常是占位对象：time 为 0，电量/油量/续航/里程/胎压
+                // 全为 0，仅 HEV 里程可能已有值。不能在这个阶段直接返回，否则界面只剩 HEV。
+                if result.isZeroPlaceholder {
+                    provisional = result
+                    if index + 1 < maximumPolls {
+                        continue
+                    }
+                }
                 let supplemental: OfficialCloudTelemetry?
                 if includeStatusNow {
                     do {
@@ -669,6 +678,7 @@ public actor OfficialCloudAuthorizer {
                 continue
             }
         }
+        if let provisional { return provisional }
         throw OfficialCloudIssue(stage: "vehicleRealTimeResult", category: "noMeasurements",
                                  round: maximumPolls, serverText: staleSnapshots > 0
                                      ? "车况全是陈旧快照（丢弃 \(staleSnapshots) 次）" : nil)
