@@ -126,11 +126,11 @@ static double SKNow(void) { return NSProcessInfo.processInfo.systemUptime; }
     if(!_motionManager)_motionManager=[CMMotionActivityManager new];
     NSUInteger generation=++_motionGeneration;
     __weak __typeof__(self) weakSelf=self;
-    [_motionManager startActivityUpdatesToQueue:NSOperationQueue.mainQueue withHandler:^(CMMotionActivity *activity,NSError *error){
+    [_motionManager startActivityUpdatesToQueue:NSOperationQueue.mainQueue withHandler:^(CMMotionActivity *activity){
         SKCoordinator *s=weakSelf;if(!s||!s.motionPowerSavingEnabled||s->_motionGeneration!=generation)return;
         BOOL known=activity&&(activity.stationary||activity.walking||activity.running||activity.automotive||activity.cycling)&&
             activity.confidence>=CMMotionActivityConfidenceMedium;
-        s->_motionObservationValid=error==nil&&known;
+        s->_motionObservationValid=known;
         s->_motionStationary=s->_motionObservationValid&&activity.stationary;
         SKMotionPowerMode old=s->_motionMode;
         s->_motionMode=sk_motion_power_update(&s->_motionPolicy,SKNow(),s->_motionObservationValid,
