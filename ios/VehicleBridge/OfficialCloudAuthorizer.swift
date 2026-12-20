@@ -696,12 +696,12 @@ public actor OfficialCloudAuthorizer {
         }
         /// 电量/续航/油量/里程的回包常同时带归一化字段 0 占位和旧字段真实值。
         /// 同一指标优先取有效非零读数；只有全部同名值都为 0 时才保留 0。
-        func quantity(_ aliases: [String]) -> Double? {
+        func quantity(_ aliases: [String], percent: Bool = false) -> Double? {
             var firstZero: Double?
             for alias in aliases {
                 for raw in deepStrings(in: object, aliases: [alias]) {
                     guard let value = Double(raw), value.isFinite, value >= 0,
-                          !alias.hasSuffix("Percent") || value <= 100 else { continue }
+                          !percent || value <= 100 else { continue }
                     if value > 0 { return value }
                     if firstZero == nil { firstZero = value }
                 }
@@ -763,9 +763,9 @@ public actor OfficialCloudAuthorizer {
             }
             : warningValues
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
-            elecPercent: quantity(["elecPercent", "elec_percent", "soc", "battery", "socPct", "bP"]),
+            elecPercent: quantity(["elecPercent", "elec_percent", "soc", "battery", "socPct", "bP"], percent: true),
             evEnduranceKm: quantity(["evEndurance", "ev_endurance", "enduranceMileage", "endurance_mileage", "ev_range", "evRange", "batteryRangeKm", "bR"]),
-            oilPercent: quantity(["oilPercent", "oil_percent", "fuel_level", "fuel", "fuelPct", "fP"]),
+            oilPercent: quantity(["oilPercent", "oil_percent", "fuel_level", "fuel", "fuelPct", "fP"], percent: true),
             oilEnduranceKm: quantity(["oilEndurance", "oil_endurance", "fuelRange", "fuel_range", "oilEnduranceKm", "fR"]),
             totalMileageKm: quantity(["totalMileage", "total_mileage", "mileage", "totalMileageKm", "tM"]),
             hybridMileageKm: quantity(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"]),
