@@ -33,6 +33,7 @@
 - 2026-12-20 对模拟器内加固版 Android `com.miktone.dmqtt` 做运行时内存扫描，导出 56 个 DEX 候选；主业务 DEX 含 2463 个类、15372 个方法、19337 条字符串，并用 androguard 反编译 `MoreControlActivity`、回调、`BydKeyCodes`、`y1.g` 命令分发器、MQTT/UDP 发送实现。完整盘点见 [Android 逆向与功能对齐报告](<ANDROID-FEATURE-ALIGNMENT.md>)。
 - 2026-12-20 iOS 按 Android 原版 `车辆ID联动=命令` 局域网 UDP 协议新增命令通道：`LocalHeadUnitTextCommand` 负责格式和 60000 字节/换行边界，`LocalHeadUnitLink.sendCommand()` 和 `LocalVehicleModel.sendCommand()` 负责发送与状态记录。更多控制新增空调（温度/风量/模式/循环/前后除霜/主驾副驾座椅）、四窗俯视图与单窗开半开合、天窗、遮阳帘、一键全开/半开/全关与通风组合、媒体播放/音量、屏控上一页/截图/下一页和自定义指令新建/保存/删除/执行。
 - 2026-12-20 新增 `tools/LocalHeadUnitCommandContractTest.swift`，验证 Android 文本命令字节、CRLF 拒绝、长度限制、车辆 ID、空调摘要、车窗/音量/媒体/座椅命令和组合 wire 命令，共 18 项通过。
+- 2026-12-20 修复 UI 重排导致车辆身份信息退化为能量卡副标题、无实时车况时仅显示“云端车辆 / 云端已授权”的问题：首页新增独立车辆身份卡，无论是否有车况都明确显示车型、车牌、VIN、关联身份、能源类型、品牌和授权状态；数据仍来自 `getVehicleInfo` 缺项时 `getWatchBlueInfo` 补查及 CAS 会话保存。
 - 2026-12-20 Android 场景功能已接入 iOS：新增 `DmSceneModel.swift` 与 `DmSceneView.swift`，按 Android `dmqtt_scenes/items` 保存 `name/group/state/delayTime/runDelayTime/runTask/runNotTask/conditions`，支持新增/编辑/删除、79 种条件类型与 6 种比较符、条件满足/不满足动作、运行间隔规则；同步使用 Android 原版 `车辆ID同步=<Base64(AES-ECB(场景JSON))>`、密钥 `MDizc0l1p5wyumv=`，并通过局域网 UDP 命令通道提交。`BydAES` 新增 ECB 加密解密。
 - 2026-12-20 新增 `tools/SceneSyncContractTest.swift`，验证 Android 场景 JSON 结构、AES-ECB 往返、同步命令前缀和任务/比较枚举序号，共 4 项通过。
 - 2026-12-20 最终远程构建 run `50562570812`：场景契约 4 项、本地命令契约 18 项、官方云端契约 46 组、快照契约 125 项、模拟器构建、设备归档和 IPA 结构全部通过；IPA SHA-256 `845e31c27e3a8234a33601a3f33cc597b8f172eb4191366c008bad77fc058295`。

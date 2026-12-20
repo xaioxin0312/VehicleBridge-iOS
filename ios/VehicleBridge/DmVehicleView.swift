@@ -146,6 +146,7 @@ struct DmVehicleView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
+                    vehicleIdentityCard
                     if !hasData {
                         if cloudConsoleExpired {
                             cloudExpiredCard
@@ -249,6 +250,68 @@ struct DmVehicleView: View {
         }
         .frame(height: 56)
     }
+
+    // 车辆身份卡：与 Android 迪联管家及《Android / iOS 车辆基本信息与云车况对照总结》保持显式展示。
+    private var vehicleIdentityCard: some View {
+        DmCardBox(padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "car.side.fill").foregroundColor(t.textSecondary)
+                        .frame(width: 28, height: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(cloudDisplayTitle).font(DmFont.h3(.bold)).foregroundColor(t.textPrimary)
+                        Text(vehicleIdentitySubtitle).font(DmFont.micro()).foregroundColor(t.textTertiary)
+                    }
+                    Spacer()
+                    DmChip(text: cloudSummary?.hasToken == true ? "云端已授权" : (retainedCloudSummary != nil ? "只读缓存" : "未授权"),
+                           fg: cloudSummary?.hasToken == true ? t.success : t.textSecondary,
+                           bg: cloudSummary?.hasToken == true ? t.successSoft : t.offlineSoft)
+                }
+                Divider().overlay(t.divider)
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 10) {
+                    identityItem("车型", cloudDisplayTitle)
+                    identityItem("车牌", vehicleIdentityPlate)
+                    identityItem("VIN", vehicleIdentityVIN)
+                    identityItem("关联身份", vehicleIdentityAssociation)
+                    identityItem("能源类型", vehicleIdentityEnergy)
+                    identityItem("品牌", vehicleIdentityBrand)
+                }
+                if cloudConsoleExpired {
+                    Text("云端会话已失效：以上为最后一次保存的车辆资料，仅可查看，重新扫码后恢复实时车况。")
+                        .font(DmFont.micro()).foregroundColor(t.warning)
+                } else if cloudDataStatus.contains("车型/车牌") || cloudDataStatus.contains("资料") {
+                    Text(cloudDataStatus).font(DmFont.micro()).foregroundColor(t.warning)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.bottom, 10)
+    }
+
+    private func identityItem(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(DmFont.micro()).foregroundColor(t.textTertiary)
+            Text(value.isEmpty ? "--" : value).font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
+                .lineLimit(1).truncationMode(.middle)
+        }
+    }
+
+    private var vehicleIdentitySummary: OfficialCloudSessionSummary? {
+        cloudSummary ?? retainedCloudSummary
+    }
+    private var vehicleIdentitySubtitle: String {
+        guard let info = vehicleIdentitySummary else { return "尚未完成车辆关联" }
+        return info.hasToken ? "车辆基本信息 · 云端已关联" : "车辆基本信息 · 只读缓存"
+    }
+    private var vehicleIdentityPlate: String { vehicleIdentitySummary?.plate ?? "" }
+    private var vehicleIdentityVIN: String {
+        guard let info = vehicleIdentitySummary, !info.maskedVIN.isEmpty else { return "" }
+        return info.association?.vin ?? info.maskedVIN
+    }
+    private var vehicleIdentityAssociation: String {
+        guard let info = vehicleIdentitySummary, let association = info.association else { return "" }
+        return association.identifier.isEmpty ? association.vin : association.identifier
+    }
+    private var vehicleIdentityEnergy: String { vehicleIdentitySummary?.energyType ?? "" }
+    private var vehicleIdentityBrand: String { vehicleIdentitySummary?.vehicleBrand ?? "" }
 
     // 空态卡（截图1：添加车辆后查看车辆状态 + 添加车辆按钮）
     private var cloudPendingCard: some View {
