@@ -764,7 +764,7 @@ public actor OfficialCloudAuthorizer {
             : warningValues
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
             elecPercent: quantity(["elecPercent", "elec_percent", "soc", "battery", "socPct", "bP"]),
-            evEnduranceKm: quantity(["enduranceMileage", "endurance_mileage", "evEndurance", "ev_range", "evRange", "batteryRangeKm", "bR"]),
+            evEnduranceKm: quantity(["evEndurance", "ev_endurance", "enduranceMileage", "endurance_mileage", "ev_range", "evRange", "batteryRangeKm", "bR"]),
             oilPercent: quantity(["oilPercent", "oil_percent", "fuel_level", "fuel", "fuelPct", "fP"]),
             oilEnduranceKm: quantity(["oilEndurance", "oil_endurance", "fuelRange", "fuel_range", "oilEnduranceKm", "fR"]),
             totalMileageKm: quantity(["totalMileage", "total_mileage", "mileage", "totalMileageKm", "tM"]),
