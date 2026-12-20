@@ -33,6 +33,9 @@
 - 2026-12-20 对模拟器内加固版 Android `com.miktone.dmqtt` 做运行时内存扫描，导出 56 个 DEX 候选；主业务 DEX 含 2463 个类、15372 个方法、19337 条字符串，并用 androguard 反编译 `MoreControlActivity`、回调、`BydKeyCodes`、`y1.g` 命令分发器、MQTT/UDP 发送实现。完整盘点见 [Android 逆向与功能对齐报告](<ANDROID-FEATURE-ALIGNMENT.md>)。
 - 2026-12-20 iOS 按 Android 原版 `车辆ID联动=命令` 局域网 UDP 协议新增命令通道：`LocalHeadUnitTextCommand` 负责格式和 60000 字节/换行边界，`LocalHeadUnitLink.sendCommand()` 和 `LocalVehicleModel.sendCommand()` 负责发送与状态记录。更多控制新增空调（温度/风量/模式/循环/前后除霜/主驾副驾座椅）、四窗俯视图与单窗开半开合、天窗、遮阳帘、一键全开/半开/全关与通风组合、媒体播放/音量、屏控上一页/截图/下一页和自定义指令新建/保存/删除/执行。
 - 2026-12-20 新增 `tools/LocalHeadUnitCommandContractTest.swift`，验证 Android 文本命令字节、CRLF 拒绝、长度限制、车辆 ID、空调摘要、车窗/音量/媒体/座椅命令和组合 wire 命令，共 18 项通过。
+- 2026-12-20 Android 场景功能已接入 iOS：新增 `DmSceneModel.swift` 与 `DmSceneView.swift`，按 Android `dmqtt_scenes/items` 保存 `name/group/state/delayTime/runDelayTime/runTask/runNotTask/conditions`，支持新增/编辑/删除、79 种条件类型与 6 种比较符、条件满足/不满足动作、运行间隔规则；同步使用 Android 原版 `车辆ID同步=<Base64(AES-ECB(场景JSON))>`、密钥 `MDizc0l1p5wyumv=`，并通过局域网 UDP 命令通道提交。`BydAES` 新增 ECB 加密解密。
+- 2026-12-20 新增 `tools/SceneSyncContractTest.swift`，验证 Android 场景 JSON 结构、AES-ECB 往返、同步命令前缀和任务/比较枚举序号，共 4 项通过。
+- 2026-12-20 最终远程构建 run `50562570812`：场景契约 4 项、本地命令契约 18 项、官方云端契约 46 组、快照契约 125 项、模拟器构建、设备归档和 IPA 结构全部通过；IPA SHA-256 `845e31c27e3a8234a33601a3f33cc597b8f172eb4191366c008bad77fc058295`。
 - 2026-12-20 最终远程构建 run `50516441392`：本地命令契约 18 项、官方云端契约 46 组、快照契约 125 项、模拟器构建、设备归档和 IPA 结构全部通过；IPA SHA-256 `35ecfaf8dd804e84ca52793f66a0bbc8c71cb65131017cae5cda855e5ecd0a62`。
 - 2026-12-19 UI 对齐后远程构建 run `50507249876`：macOS 15 / Xcode 编译、模拟器构建、设备归档、未签名 IPA 结构校验全部通过；官方云端契约 46 组、快照契约 125 项、车辆字段回归 22 项全部通过；IPA SHA-256 `d71b3be047f7cc87333023ebebff33e035df8e402dea4ee1cbc2aa91d7e1f7e3`。
 - 2026-12-19 核对 `business:9001`：服务端说明“已在其他手表设备登录”表示当前云会话被其他手表设备顶替。Android `WatchQrService.clearSession()` 会清除本地会话；iOS 新增同一处理，`OfficialCloudIssue.isCloudSessionSuperseded` 触发会话清除，车辆页丢弃旧读数并显示“重新扫码授权”入口，授权页显示明确的会话失效提示。9001 回归测试已加入。
@@ -57,8 +60,8 @@
 | 后台 BLE | `bluetooth-central`、恢复标识、`willRestoreState`、已认证空闲连接通知后台保留 | Swift 语法与 plist 结构检查 | Xcode 真机后台切换、被系统回收/重新拉起验证 |
 | 靠近/离开设置 | 双阈值、稳定窗口、冷却、暂停/恢复和预览已实现；车辆状态帧可显示门盖/门锁/原始档位值 | C 自动化 44 测试 236564 检查、策略 97 检查、预览 33 检查 | 真实锁态/门盖/停车条件、命令事务关联与自动执行接入；iOS 自动发送仍关闭 |
 | 事件与执行记录 | 协议 ACK、未知结果、计数记录与现场核对分别表示 | 既有状态机和源码审查 | 与云/车机/BLE 的新车况关联、真实操作验收 |
-| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50516441392`；build 18 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
-| 云打包 | 0.3.2 / build 18 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；run `50516441392`；SHA-256 `35ecfaf8dd804e84ca52793f66a0bbc8c71cb65131017cae5cda855e5ecd0a62` | 配置签名材料后签名、iPhone 安装与车辆验证 |
+| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50562570812`；build 18 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
+| 云打包 | 0.3.2 / build 18 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；run `50562570812`；SHA-256 `845e31c27e3a8234a33601a3f33cc597b8f172eb4191366c008bad77fc058295` | 配置签名材料后签名、iPhone 安装与车辆验证 |
 
 ## 完成标准
 
