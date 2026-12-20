@@ -1,1 +1,227 @@
-aW1wb3J0IEZvdW5kYXRpb24KCi8vLyBBbmRyb2lkIGB3MS5iYCBjb25kaXRpb24gdGFzayB0eXBlIG9yZGluYWwgb3JkZXIuIFRoZSBvcmRpbmFsIGlzIHBlcnNpc3RlZCBvbiB0aGUgd2lyZS4KcHVibGljIGVudW0gQW5kcm9pZFNjZW5lVGFza1R5cGU6IEludCwgQ29kYWJsZSwgQ2FzZUl0ZXJhYmxlLCBJZGVudGlmaWFibGUgewogICAgY2FzZSBkYXRlID0gMCwgdGltZSwgYWNTdGF0ZSwgY29tcHJlc3NTdGF0ZSwgZnJvbnREZWZyb3N0U3RhdGUsIHJlYXJEZWZyb3N0U3RhdGUsCiAgICAgICAgIGluc2lkZVRlbXAsIG91dHNpZGVUZW1wLCBpbnNpZGVQTTI1LCBvdXRzaWRlUE0yNSwgZ2VhckJveCwgY2FyU3BlZWQsCiAgICAgICAgIHdoZWVsQW5nbGUsIHdpcGVTdGF0ZSwgYmVsdE1haW4sIHNoaWZ0TGlnaHQsIGJyYWtlRGVlcCwgYWNjZWxlcmF0ZURlZXAsCiAgICAgICAgIHdpbmRvd1N0YXRlLCBkb29yU3RhdGUsIHNsb3BlU3RhdGUsIG1haW5TZWF0U3RhdGUsIHBhc3NlbmdlclNlYXRTdGF0ZSwKICAgICAgICAgbG93TGlnaHRTdGF0ZSwgaGlnaExpZ2h0U3RhdGUsIHBvc2l0aW9uLCBkcml2aW5nTWlsZSwgZXZQZXJjZW50LCBzb2NWYWx1ZSwKICAgICAgICAgYXRIb21lLCBhdEF2YywgYXRIemgsIGF0Rmxvd01hcCwgYmx1ZXRvb3RoQ29ubmVjdFN0YXRlLCBibHVldG9vdGhEZXZpY2UsCiAgICAgICAgIHdpZmlDb25uZWN0U3RhdGUsIHdpZmlOYW1lLCBtZWRpYVZvbHVtZSwgbmF2aVZvbHVtZSwgY3VycmVudEFwcCwgcG93ZXJTYXZlLAogICAgICAgICBhY2NPblRpbWUsIHBvd2VyTW9kZSwgY3ljbGVNb2RlLCBtYWluRG9vckxvY2ssIHdlYXRoZXIsIGZhbiwgcGFya2luZ1RpbWUsCiAgICAgICAgIGJlbHRQYXNzZW5nZXIsIGFjY1N0YXRlLCB3ZWVrLCBhdXRvSG9sZCwgd2lwZVdvcmtUaW1lLCBhY2Nlc3NpYmlsaXR5U3RhdGUsCiAgICAgICAgIGFjVGVtcCwgYWNXaW5kLCBtdXNpY1BsYXksIGJhY2tEb29yU3RhdGUsIGh6aFBrZywgeWVhciwgY2FyT3B0aW9uTW9kZSwKICAgICAgICAgaG9saWRheSwgc2RrU2VydmVyLCBiZWx0UmVhckxlZnQsIGJlbHRSZWFyTWlkLCBiZWx0UmVhclJpZ2h0LCBlbmVyZ3lGYlN0YXRlLAogICAgICAgICBmdWVsUGVyY2VudCwgZW5naW5lU3BlZWQsIGZvZ0xpZ2h0LCBjaGFyZ2VyU3RhdGUsIG1vdG9yUG93ZXIsIGluc2lkZUh1bWlkaXR5LAogICAgICAgICBzeXN0ZW1VSU1vZGUsIGluQ2FsbCwgdHlyZUxGLCB0eXJlUkYsIHR5cmVMUiwgdHlyZVJSCgogICAgcHVibGljIHZhciBpZDogSW50IHsgcmF3VmFsdWUgfQoKICAgIHB1YmxpYyB2YXIgdGl0bGU6IFN0cmluZyB7CiAgICAgICAgc3dpdGNoIHNlbGYgewogICAgICAgIGNhc2UgLmRhdGU6IHJldHVybiAi5pel5pyfIgogICAgICAgIGNhc2UgLnRpbWU6IHJldHVybiAi5pe26Ze0IgogICAgICAgIGNhc2UgLmFjU3RhdGU6IHJldHVybiAi56m66LCD54q25oCBIgogICAgICAgIGNhc2UgLmNvbXByZXNzU3RhdGU6IHJldHVybiAi5Yi25Ya354q25oCBIgogICAgICAgIGNhc2UgLmZyb250RGVmcm9zdFN0YXRlOiByZXR1cm4gIuWJjemZpOmcnOeKtuaAgSIKICAgICAgICBjYXNlIC5yZWFyRGVmcm9zdFN0YXRlOiByZXR1cm4gIuWQjumZpOmcnOeKtuaAgSIKICAgICAgICBjYXNlIC5pbnNpZGVUZW1wOiByZXR1cm4gIui9puWGhea4qeW6piIKICAgICAgICBjYXNlIC5vdXRzaWRlVGVtcDogcmV0dXJuICLovablpJbmuKnluqYiCiAgICAgICAgY2FzZSAuaW5zaWRlUE0yNTogcmV0dXJuICLovablhoUgUE0yLjUiCiAgICAgICAgY2FzZSAub3V0c2lkZVBNMjU6IHJldHVybiAi6L2m5aSWIFBNMi41IgogICAgICAgIGNhc2UgLmdlYXJCb3g6IHJldHVybiAi5qGj5L2NIgogICAgICAgIGNhc2UgLmNhclNwZWVkOiByZXR1cm4gIui9pumAnyIKICAgICAgICBjYXNlIC53aGVlbEFuZ2xlOiByZXR1cm4gIuaWueWQkeebmOinkuW6piIKICAgICAgICBjYXNlIC53aXBlU3RhdGU6IHJldHVybiAi6Zuo5Yiu54q25oCBIgogICAgICAgIGNhc2UgLmJlbHRNYWluOiByZXR1cm4gIuS4u+mpvuWuieWFqOW4piIKICAgICAgICBjYXNlIC5zaGlmdExpZ2h0OiByZXR1cm4gIui9rOWQkeaLqOadhiIKICAgICAgICBjYXNlIC5icmFrZURlZXA6IHJldHVybiAi5Yi56L2m5rex5bqm55m+5YiG5q+UIgogICAgICAgIGNhc2UgLmFjY2VsZXJhdGVEZWVwOiByZXR1cm4gIuayuemXqOa3seW6pueZvuWIhuavlCIKICAgICAgICBjYXNlIC53aW5kb3dTdGF0ZTogcmV0dXJuICLovabnqpfnirbmgIEiCiAgICAgICAgY2FzZSAuZG9vclN0YXRlOiByZXR1cm4gIui9pumXqOeKtuaAgSIKICAgICAgICBjYXNlIC5zbG9wZVN0YXRlOiByZXR1cm4gIuWdoeW6piIKICAgICAgICBjYXNlIC5tYWluU2VhdFN0YXRlOiByZXR1cm4gIuS4u+mpvuW6p+akheeKtuaAgSIKICAgICAgICBjYXNlIC5wYXNzZW5nZXJTZWF0U3RhdGU6IHJldHVybiAi5Ymv6am+5bqn5qSF54q25oCBIgogICAgICAgIGNhc2UgLmxvd0xpZ2h0U3RhdGU6IHJldHVybiAi6L+R5YWJ54Gv54q25oCBIgogICAgICAgIGNhc2UgLmhpZ2hMaWdodFN0YXRlOiByZXR1cm4gIui/nOWFieeBr+eKtuaAgSIKICAgICAgICBjYXNlIC5wb3NpdGlvbjogcmV0dXJuICLlnLDnkIblnZDmoIciCiAgICAgICAgY2FzZSAuZHJpdmluZ01pbGU6IHJldHVybiAi6KGM6am26Led56a7IgogICAgICAgIGNhc2UgLmV2UGVyY2VudDogcmV0dXJuICLnlLXph4/nmb7liIbmr5QiCiAgICAgICAgY2FzZSAuc29jVmFsdWU6IHJldHVybiAiU09DIOWAvCIKICAgICAgICBjYXNlIC5hdEhvbWU6IHJldHVybiAi5Zyo5Li76aG1IgogICAgICAgIGNhc2UgLmF0QXZjOiByZXR1cm4gIuWcqCAzNjAg55WM6Z2iIgogICAgICAgIGNhc2UgLmF0SHpoOiByZXR1cm4gIuWcqOS9v+eUqOeUu+S4reeUuyIKICAgICAgICBjYXNlIC5hdEZsb3dNYXA6IHJldHVybiAi5Zyo5L2/55So5oKs5rWu5Zyw5Zu+IgogICAgICAgIGNhc2UgLmJsdWV0b290aENvbm5lY3RTdGF0ZTogcmV0dXJuICLok53niZnov57mjqXnirbmgIEiCiAgICAgICAgY2FzZSAuYmx1ZXRvb3RoRGV2aWNlOiByZXR1cm4gIuiTneeJmei/nuaOpeiuvuWkhyIKICAgICAgICBjYXNlIC53aWZpQ29ubmVjdFN0YXRlOiByZXR1cm4gIldpRmkg6L+e5o6l54q25oCBIgogICAgICAgIGNhc2UgLndpZmlOYW1lOiByZXR1cm4gIui/nuaOpeeahCBXaUZpIOWQjeensCIKICAgICAgICBjYXNlIC5tZWRpYVZvbHVtZTogcmV0dXJuICLlqpLkvZPpn7Pph48iCiAgICAgICAgY2FzZSAubmF2aVZvbHVtZTogcmV0dXJuICLlr7zoiKrpn7Pph48iCiAgICAgICAgY2FzZSAuY3VycmVudEFwcDogcmV0dXJuICLlvZPliY3lupTnlKgiCiAgICAgICAgY2FzZSAucG93ZXJTYXZlOiByZXR1cm4gIuS/neeUteeKtuaAgSIKICAgICAgICBjYXNlIC5hY2NPblRpbWU6IHJldHVybiAi5byA5py65pe26ZW/77yI56eS77yJIgogICAgICAgIGNhc2UgLnBvd2VyTW9kZTogcmV0dXJuICLliqjlipvmqKHlvI8iCiAgICAgICAgY2FzZSAuY3ljbGVNb2RlOiByZXR1cm4gIuepuuiwg+W+queOr+aooeW8jyIKICAgICAgICBjYXNlIC5tYWluRG9vckxvY2s6IHJldHVybiAi5Li76am+6Zeo6ZSB54q25oCBIgogICAgICAgIGNhc2UgLndlYXRoZXI6IHJldHVybiAi5aSp5rCUIgogICAgICAgIGNhc2UgLmZhbjogcmV0dXJuICLpo47ph48iCiAgICAgICAgY2FzZSAucGFya2luZ1RpbWU6IHJldHVybiAi6am76L2m5pe26ZW/77yI56eS77yJIgogICAgICAgIGNhc2UgLmJlbHRQYXNzZW5nZXI6IHJldHVybiAi5Ymv6am+5a6J5YWo5bimIgogICAgICAgIGNhc2UgLmFjY1N0YXRlOiByZXR1cm4gIuW3oeiIqueKtuaAgSIKICAgICAgICBjYXNlIC53ZWVrOiByZXR1cm4gIuaYn+acn+WHoCIKICAgICAgICBjYXNlIC5hdXRvSG9sZDogcmV0dXJuICLoh6rliqjpqbvovabnirbmgIEiCiAgICAgICAgY2FzZSAud2lwZVdvcmtUaW1lOiByZXR1cm4gIumbqOWIruW3peS9nOaXtumXtO+8iOenku+8iSIKICAgICAgICBjYXNlIC5hY2Nlc3NpYmlsaXR5U3RhdGU6IHJldHVybiAi5peg6Zqc56KN5pyN5Yqh54q25oCBIgogICAgICAgIGNhc2UgLmFjVGVtcDogcmV0dXJuICLnqbrosIPmuKnluqYiCiAgICAgICAgY2FzZSAuYWNXaW5kOiByZXR1cm4gIuepuuiwg+mjjumHjyIKICAgICAgICBjYXNlIC5tdXNpY1BsYXk6IHJldHVybiAi6Z+z5LmQ5pKt5pS+54q25oCBIgogICAgICAgIGNhc2UgLmJhY2tEb29yU3RhdGU6IHJldHVybiAi5ZCO5aSH566x54q25oCBIgogICAgICAgIGNhc2UgLmh6aFBrZzogcmV0dXJuICLlvZPliY3nlLvkuK3nlLvlupTnlKgiCiAgICAgICAgY2FzZSAueWVhcjogcmV0dXJuICLlubQiCiAgICAgICAgY2FzZSAuY2FyT3B0aW9uTW9kZTogcmV0dXJuICLooYzpqbbmqKHlvI8iCiAgICAgICAgY2FzZSAuaG9saWRheTogcmV0dXJuICLlgYfmnJ8iCiAgICAgICAgY2FzZSAuc2RrU2VydmVyOiByZXR1cm4gIuaOiOaXtuacjeWKoSIKICAgICAgICBjYXNlIC5iZWx0UmVhckxlZnQ6IHJldHVybiAi5bem5ZCO5a6J5YWo5bimIgogICAgICAgIGNhc2UgLmJlbHRSZWFyTWlkOiByZXR1cm4gIuato+WQjuWuieWFqOW4piIKICAgICAgICBjYXNlIC5iZWx0UmVhclJpZ2h0OiByZXR1cm4gIuWPs+WQjuWuieWFqOW4piIKICAgICAgICBjYXNlIC5lbmVyZ3lGYlN0YXRlOiByZXR1cm4gIuiDvemHj+WbnuaUtueKtuaAgSIKICAgICAgICBjYXNlIC5mdWVsUGVyY2VudDogcmV0dXJuICLmsrnph4/nmb7liIbmr5QiCiAgICAgICAgY2FzZSAuZW5naW5lU3BlZWQ6IHJldHVybiAi5Y+R5Yqo5py66L2s6YCfIgogICAgICAgIGNhc2UgLmZvZ0xpZ2h0OiByZXR1cm4gIumbvueBryIKICAgICAgICBjYXNlIC5jaGFyZ2VyU3RhdGU6IHJldHVybiAi5YWF55S15p6q54q25oCBIgogICAgICAgIGNhc2UgLm1vdG9yUG93ZXI6IHJldHVybiAi5Yqf546H54q25oCBIgogICAgICAgIGNhc2UgLmluc2lkZUh1bWlkaXR5OiByZXR1cm4gIui9puWGhea5v+W6piIKICAgICAgICBjYXNlIC5zeXN0ZW1VSU1vZGU6IHJldHVybiAi6buR55m95qih5byPIgogICAgICAgIGNhc2UgLmluQ2FsbDogcmV0dXJuICLpgJror53kuK0iCiAgICAgICAgY2FzZSAudHlyZUxGOiByZXR1cm4gIuW3puWJjeiDjuWOiyIKICAgICAgICBjYXNlIC50eXJlUkY6IHJldHVybiAi5Y+z5YmN6IOO5Y6LIgogICAgICAgIGNhc2UgLnR5cmVMUjogcmV0dXJuICLlt6blkI7og47ljosiCiAgICAgICAgY2FzZSAudHlyZVJSOiByZXR1cm4gIuWPs+WQjuiDjuWOiyIKICAgICAgICB9CiAgICB9CgogICAgLy8vIENvbmRpdGlvbnMgd2hvc2UgQW5kcm9pZCBVSSByZXN0cmljdHMgY29tcGFyaXNvbiB0byBlcXVhbGl0eS4KICAgIHB1YmxpYyB2YXIgZXF1YWxpdHlPbmx5OiBCb29sIHsKICAgICAgICBzd2l0Y2ggc2VsZiB7CiAgICAgICAgY2FzZSAud2lwZVN0YXRlLCAud2luZG93U3RhdGUsIC5kb29yU3RhdGUsIC53ZWF0aGVyLCAuYWNjU3RhdGUsCiAgICAgICAgICAgICAuYmFja0Rvb3JTdGF0ZSwgLmJsdWV0b290aENvbm5lY3RTdGF0ZSwgLndpZmlDb25uZWN0U3RhdGU6CiAgICAgICAgICAgIHJldHVybiB0cnVlCiAgICAgICAgZGVmYXVsdDoKICAgICAgICAgICAgcmV0dXJuIGZhbHNlCiAgICAgICAgfQogICAgfQp9CgovLy8gQW5kcm9pZCBgdzEuYWAgY29tcGFyZSBlbnVtIG9yZGluYWwgb3JkZXIuCnB1YmxpYyBlbnVtIEFuZHJvaWRTY2VuZUNvbXBhcmU6IEludCwgQ29kYWJsZSwgQ2FzZUl0ZXJhYmxlLCBJZGVudGlmaWFibGUgewogICAgY2FzZSBncmVhdGVyID0gMCwgZ3JlYXRlck9yRXF1YWwsIGxlc3MsIGxlc3NPckVxdWFsLCBlcXVhbCwgbm90RXF1YWwKICAgIHB1YmxpYyB2YXIgaWQ6IEludCB7IHJhd1ZhbHVlIH0KICAgIHB1YmxpYyB2YXIgdGl0bGU6IFN0cmluZyB7CiAgICAgICAgc3dpdGNoIHNlbGYgewogICAgICAgIGNhc2UgLmdyZWF0ZXI6IHJldHVybiAi5aSn5LqOIgogICAgICAgIGNhc2UgLmdyZWF0ZXJPckVxdWFsOiByZXR1cm4gIuWkp+S6juetieS6jiIKICAgICAgICBjYXNlIC5sZXNzOiByZXR1cm4gIuWwj+S6jiIKICAgICAgICBjYXNlIC5sZXNzT3JFcXVhbDogcmV0dXJuICLlsI/kuo7nrYnkuo4iCiAgICAgICAgY2FzZSAuZXF1YWw6IHJldHVybiAi562J5LqOIgogICAgICAgIGNhc2UgLm5vdEVxdWFsOiByZXR1cm4gIuS4jeetieS6jiIKICAgICAgICB9CiAgICB9CiAgICBwdWJsaWMgdmFyIHN5bWJvbDogU3RyaW5nIHsKICAgICAgICBzd2l0Y2ggc2VsZiB7CiAgICAgICAgY2FzZSAuZ3JlYXRlcjogcmV0dXJuICI+IgogICAgICAgIGNhc2UgLmdyZWF0ZXJPckVxdWFsOiByZXR1cm4gIuKJpSIKICAgICAgICBjYXNlIC5sZXNzOiByZXR1cm4gIjwiCiAgICAgICAgY2FzZSAubGVzc09yRXF1YWw6IHJldHVybiAi4omkIgogICAgICAgIGNhc2UgLmVxdWFsOiByZXR1cm4gIj0iCiAgICAgICAgY2FzZSAubm90RXF1YWw6IHJldHVybiAi4omgIgogICAgICAgIH0KICAgIH0KfQoKcHVibGljIHN0cnVjdCBBbmRyb2lkU2NlbmVDb25kaXRpb246IENvZGFibGUsIEVxdWF0YWJsZSwgSWRlbnRpZmlhYmxlIHsKICAgIHB1YmxpYyB2YXIgaWQgPSBVVUlEKCkKICAgIHB1YmxpYyB2YXIgdGFza1R5cGU6IEludAogICAgcHVibGljIHZhciBjb21wYXJlVHlwZTogSW50CiAgICBwdWJsaWMgdmFyIGV4cGVjdDogRG91YmxlCiAgICBwdWJsaWMgdmFyIGV4cGVjdFRleHQ6IFN0cmluZz8KICAgIHB1YmxpYyB2YXIgbGF0aXR1ZGU6IERvdWJsZT8KICAgIHB1YmxpYyB2YXIgbG9uZ2l0dWRlOiBEb3VibGU/CgogICAgcHVibGljIHZhciB0eXBlVGl0bGU6IFN0cmluZyB7CiAgICAgICAgQW5kcm9pZFNjZW5lVGFza1R5cGUocmF3VmFsdWU6IHRhc2tUeXBlKT8udGl0bGUgPz8gIuadoeS7tiBcKHRhc2tUeXBlKSIKICAgIH0KICAgIHB1YmxpYyB2YXIgY29tcGFyZVRpdGxlOiBTdHJpbmcgewogICAgICAgIEFuZHJvaWRTY2VuZUNvbXBhcmUocmF3VmFsdWU6IGNvbXBhcmVUeXBlKT8udGl0bGUgPz8gIuavlOi+gyBcKGNvbXBhcmVUeXBlKSIKICAgIH0KfQoKcHVibGljIHN0cnVjdCBBbmRyb2lkU2NlbmU6IENvZGFibGUsIEVxdWF0YWJsZSwgSWRlbnRpZmlhYmxlIHsKICAgIHB1YmxpYyB2YXIgaWQgPSBVVUlEKCkKICAgIHB1YmxpYyB2YXIgbmFtZTogU3RyaW5nCiAgICBwdWJsaWMgdmFyIGdyb3VwOiBTdHJpbmcKICAgIHB1YmxpYyB2YXIgc3RhdGU6IEludAogICAgcHVibGljIHZhciBkZWxheVRpbWU6IEludDY0CiAgICBwdWJsaWMgdmFyIHJ1bkRlbGF5VGltZTogSW50NjQKICAgIHB1YmxpYyB2YXIgcnVuVGFzazogU3RyaW5nCiAgICBwdWJsaWMgdmFyIHJ1bk5vdFRhc2s6IFN0cmluZwogICAgcHVibGljIHZhciBjb25kaXRpb25zOiBbQW5kcm9pZFNjZW5lQ29uZGl0aW9uXQoKICAgIHB1YmxpYyBpbml0KG5hbWU6IFN0cmluZyA9ICIiLCBncm91cDogU3RyaW5nID0gIuacquWIhue7hCIsIHN0YXRlOiBJbnQgPSAxLAogICAgICAgICAgICAgICAgZGVsYXlUaW1lOiBJbnQ2NCA9IDEwLCBydW5EZWxheVRpbWU6IEludDY0ID0gMCwKICAgICAgICAgICAgICAgIHJ1blRhc2s6IFN0cmluZyA9ICIiLCBydW5Ob3RUYXNrOiBTdHJpbmcgPSAiIiwKICAgICAgICAgICAgICAgIGNvbmRpdGlvbnM6IFtBbmRyb2lkU2NlbmVDb25kaXRpb25dID0gW10pIHsKICAgICAgICBzZWxmLm5hbWUgPSBuYW1lOyBzZWxmLmdyb3VwID0gZ3JvdXA7IHNlbGYuc3RhdGUgPSBzdGF0ZQogICAgICAgIHNlbGYuZGVsYXlUaW1lID0gZGVsYXlUaW1lOyBzZWxmLnJ1bkRlbGF5VGltZSA9IHJ1bkRlbGF5VGltZQogICAgICAgIHNlbGYucnVuVGFzayA9IHJ1blRhc2s7IHNlbGYucnVuTm90VGFzayA9IHJ1bk5vdFRhc2sKICAgICAgICBzZWxmLmNvbmRpdGlvbnMgPSBjb25kaXRpb25zCiAgICB9CgogICAgLy8vIFdpcmUgSlNPTiB1c2VzIEFuZHJvaWQgYHcxLmguZGAgbmFtZXMgYW5kIG9taXRzIHVuc2V0IG9wdGlvbmFsIGZpZWxkcy4KICAgIHB1YmxpYyBmdW5jIGFuZHJvaWRPYmplY3QoKSAtPiBbU3RyaW5nOiBBbnldIHsKICAgICAgICB2YXIgcGF5bG9hZDogW1N0cmluZzogQW55XSA9IFsKICAgICAgICAgICAgIm5hbWUiOiBuYW1lLAogICAgICAgICAgICAiZ3JvdXAiOiBncm91cC5pc0VtcHR5ID8gIuacquWIhue7hCIgOiBncm91cCwKICAgICAgICAgICAgInN0YXRlIjogc3RhdGUsCiAgICAgICAgICAgICJkZWxheVRpbWUiOiBkZWxheVRpbWUsCiAgICAgICAgICAgICJydW5EZWxheVRpbWUiOiBydW5EZWxheVRpbWUsCiAgICAgICAgICAgICJydW5UYXNrIjogcnVuVGFzaywKICAgICAgICAgICAgInJ1bk5vdFRhc2siOiBydW5Ob3RUYXNrCiAgICAgICAgXQogICAgICAgIHBheWxvYWRbImNvbmRpdGlvbnMiXSA9IGNvbmRpdGlvbnMubWFwIHsgY29uZGl0aW9uIC0+IFtTdHJpbmc6IEFueV0gaW4KICAgICAgICAgICAgdmFyIGl0ZW06IFtTdHJpbmc6IEFueV0gPSBbCiAgICAgICAgICAgICAgICAidGFza1R5cGUiOiBjb25kaXRpb24udGFza1R5cGUsCiAgICAgICAgICAgICAgICAiY29tcGFyZVR5cGUiOiBjb25kaXRpb24uY29tcGFyZVR5cGUsCiAgICAgICAgICAgICAgICAiZXhwZWN0IjogY29uZGl0aW9uLmV4cGVjdAogICAgICAgICAgICBdCiAgICAgICAgICAgIGlmIGxldCB0ZXh0ID0gY29uZGl0aW9uLmV4cGVjdFRleHQsICF0ZXh0LmlzRW1wdHkgeyBpdGVtWyJleHBlY3RUeHQiXSA9IHRleHQgfQogICAgICAgICAgICBpZiBsZXQgbGF0ID0gY29uZGl0aW9uLmxhdGl0dWRlLCBsYXQuaXNGaW5pdGUgeyBpdGVtWyJsYXQiXSA9IGxhdCB9CiAgICAgICAgICAgIGlmIGxldCBsbmcgPSBjb25kaXRpb24ubG9uZ2l0dWRlLCBsbmcuaXNGaW5pdGUgeyBpdGVtWyJsbmciXSA9IGxuZyB9CiAgICAgICAgICAgIHJldHVybiBpdGVtCiAgICAgICAgfQogICAgICAgIHJldHVybiBwYXlsb2FkCiAgICB9CgogICAgLy8vIFNpbmdsZSBzY2VuZSBpbiB0aGUgQW5kcm9pZCBhcnJheSB3cmFwcGVyLiBCYXRjaCBzeW5jIHVzZXMgYGFuZHJvaWRPYmplY3QoKWAgdG8gYXZvaWQgbmVzdGluZy4KICAgIHB1YmxpYyBmdW5jIGFuZHJvaWRKU09OKCkgdGhyb3dzIC0+IERhdGEgewogICAgICAgIHRyeSBKU09OU2VyaWFsaXphdGlvbi5kYXRhKHdpdGhKU09OT2JqZWN0OiBbYW5kcm9pZE9iamVjdCgpXSwgb3B0aW9uczogW10pCiAgICB9Cn0KCnB1YmxpYyBlbnVtIEFuZHJvaWRTY2VuZVN5bmMgewogICAgLy8vIEV4YWN0IEFFUy1FQ0IgUEtDUyM3IGtleSBmcm9tIEFuZHJvaWQgYGIzLmMwLmJgIChgTURpemMwbDFwNXd5dW12PWApLgogICAgcHVibGljIHN0YXRpYyBsZXQga2V5ID0gRGF0YSgiTURpemMwbDFwNXd5dW12PSIudXRmOCkKCiAgICBwdWJsaWMgc3RhdGljIGZ1bmMgZW5jcnlwdGVkKF8gc2NlbmVzOiBbQW5kcm9pZFNjZW5lXSkgdGhyb3dzIC0+IFN0cmluZyB7CiAgICAgICAgbGV0IGFycmF5ID0gdHJ5IEpTT05TZXJpYWxpemF0aW9uLmRhdGEod2l0aEpTT05PYmplY3Q6IHNjZW5lcy5tYXAgeyAkMC5hbmRyb2lkT2JqZWN0KCkgfSwgb3B0aW9uczogW10pCiAgICAgICAgbGV0IGtleUJ5dGVzID0gQXJyYXkoa2V5KQogICAgICAgIGxldCBwYWRkZWQgPSBCeWRBRVMuZWNiRW5jcnlwdChkYXRhOiBhcnJheSwga2V5OiBrZXlCeXRlcykKICAgICAgICByZXR1cm4gcGFkZGVkLmJhc2U2NEVuY29kZWRTdHJpbmcoKQogICAgfQoKICAgIC8vLyBFeGFjdCBBbmRyb2lkIGNvbW1hbmQ6IGA8Y3VycmVudENhcj7lkIzmraU9PGJhc2U2NChBRVMoanNvbikpPmAuCiAgICBwdWJsaWMgc3RhdGljIGZ1bmMgY29tbWFuZCh2ZWhpY2xlSWQ6IFN0cmluZywgc2NlbmVzOiBbQW5kcm9pZFNjZW5lXSkgdGhyb3dzIC0+IFN0cmluZyB7CiAgICAgICAgdmVoaWNsZUlkICsgIuWQjOatpT0iICsgKHRyeSBlbmNyeXB0ZWQoc2NlbmVzKSkKICAgIH0KfQo=
+import Foundation
+
+/// Android `w1.b` condition task type ordinal order. The ordinal is persisted on the wire.
+public enum AndroidSceneTaskType: Int, Codable, CaseIterable, Identifiable {
+    case date = 0, time, acState, compressState, frontDefrostState, rearDefrostState,
+         insideTemp, outsideTemp, insidePM25, outsidePM25, gearBox, carSpeed,
+         wheelAngle, wipeState, beltMain, shiftLight, brakeDeep, accelerateDeep,
+         windowState, doorState, slopeState, mainSeatState, passengerSeatState,
+         lowLightState, highLightState, position, drivingMile, evPercent, socValue,
+         atHome, atAvc, atHzh, atFlowMap, bluetoothConnectState, bluetoothDevice,
+         wifiConnectState, wifiName, mediaVolume, naviVolume, currentApp, powerSave,
+         accOnTime, powerMode, cycleMode, mainDoorLock, weather, fan, parkingTime,
+         beltPassenger, accState, week, autoHold, wipeWorkTime, accessibilityState,
+         acTemp, acWind, musicPlay, backDoorState, hzhPkg, year, carOptionMode,
+         holiday, sdkServer, beltRearLeft, beltRearMid, beltRearRight, energyFbState,
+         fuelPercent, engineSpeed, fogLight, chargerState, motorPower, insideHumidity,
+         systemUIMode, inCall, tyreLF, tyreRF, tyreLR, tyreRR
+
+    public var id: Int { rawValue }
+
+    public var title: String {
+        switch self {
+        case .date: return "日期"
+        case .time: return "时间"
+        case .acState: return "空调状态"
+        case .compressState: return "制冷状态"
+        case .frontDefrostState: return "前除霜状态"
+        case .rearDefrostState: return "后除霜状态"
+        case .insideTemp: return "车内温度"
+        case .outsideTemp: return "车外温度"
+        case .insidePM25: return "车内 PM2.5"
+        case .outsidePM25: return "车外 PM2.5"
+        case .gearBox: return "档位"
+        case .carSpeed: return "车速"
+        case .wheelAngle: return "方向盘角度"
+        case .wipeState: return "雨刮状态"
+        case .beltMain: return "主驾安全带"
+        case .shiftLight: return "转向拨杆"
+        case .brakeDeep: return "刹车深度百分比"
+        case .accelerateDeep: return "油门深度百分比"
+        case .windowState: return "车窗状态"
+        case .doorState: return "车门状态"
+        case .slopeState: return "坡度"
+        case .mainSeatState: return "主驾座椅状态"
+        case .passengerSeatState: return "副驾座椅状态"
+        case .lowLightState: return "近光灯状态"
+        case .highLightState: return "远光灯状态"
+        case .position: return "地理坐标"
+        case .drivingMile: return "行驶距离"
+        case .evPercent: return "电量百分比"
+        case .socValue: return "SOC 值"
+        case .atHome: return "在主页"
+        case .atAvc: return "在 360 界面"
+        case .atHzh: return "在使用画中画"
+        case .atFlowMap: return "在使用悬浮地图"
+        case .bluetoothConnectState: return "蓝牙连接状态"
+        case .bluetoothDevice: return "蓝牙连接设备"
+        case .wifiConnectState: return "WiFi 连接状态"
+        case .wifiName: return "连接的 WiFi 名称"
+        case .mediaVolume: return "媒体音量"
+        case .naviVolume: return "导航音量"
+        case .currentApp: return "当前应用"
+        case .powerSave: return "保电状态"
+        case .accOnTime: return "开机时长（秒）"
+        case .powerMode: return "动力模式"
+        case .cycleMode: return "空调循环模式"
+        case .mainDoorLock: return "主驾门锁状态"
+        case .weather: return "天气"
+        case .fan: return "风量"
+        case .parkingTime: return "驻车时长（秒）"
+        case .beltPassenger: return "副驾安全带"
+        case .accState: return "巡航状态"
+        case .week: return "星期几"
+        case .autoHold: return "自动驻车状态"
+        case .wipeWorkTime: return "雨刮工作时间（秒）"
+        case .accessibilityState: return "无障碍服务状态"
+        case .acTemp: return "空调温度"
+        case .acWind: return "空调风量"
+        case .musicPlay: return "音乐播放状态"
+        case .backDoorState: return "后备箱状态"
+        case .hzhPkg: return "当前画中画应用"
+        case .year: return "年"
+        case .carOptionMode: return "行驶模式"
+        case .holiday: return "假期"
+        case .sdkServer: return "授时服务"
+        case .beltRearLeft: return "左后安全带"
+        case .beltRearMid: return "正后安全带"
+        case .beltRearRight: return "右后安全带"
+        case .energyFbState: return "能量回收状态"
+        case .fuelPercent: return "油量百分比"
+        case .engineSpeed: return "发动机转速"
+        case .fogLight: return "雾灯"
+        case .chargerState: return "充电枪状态"
+        case .motorPower: return "功率状态"
+        case .insideHumidity: return "车内湿度"
+        case .systemUIMode: return "黑白模式"
+        case .inCall: return "通话中"
+        case .tyreLF: return "左前胎压"
+        case .tyreRF: return "右前胎压"
+        case .tyreLR: return "左后胎压"
+        case .tyreRR: return "右后胎压"
+        }
+    }
+
+    /// Conditions whose Android UI restricts comparison to equality.
+    public var equalityOnly: Bool {
+        switch self {
+        case .wipeState, .windowState, .doorState, .weather, .accState,
+             .backDoorState, .bluetoothConnectState, .wifiConnectState:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// Android `w1.a` compare enum ordinal order.
+public enum AndroidSceneCompare: Int, Codable, CaseIterable, Identifiable {
+    case greater = 0, greaterOrEqual, less, lessOrEqual, equal, notEqual
+    public var id: Int { rawValue }
+    public var title: String {
+        switch self {
+        case .greater: return "大于"
+        case .greaterOrEqual: return "大于等于"
+        case .less: return "小于"
+        case .lessOrEqual: return "小于等于"
+        case .equal: return "等于"
+        case .notEqual: return "不等于"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .greater: return ">"
+        case .greaterOrEqual: return "≥"
+        case .less: return "<"
+        case .lessOrEqual: return "≤"
+        case .equal: return "="
+        case .notEqual: return "≠"
+        }
+    }
+}
+
+public struct AndroidSceneCondition: Codable, Equatable, Identifiable {
+    public var id = UUID()
+    public var taskType: Int
+    public var compareType: Int
+    public var expect: Double
+    public var expectText: String?
+    public var latitude: Double?
+    public var longitude: Double?
+
+    public var typeTitle: String {
+        AndroidSceneTaskType(rawValue: taskType)?.title ?? "条件 \(taskType)"
+    }
+    public var compareTitle: String {
+        AndroidSceneCompare(rawValue: compareType)?.title ?? "比较 \(compareType)"
+    }
+}
+
+public struct AndroidScene: Codable, Equatable, Identifiable {
+    public var id = UUID()
+    public var name: String
+    public var group: String
+    public var state: Int
+    public var delayTime: Int64
+    public var runDelayTime: Int64
+    public var runTask: String
+    public var runNotTask: String
+    public var conditions: [AndroidSceneCondition]
+
+    public init(name: String = "", group: String = "未分组", state: Int = 1,
+                delayTime: Int64 = 10, runDelayTime: Int64 = 0,
+                runTask: String = "", runNotTask: String = "",
+                conditions: [AndroidSceneCondition] = []) {
+        self.name = name; self.group = group; self.state = state
+        self.delayTime = delayTime; self.runDelayTime = runDelayTime
+        self.runTask = runTask; self.runNotTask = runNotTask
+        self.conditions = conditions
+    }
+
+    /// Wire JSON uses Android `w1.h.d` names and omits unset optional fields.
+    public func androidObject() -> [String: Any] {
+        var payload: [String: Any] = [
+            "name": name,
+            "group": group.isEmpty ? "未分组" : group,
+            "state": state,
+            "delayTime": delayTime,
+            "runDelayTime": runDelayTime,
+            "runTask": runTask,
+            "runNotTask": runNotTask
+        ]
+        payload["conditions"] = conditions.map { condition -> [String: Any] in
+            var item: [String: Any] = [
+                "taskType": condition.taskType,
+                "compareType": condition.compareType,
+                "expect": condition.expect
+            ]
+            if let text = condition.expectText, !text.isEmpty { item["expectTxt"] = text }
+            if let lat = condition.latitude, lat.isFinite { item["lat"] = lat }
+            if let lng = condition.longitude, lng.isFinite { item["lng"] = lng }
+            return item
+        }
+        return payload
+    }
+
+    /// Single scene in the Android array wrapper. Batch sync uses `androidObject()` to avoid nesting.
+    public func androidJSON() throws -> Data {
+        try JSONSerialization.data(withJSONObject: [androidObject()], options: [])
+    }
+}
+
+public enum AndroidSceneSync {
+    /// Exact AES-ECB PKCS#7 key from Android `b3.c0.b` (`MDizc0l1p5wyumv=`).
+    public static let key = Data("MDizc0l1p5wyumv=".utf8)
+
+    public static func encrypted(_ scenes: [AndroidScene]) throws -> String {
+        let array = try JSONSerialization.data(withJSONObject: scenes.map { $0.androidObject() }, options: [])
+        let keyBytes = Array(key)
+        let padded = BydAES.ecbEncrypt(data: array, key: keyBytes)
+        return padded.base64EncodedString()
+    }
+
+    /// Exact Android command: `<currentCar>同步=<base64(AES(json))>`.
+    public static func command(vehicleId: String, scenes: [AndroidScene]) throws -> String {
+        vehicleId + "同步=" + (try encrypted(scenes))
+    }
+}

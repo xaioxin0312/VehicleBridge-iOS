@@ -1,1 +1,44 @@
-aW1wb3J0IEZvdW5kYXRpb24KCkBtYWluCnN0cnVjdCBTY2VuZVN5bmNDb250cmFjdFRlc3QgewogICAgc3RhdGljIGZ1bmMgbWFpbigpIHRocm93cyB7CiAgICAgICAgdmFyIGNoZWNrcyA9IDAKICAgICAgICBmdW5jIHBhc3MoXyBsYWJlbDogU3RyaW5nKSB7IGNoZWNrcyArPSAxOyBwcmludCgiUEFTUyBcKGxhYmVsKSIpIH0KICAgICAgICBmdW5jIGV4cGVjdChfIGNvbmRpdGlvbjogQm9vbCwgXyBsYWJlbDogU3RyaW5nKSB7CiAgICAgICAgICAgIGlmICFjb25kaXRpb24geyBmYXRhbEVycm9yKCJcKGxhYmVsKTogY2hlY2sgZmFpbGVkIikgfQogICAgICAgIH0KCiAgICAgICAgbGV0IGNvbmRpdGlvbiA9IEFuZHJvaWRTY2VuZUNvbmRpdGlvbih0YXNrVHlwZTogMTEsIGNvbXBhcmVUeXBlOiAwLCBleHBlY3Q6IDEyMCkKICAgICAgICB2YXIgc2NlbmUgPSBBbmRyb2lkU2NlbmUobmFtZTogIuWbnuWutiIsIGdyb3VwOiAi5bi455SoIiwgc3RhdGU6IDEsIGRlbGF5VGltZTogMTAsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHJ1bkRlbGF5VGltZTogMCwgcnVuVGFzazogIuepuuiwgyAyNCIsIHJ1bk5vdFRhc2s6ICLnqbrosIPlhbMiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBjb25kaXRpb25zOiBbY29uZGl0aW9uXSkKICAgICAgICBzY2VuZS5jb25kaXRpb25zLmFwcGVuZChBbmRyb2lkU2NlbmVDb25kaXRpb24odGFza1R5cGU6IDE4LCBjb21wYXJlVHlwZTogNCwgZXhwZWN0OiAwKSkKICAgICAgICBsZXQganNvbiA9IHRyeSBzY2VuZS5hbmRyb2lkSlNPTigpCiAgICAgICAgbGV0IG9iamVjdHMgPSB0cnkgSlNPTlNlcmlhbGl6YXRpb24uanNvbk9iamVjdCh3aXRoOiBqc29uKSBhcz8gW1tTdHJpbmc6IEFueV1dCiAgICAgICAgZXhwZWN0KG9iamVjdHM/LmZpcnN0P1sibmFtZSJdIGFzPyBTdHJpbmcgPT0gIuWbnuWutiIsICJBbmRyb2lkIHNjZW5lIG5hbWUiKQogICAgICAgIGV4cGVjdChvYmplY3RzPy5maXJzdD9bInN0YXRlIl0gYXM/IEludCA9PSAxLCAiQW5kcm9pZCBzY2VuZSBzdGF0ZSIpCiAgICAgICAgZXhwZWN0KChvYmplY3RzPy5maXJzdD9bImNvbmRpdGlvbnMiXSBhcz8gW1tTdHJpbmc6IEFueV1dKT8uY291bnQgPT0gMiwgImNvbmRpdGlvbiBjb3VudCIpCiAgICAgICAgcGFzcygiQW5kcm9pZCBzY2VuZSBKU09OIHNoYXBlIikKCiAgICAgICAgbGV0IGVuY3J5cHRlZCA9IHRyeSBBbmRyb2lkU2NlbmVTeW5jLmVuY3J5cHRlZChbc2NlbmVdKQogICAgICAgIGV4cGVjdCghZW5jcnlwdGVkLmlzRW1wdHkgJiYgZW5jcnlwdGVkLmNvdW50ICUgNCA9PSAwLCAiYmFzZTY0IHNjZW5lIHBheWxvYWQiKQogICAgICAgIGxldCBwbGFpbiA9IEJ5ZEFFUy5lY2JEZWNyeXB0KGRhdGE6IERhdGEoYmFzZTY0RW5jb2RlZDogZW5jcnlwdGVkKSEsIGtleTogQXJyYXkoQW5kcm9pZFNjZW5lU3luYy5rZXkpKQogICAgICAgIGV4cGVjdChwbGFpbiAhPSBuaWwsICJBRVMgRUNCIGRlY3J5cHRzIikKICAgICAgICBsZXQgZGVjb2RlZCA9IHRyeSBKU09OU2VyaWFsaXphdGlvbi5qc29uT2JqZWN0KHdpdGg6IHBsYWluISkgYXM/IFtbU3RyaW5nOiBBbnldXQogICAgICAgIGV4cGVjdChkZWNvZGVkPy5maXJzdD9bIm5hbWUiXSBhcz8gU3RyaW5nID09ICLlm57lrrYiLCAicm91bmR0cmlwIHNjZW5lIikKICAgICAgICBwYXNzKCJBRVMtRUNCIHNjZW5lIHJvdW5kdHJpcCIpCgogICAgICAgIGxldCBjb21tYW5kID0gdHJ5IEFuZHJvaWRTY2VuZVN5bmMuY29tbWFuZCh2ZWhpY2xlSWQ6ICLlrotQTFVTIERNLWk9TEdYQzc0QzQ2UDAwMTg3MTEiLCBzY2VuZXM6IFtzY2VuZV0pCiAgICAgICAgZXhwZWN0KGNvbW1hbmQuaGFzUHJlZml4KCLlrotQTFVTIERNLWk9TEdYQzc0QzQ2UDAwMTg3MTHlkIzmraU9IiksICJBbmRyb2lkIHN5bmMgcHJlZml4IikKICAgICAgICBleHBlY3QoY29tbWFuZC5oYXNQcmVmaXgoIuWui1BMVVMgRE0taT1MR1hDNzRDNDZQMDAxODcxMeWQjOatpT0iKSAmJiBjb21tYW5kLnV0ZjguY291bnQgPiAyMCwgInN5bmMgY29tbWFuZCIpCiAgICAgICAgcGFzcygiQW5kcm9pZCBzeW5jIGNvbW1hbmQiKQoKICAgICAgICBleHBlY3QoQW5kcm9pZFNjZW5lVGFza1R5cGUuY2FyU3BlZWQucmF3VmFsdWUgPT0gMTEsICJ0YXNrVHlwZSBvcmRpbmFsIikKICAgICAgICBleHBlY3QoQW5kcm9pZFNjZW5lQ29tcGFyZS5ub3RFcXVhbC5yYXdWYWx1ZSA9PSA1LCAiY29tcGFyZSBvcmRpbmFsIikKICAgICAgICBleHBlY3QoQW5kcm9pZFNjZW5lVGFza1R5cGUocmF3VmFsdWU6IDc4KT8ucmF3VmFsdWUgPT0gNzgsICJ0eXJlIFJSIG9yZGluYWwiKQogICAgICAgIHBhc3MoIkFuZHJvaWQgZW51bSBvcmRpbmFscyIpCgogICAgICAgIHByaW50KCJTQ0VORV9TWU5DX0NPTlRSQUNUX1BBU1MgY2hlY2tzPVwoY2hlY2tzKSIpCiAgICB9Cn0K
+import Foundation
+
+@main
+struct SceneSyncContractTest {
+    static func main() throws {
+        var checks = 0
+        func pass(_ label: String) { checks += 1; print("PASS \(label)") }
+        func expect(_ condition: Bool, _ label: String) {
+            if !condition { fatalError("\(label): check failed") }
+        }
+
+        let condition = AndroidSceneCondition(taskType: 11, compareType: 0, expect: 120)
+        var scene = AndroidScene(name: "回家", group: "常用", state: 1, delayTime: 10,
+                                 runDelayTime: 0, runTask: "空调 24", runNotTask: "空调关",
+                                 conditions: [condition])
+        scene.conditions.append(AndroidSceneCondition(taskType: 18, compareType: 4, expect: 0))
+        let json = try scene.androidJSON()
+        let objects = try JSONSerialization.jsonObject(with: json) as? [[String: Any]]
+        expect(objects?.first?["name"] as? String == "回家", "Android scene name")
+        expect(objects?.first?["state"] as? Int == 1, "Android scene state")
+        expect((objects?.first?["conditions"] as? [[String: Any]])?.count == 2, "condition count")
+        pass("Android scene JSON shape")
+
+        let encrypted = try AndroidSceneSync.encrypted([scene])
+        expect(!encrypted.isEmpty && encrypted.count % 4 == 0, "base64 scene payload")
+        let plain = BydAES.ecbDecrypt(data: Data(base64Encoded: encrypted)!, key: Array(AndroidSceneSync.key))
+        expect(plain != nil, "AES ECB decrypts")
+        let decoded = try JSONSerialization.jsonObject(with: plain!) as? [[String: Any]]
+        expect(decoded?.first?["name"] as? String == "回家", "roundtrip scene")
+        pass("AES-ECB scene roundtrip")
+
+        let command = try AndroidSceneSync.command(vehicleId: "宋PLUS DM-i=LGXC74C46P0018711", scenes: [scene])
+        expect(command.hasPrefix("宋PLUS DM-i=LGXC74C46P0018711同步="), "Android sync prefix")
+        expect(command.hasPrefix("宋PLUS DM-i=LGXC74C46P0018711同步=") && command.utf8.count > 20, "sync command")
+        pass("Android sync command")
+
+        expect(AndroidSceneTaskType.carSpeed.rawValue == 11, "taskType ordinal")
+        expect(AndroidSceneCompare.notEqual.rawValue == 5, "compare ordinal")
+        expect(AndroidSceneTaskType(rawValue: 78)?.rawValue == 78, "tyre RR ordinal")
+        pass("Android enum ordinals")
+
+        print("SCENE_SYNC_CONTRACT_PASS checks=\(checks)")
+    }
+}

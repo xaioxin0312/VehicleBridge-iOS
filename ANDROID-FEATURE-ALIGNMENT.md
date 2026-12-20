@@ -1,1 +1,86 @@
-IyBBbmRyb2lkIOi/quiBlOeuoeWutumAhuWQkeS4jiBpT1Mg5Yqf6IO95a+56b2Q5oql5ZGKCgrmlbTnkIbml7bpl7TvvJoyMDI2LTEyLTIwCuWIhuaUr++8mmBidWlsZC9pb3MtMC4zLjItYXV0aC1ibGVgCuebruaghyBBUEvvvJpgY29tLm1pa3RvbmUuZG1xdHRg77yM5b2T5YmN6Zu355S15qih5ouf5Zmo5a6J6KOF54mI5pys5bim55m+5bqm5Yqg5Zu644CCCgojIyAxLiDov5DooYzml7bohLHlo7MKCi0g5L2/55So6Ieq57yW6K+RIEFuZHJvaWQgeDg2XzY0IOWOn+eUn+WGheWtmOaJq+aPj+WZqO+8jOWcqCByb290IOS4i+ivu+WPliBgL3Byb2MvPHBpZD4vbWFwc2Ag5LiOIGAvcHJvYy88cGlkPi9tZW1g44CCCi0g5YWx5a+85Ye6IDU2IOS4qui/kOihjOaXtiBERVgg5YCZ6YCJ77yb5YW25LitIGBkZXhfN2I5NGVjNDgxXzM1Njk0MzYuYmluYCDlkKsgMjQ2MyDkuKrnsbvjgIExNTM3MiDkuKrmlrnms5XjgIExOTMzNyDmnaHlrZfnrKbkuLLvvIzljIXlkKsgYGNvbS5taWt0b25lLmRtcXR0YCDnmoTlpKfpg6jliIbkuJrliqHnsbvkuI4gYGNvbS5ieWRg44CBYGNvbS5xaW5sYCDkvp3otZbjgIIKLSDlj6bkuIDkuKrkuJrliqEgREVYIOWQqyAyMyDkuKrnsbvjgIIKLSDpgJrov4cgYGFuZHJvZ3VhcmRgIOWvvOWHuiBKYXZhIOa6kOegge+8jOivu+WPluS6hiBgTW9yZUNvbnRyb2xBY3Rpdml0eWDjgIHlm57osIPnsbvjgIFgQnlkS2V5Q29kZXNg44CBYHkxLmdgIOWRveS7pOWIhuWPkeWZqOOAgWB5MS5yYCBNUVRUIOWSjCBgeTEudGAgVURQIOWPkemAgeWunueOsOOAggotIOivgeaNruebruW9le+8mmBhbmFseXNpcy9kZWNvbXBpbGVkL2DjgIIKCiMjIDIuIOW3suehruiupOeahCBBbmRyb2lkIOWKn+iDveWFqOaZrwoKIyMjIOS4u+mhteS4jui9pui+hgoKLSDovabovobkv6Hmga/jgIFPVEEv6L2m6L6G566h55CG5YWl5Y+j44CCCi0g6IO96YeP5Y2h77ya55S16YeP44CB5rK56YeP44CB57qv55S1L+eHg+ayuee7reiIquOAgeaAu+mHjOeoi+OAgUhFViDph4znqIvjgIHnu7zlkIjog73ogJfjgIIKLSDkuLTml7bkuIvovabvvJrmmoLlgZzoh6rliqjnhoTngasv6ZSB6L2m77yM6LWw6L+R6Kej6ZSB5L+d5oyB5Y+v55So44CCCi0g6L2m6L6G5o6n5Yi277ya6JOd54mZ5LyY5YWIL+S7heS6keerr+OAgeaOp+WItue9keagvOOAgeabtOWkmuaOp+WItuOAggotIOi/nOeoi+epuuiwg++8mua4qeW6puOAgemjjumHj+OAgeaooeW8j+OAgeaXtumVv+OAgeWGheWkluW+queOr+OAgeWJjS/lkI7pmaTpnJzjgIIKLSDnjq/looPkuI7lgaXlurfvvJrovablpJbmuKnjgIHovablhoXmuKnjgIHovablhoXmub/luqbjgIHlnaHluqbjgIHnlLXmsaDlgaXlurfjgIHov5EgNTAga23jgIHlkK/lgZzml7bpl7TjgIE1IOmhueWRiuitpueBr+WPiuitpuWRiuWIl+ihqOOAggotIOWbm+i9ruiDjuWOi++8muWOi+WKm+OAgeiDjua4qeOAgeWNleS9jSBrUGHjgIIKLSDmiqXooajvvJo3IOWkqS8zMCDlpKkv5pys5pyIL+iHquWumuS5ieiMg+WbtOOAgeiDveiAly/ooaXog70v6LaL5Yq/5piO57uG44CCCgojIyMg5pu05aSa5o6n5Yi277yIQW5kcm9pZCBNb3JlQ29udHJvbEFjdGl2aXR577yJCgotIOepuuiwg++8mua4qeW6piAxNuKAkzMwwrBD44CB6aOO6YePIDHigJM344CB5qih5byP77yI5Yi25Ya3L+WItueDrS/pgJrpo47vvInjgIHlhoUv5aSW5b6q546v44CB5YmNL+WQjumZpOmcnOOAgeS4u+mpvi/lia/pqb7luqfmpIXvvIjlhbPpl60v6YCa6aOOL+WKoOeDre+8ieOAgeeri+WNs+eUn+aViOOAgeWFs+mXreepuuiwg+OAggotIOi9pueql++8muWbm+eql+S/r+inhuWbvuOAgeWNleeql+KAnOW8gC/ljYrlvIAv5YWz4oCd44CB5aSp56qX5omT5byAL+WFs+mXreOAgemBrumYs+W4mOaJk+W8gC/lhbPpl63jgIHkuIDplK7lhajlvIDnoa7orqTjgIHkuIDplK7ljYrlvIDjgIHkuIDplK7lhajlhbPjgIHliY3mjpLpgJrpo47jgIHlkI7mjpLpgJrpo47jgIHlr7nop5LpgJrpo47jgIIKLSDlpJrlqpLkvZPvvJrmm7Lnm67kv6Hmga/jgIHkuIrkuIDmm7Iv5pKt5pS+5pqC5YGcL+S4i+S4gOabsuOAgemfs+mHjyAw4oCTMzDjgIIKLSDlsY/mjqfvvJrkuIrkuIDpobUv5oiq5Zu+L+S4i+S4gOmhte+8jOS9nOeUqOS6jui9puacuuS4reaOp+Wxj+OAggotIOiHquWumuS5ie+8muiHquWumuS5ieaMh+S7pOWIl+ihqOOAgeaWsOW7ui/nvJbovpEv5Yig6Zmk44CB5o6S5bqP44CB5Zu+5qCH44CB5Y6f5paH5oyH5Luk44CB5LiA6ZSu5omn6KGM44CCCgojIyMg6JOd54mZ6ZKl5YyZ5LiO6Ieq5Yqo5YyWCgotIEJMRSAxMiDkuKrliqjkvZzvvJpVTkxPQ0vjgIFMT0NL44CBVFJVTkvjgIFXSU5ET1dfQ0xPU0XjgIFBQ19PTuOAgUFDX09GRuOAgVNUQUxM44CBU1RBUlRfRU5HSU5F44CBRkxBU0hfTElHSFTjgIFTRUFSQ0hfQVVUT+OAgU9QRU5fUkVBUl9ET09S44CBQ0xPU0VfUkVBUl9ET09S44CCCi0g6Ieq5Yqo5Yik5pat6ZO+77ya6Z2g6L+RL+emu+W8gOinpuWPkeOAgeino+mUgeWkjeaguOOAgeemu+i9puiBlOWKqO+8iOeGhOeBqy/plIHovaYv5YWz56qX77yJ44CB6Kej6ZSB6IGU5Yqo5LiK55S15LiO5byA56m66LCD44CB5pat6ZO+6KGl5Y+R44CB6ZSB6L2m5ZCO5LqR56uv5aSN5qC444CB5ouJ6Zeo5ZCv5Yqo44CB5Y+j6KKL6KGl5YG/44CB5Li05pe25LiL6L2m44CB6Z2Z5q2iL+WKnuWFrC9XaUZpL+ecgeeUteWBnOmHh+OAggotIOiTneeJmeiuvue9ru+8muazouW9ouOAgei/m+WFpS/nprvlvIDpmIjlgLzjgIHplIHovabooaXlgb/jgIHlj6PooovooaXlgb/jgIHpn7PmlYjjgIHoh6rliqjnhoTngasv6ZSB6L2m5q2l6aqk44CB5ouW5ou96LCD5pW044CB6ZSB5bGPL+WQjuWPsOetlueVpeOAggotIOi/nuaOpeS4jumAmuefpe+8mk1RVFTjgIHlsYDln5/nvZEgVURQL1RDUOOAgUhVROOAgemAmuefpeebkeWQrOOAgeaBr+Wxj+i9rOWPkeOAgeWQr+WKqC/nhoTngavmj5DphpLjgIHlhYXnlLUv6KGl6IO9L+iDveiAl+a2iOaBr+OAggoKIyMjIOeUqOaIt+mhteS4juiuvue9rgoKLSDovabovobnrqHnkIYv5YiH5o2i44CB5omr56CB5o6I5p2D6ZKl5YyZ44CB6L2m54mML+i9pui+huWQjeensOOAgeW6lOeUqOW4uOmpu+OAgeS4u+mimOOAgUhVROOAgeaOp+i9puS6jOasoeehruiupOOAgeahjOmdouWNoeeJh+minOiJsi/pgI/mmI7luqYv5oyJ6ZKu44CB5pm66IO95Zy65pmv44CB6YCa55+l5omY566h44CBTVFUVCDov57mjqXjgIHmlbDmja7lr7zlhaUv5a+85Ye644CB5pel5b+X44CB6K+K5pat5a+85Ye644CB5YWz5LqOL+W4ruWKqS/lhY3otKPlo7DmmI4v5LqR56uv5pWw5o2u44CCCi0g5Zy65pmv77ya5Zy65pmv5YiX6KGo44CB5Yib5bu644CB5ZCv55SoL+WBnOeUqOOAgeinpuWPkeadoeS7tuOAgeaJp+ihjOWKqOS9nOOAggotIOaKpeihqO+8muiDveiAly/ooaXog70v6LaL5Yq/77yMQ1NWIOWvvOWHuuOAggotIOahjOmdouWNoeeJh++8mkFuZHJvaWQgQXBwV2lkZ2V0IOaYvuekuuWSjOWbm+aMiemSrumFjee9ruOAggoKIyMgMy4gaU9TIOW3suihpem9kOaIluW3suWunueOsAoKLSDov5DooYzml7bkuJrliqEgREVYIOS4reWPkeeOsOW5tuWvueeFp+S6hiBBbmRyb2lkIOWOn+eJiCBg6L2m6L6GSUTogZTliqg95ZG95LukYCDlsYDln5/nvZEgVURQIOWNj+iuru+8m2lPUyDlt7LmlrDlop4gYExvY2FsSGVhZFVuaXRUZXh0Q29tbWFuZGAg57qv5Ye95pWw44CBYExvY2FsSGVhZFVuaXRMaW5rLnNlbmRDb21tYW5kKClgIOWSjCBgTG9jYWxWZWhpY2xlTW9kZWwuc2VuZENvbW1hbmQoKWDjgIIKLSBpT1MgYERtTW9yZUNvbnRyb2xWaWV3YCDlt7Lku47nuq/ljaDkvY3ljYfnuqfkuLrlj6/miafooYzpobXpnaLvvJoKICAtIOepuuiwg+mhte+8mua4qeW6puOAgemjjumHj+OAgeaooeW8j+OAgeW+queOr+OAgeWJjeWQjumZpOmcnOOAgeS4u+mpvi/lia/pqb7luqfmpIXjgIHnq4vljbPnlJ/mlYjjgIHlhbPpl63nqbrosIPvvJvmkZjopoHmoLzlvI/mjIkgQW5kcm9pZCBg5rip5bqmOjI04pa26aOO6YePOjTilrbliLblhrflvIBgIOaehOmAoOOAggogIC0g6L2m56qX6aG177ya5Zub56qX5L+v6KeG5Zu+44CB5Y2V56qX5byAL+WNiuW8gC/lhbPjgIHlpKnnqpfjgIHpga7pmLPluJjjgIHkuIDplK7lhajlvIAv5Y2K5byAL+WFqOWFs+OAgeWJjeaOki/lkI7mjpIv5a+56KeS6YCa6aOO44CCCiAgLSDlqpLkvZPpobXvvJrkuIrkuIDmm7LjgIHmkq3mlL7mmoLlgZzjgIHkuIvkuIDmm7LjgIHpn7Pph48gMOKAkzMw44CCCiAgLSDlsY/mjqfvvJrkuIrkuIDpobXjgIHmiKrlm77jgIHkuIvkuIDpobXjgIIKICAtIOiHquWumuS5iemhte+8muaWsOW7uuOAgeS/neWtmOOAgeWIoOmZpOOAgemAieaLqeaJp+ihjO+8jOaMgeS5heWMluWIsCBVc2VyRGVmYXVsdHPjgIIKLSDmlrDlop4gYHRvb2xzL0xvY2FsSGVhZFVuaXRDb21tYW5kQ29udHJhY3RUZXN0LnN3aWZ0YO+8jOemu+e6v+mqjOivgSAxOCDpobnvvJoKICAtIEFuZHJvaWQg5p+l6K+iL+WRveS7pOWtl+iKguagvOW8jwogIC0gQ1JMRi/mjaLooYzmi5Lnu50KICAtIDYwMDAwIOWtl+iKgumZkOWItgogIC0g6L2m6L6GIElEIOWQiOazleaApwogIC0g56m66LCD5pGY6KaB5qC85byPCiAgLSDovabnqpflkb3ku6QKICAtIOmfs+mHj+i+ueeVjAogIC0g5aqS5L2T44CB5bqn5qSF44CB5YWo56qX5ZG95Luk5qCH562+CiAgLSDnu4TlkIggd2lyZSDlkb3ku6QKLSDnrKzkuIDova7ov73liqDnmoQgVUkg5a+56b2Q5bey5a6M5oiQ77ya6aaW6aG144CB6JOd54mZ6aG144CB5raI5oGv6aG144CB55So5oi36aG144CB5pu05aSa5o6n5Yi26aG144CCCi0g6YCa6L+H6L+c56iLIG1hY09TIOaehOW7uumqjOivge+8mgogIC0gcnVuIGA1MDUxNjQ0MTM5MmAKICAtIOacrOWcsCBoZWFkdW5pdCBjb21tYW5kIGNvbnRyYWN077yaMTggY2hlY2tzIFBBU1MKICAtIOWumOaWueS6keerr+Wlkee6pu+8mjQ2IGdyb3VwcyBQQVNTCiAgLSDlv6vnhaflpZHnuqbvvJoxMjUgY2hlY2tzIFBBU1MKICAtIOaooeaLn+WZqOaehOW7uiBQQVNTCiAgLSDorr7lpIflvZLmoaMgUEFTUwogIC0gSVBBIOe7k+aehOagoemqjCBQQVNTCiAgLSBJUEEgU0hBLTI1Nu+8mmAzNWVjZmFmOGRkODA0ZTg0Y2E1Mjc5M2Y2NmEwYmJjOGM3MWNiNjUxMzEwMTdjYWU1Y2RhODU1ZTVlY2QwYTYyYAoKIyMgNC4g5LuN5pyq5a6M5oiQ5oiW5peg5rOV5ZyoIGlPUyDnm7TmjqXnhafmkKznmoTpg6jliIYKCi0gQW5kcm9pZCDmm7TlpJrmjqfliLbnmoTigJzok53niZnkvJjlhYgv5LqR56uv5LyY5YWI5a6M5pW06Ieq5Yqo6ZO+6Lev4oCd55uu5YmNIGlPUyDku4XlgZrkuoblsYDln5/nvZEgVURQIOWRveS7pOWPkemAgeWSjOmDqOWIhuW3suacieS6keerry/ok53niZnmiYvliqjlhaXlj6PvvIzlsJrmnKrmioogYEJsZUF1dG9KdWRnZWAg5YWo6YeP54q25oCB5py656e75qSN6L+bIGlPU+OAggotIEFuZHJvaWQg55qE5Zy65pmv6Ieq5Yqo5omn6KGM44CB6YCa55+l5omY566h44CBQXBwV2lkZ2V0IOahjOmdouWNoeeJh+OAgeWQjuWPsOW4uOmpu+OAgeeUteaxoOS8mOWMluOAgeaXoOmanOeijeacjeWKoeOAgeacrOWcsOmfs+aViC/oh6rlrprkuYnpk4Plo7DvvIznm67liY3lnKggaU9TIOS7jeaYr+eugOWMluWunueOsOaIluivtOaYjumhteOAggotIEFuZHJvaWQg55qE5aqS5L2T5o6n5Yi244CB5bGP5o6n44CB6Z+z6YeP5pyA57uI6ZyA6KaB55uu5qCH6L2m5py656uv5oyJIGDovabovoZJROiBlOWKqD3lkb3ku6RgIOWNj+iuruWunueOsOW5tuWunui9pumqjOivge+8m2lPUyDlvZPliY3lj6rmmK/mjInnhacgQW5kcm9pZCDljp/niYjlkb3ku6TmlofmnKzmnoTpgKDlubbmj5DkuqQgVURQ77yM5LiN6IO95oqK4oCc5o+Q5Lqk5oiQ5Yqf4oCd562J5ZCM5LqO6L2m5py65bey5omn6KGM44CCCi0gQW5kcm9pZCDnmb7luqbliqDlm7rlo7PlkowgSk5JIOWOn+eUn+WAjeeOh+mrmOeyvuW6pueul+azleacquWujOaVtOi/mOWOn+S4uiBTd2lmdO+8m+eOsOaciSBpT1Mg5L2/55So5bey5oGi5aSN55qE5LqR56uv44CB6JOd54mZ44CBTVFUVOOAgVVEUCDot6/lvoTjgIIKLSDmiYDmnInnnJ/lrp7ovabmnLrjgIHnnJ/lrp7ovabovobjgIHlrpjmlrnotKblj7fnmbvlvZXjgIHmiavnoIHmjojmnYPlkozovabovobliqjkvZzpqozor4Hku43pnIDnjrDlnLrlrozmiJDjgIIK
+# Android 迪联管家逆向与 iOS 功能对齐报告
+
+整理时间：2026-12-20
+分支：`build/ios-0.3.2-auth-ble`
+目标 APK：`com.miktone.dmqtt`，当前雷电模拟器安装版本带百度加固。
+
+## 1. 运行时脱壳
+
+- 使用自编译 Android x86_64 原生内存扫描器，在 root 下读取 `/proc/<pid>/maps` 与 `/proc/<pid>/mem`。
+- 共导出 56 个运行时 DEX 候选；其中 `dex_7b94ec481_3569436.bin` 含 2463 个类、15372 个方法、19337 条字符串，包含 `com.miktone.dmqtt` 的大部分业务类与 `com.byd`、`com.qinl` 依赖。
+- 另一个业务 DEX 含 23 个类。
+- 通过 `androguard` 导出 Java 源码，读取了 `MoreControlActivity`、回调类、`BydKeyCodes`、`y1.g` 命令分发器、`y1.r` MQTT 和 `y1.t` UDP 发送实现。
+- 证据目录：`analysis/decompiled/`。
+
+## 2. 已确认的 Android 功能全景
+
+### 主页与车辆
+
+- 车辆信息、OTA/车辆管理入口。
+- 能量卡：电量、油量、纯电/燃油续航、总里程、HEV 里程、综合能耗。
+- 临时下车：暂停自动熄火/锁车，走近解锁保持可用。
+- 车辆控制：蓝牙优先/仅云端、控制网格、更多控制。
+- 远程空调：温度、风量、模式、时长、内外循环、前/后除霜。
+- 环境与健康：车外温、车内温、车内湿度、坡度、电池健康、近 50 km、启停时间、5 项告警灯及警告列表。
+- 四轮胎压：压力、胎温、单位 kPa。
+- 报表：7 天/30 天/本月/自定义范围、能耗/补能/趋势明细。
+
+### 更多控制（Android MoreControlActivity）
+
+- 空调：温度 16–30°C、风量 1–7、模式（制冷/制热/通风）、内/外循环、前/后除霜、主驾/副驾座椅（关闭/通风/加热）、立即生效、关闭空调。
+- 车窗：四窗俯视图、单窗“开/半开/关”、天窗打开/关闭、遮阳帘打开/关闭、一键全开确认、一键半开、一键全关、前排通风、后排通风、对角通风。
+- 多媒体：曲目信息、上一曲/播放暂停/下一曲、音量 0–30。
+- 屏控：上一页/截图/下一页，作用于车机中控屏。
+- 自定义：自定义指令列表、新建/编辑/删除、排序、图标、原文指令、一键执行。
+
+### 蓝牙钥匙与自动化
+
+- BLE 12 个动作：UNLOCK、LOCK、TRUNK、WINDOW_CLOSE、AC_ON、AC_OFF、STALL、START_ENGINE、FLASH_LIGHT、SEARCH_AUTO、OPEN_REAR_DOOR、CLOSE_REAR_DOOR。
+- 自动判断链：靠近/离开触发、解锁复核、离车联动（熄火/锁车/关窗）、解锁联动上电与开空调、断链补发、锁车后云端复核、拉门启动、口袋补偿、临时下车、静止/办公/WiFi/省电停采。
+- 蓝牙设置：波形、进入/离开阈值、锁车补偿、口袋补偿、音效、自动熄火/锁车步骤、拖拽调整、锁屏/后台策略。
+- 连接与通知：MQTT、局域网 UDP/TCP、HUD、通知监听、息屏转发、启动/熄火提醒、充电/补能/能耗消息。
+
+### 用户页与设置
+
+- 车辆管理/切换、扫码授权钥匙、车牌/车辆名称、应用常驻、主题、HUD、控车二次确认、桌面卡片颜色/透明度/按钮、智能场景、通知托管、MQTT 连接、数据导入/导出、日志、诊断导出、关于/帮助/免责声明/云端数据。
+- 场景：场景列表、创建、启用/停用、触发条件、执行动作。
+- 报表：能耗/补能/趋势，CSV 导出。
+- 桌面卡片：Android AppWidget 显示和四按钮配置。
+
+## 3. iOS 已补齐或已实现
+
+- 运行时业务 DEX 中发现并对照了 Android 原版 `车辆ID联动=命令` 局域网 UDP 协议；iOS 已新增 `LocalHeadUnitTextCommand` 纯函数、`LocalHeadUnitLink.sendCommand()` 和 `LocalVehicleModel.sendCommand()`。
+- iOS `DmMoreControlView` 已从纯占位升级为可执行页面：
+  - 空调页：温度、风量、模式、循环、前后除霜、主驾/副驾座椅、立即生效、关闭空调；摘要格式按 Android `温度:24▶风量:4▶制冷开` 构造。
+  - 车窗页：四窗俯视图、单窗开/半开/关、天窗、遮阳帘、一键全开/半开/全关、前排/后排/对角通风。
+  - 媒体页：上一曲、播放暂停、下一曲、音量 0–30。
+  - 屏控：上一页、截图、下一页。
+  - 自定义页：新建、保存、删除、选择执行，持久化到 UserDefaults。
+- 新增 `tools/LocalHeadUnitCommandContractTest.swift`，离线验证 18 项：
+  - Android 查询/命令字节格式
+  - CRLF/换行拒绝
+  - 60000 字节限制
+  - 车辆 ID 合法性
+  - 空调摘要格式
+  - 车窗命令
+  - 音量边界
+  - 媒体、座椅、全窗命令标签
+  - 组合 wire 命令
+- 第一轮追加的 UI 对齐已完成：首页、蓝牙页、消息页、用户页、更多控制页。
+- 通过远程 macOS 构建验证：
+  - run `50516441392`
+  - 本地 headunit command contract：18 checks PASS
+  - 官方云端契约：46 groups PASS
+  - 快照契约：125 checks PASS
+  - 模拟器构建 PASS
+  - 设备归档 PASS
+  - IPA 结构校验 PASS
+  - IPA SHA-256：`35ecfaf8dd804e84ca52793f66a0bbc8c71cb65131017cae5cda855e5ecd0a62`
+
+## 4. 仍未完成或无法在 iOS 直接照搬的部分
+
+- Android 更多控制的“蓝牙优先/云端优先完整自动链路”目前 iOS 仅做了局域网 UDP 命令发送和部分已有云端/蓝牙手动入口，尚未把 `BleAutoJudge` 全量状态机移植进 iOS。
+- Android 的场景自动执行、通知托管、AppWidget 桌面卡片、后台常驻、电池优化、无障碍服务、本地音效/自定义铃声，目前在 iOS 仍是简化实现或说明页。
+- Android 的媒体控制、屏控、音量最终需要目标车机端按 `车辆ID联动=命令` 协议实现并实车验证；iOS 当前只是按照 Android 原版命令文本构造并提交 UDP，不能把“提交成功”等同于车机已执行。
+- Android 百度加固壳和 JNI 原生倍率高精度算法未完整还原为 Swift；现有 iOS 使用已恢复的云端、蓝牙、MQTT、UDP 路径。
+- 所有真实车机、真实车辆、官方账号登录、扫码授权和车辆动作验证仍需现场完成。

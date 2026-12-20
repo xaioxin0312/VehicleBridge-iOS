@@ -1,1 +1,148 @@
-aW1wb3J0IFN3aWZ0VUkKCi8vIE1BUks6IC0g6L2s5Y+R5bqU55So77yITm90aWNlQXBwc0FjdGl2aXR577yJCkBNYWluQWN0b3IKc3RydWN0IERtTm90aWNlQXBwc1ZpZXc6IFZpZXcgewogICAgQEVudmlyb25tZW50KFwuZG0pIHByaXZhdGUgdmFyIHQKICAgIEBFbnZpcm9ubWVudChcLmRpc21pc3MpIHByaXZhdGUgdmFyIGRpc21pc3MKICAgIEBTdGF0ZSBwcml2YXRlIHZhciBzZWFyY2ggPSAiIgogICAgQFN0YXRlIHByaXZhdGUgdmFyIHNlbGVjdGVkOiBTZXQ8U3RyaW5nPiA9IFtdCiAgICBwcml2YXRlIGxldCBhcHBMaXN0OiBbU3RyaW5nXSA9IFsi5b6u5L+hIiwgIlFRIiwgIuaUr+S7mOWunSIsICLnn63kv6EiXQoKICAgIHZhciBib2R5OiBzb21lIFZpZXcgewogICAgICAgIFZTdGFjayhzcGFjaW5nOiAwKSB7CiAgICAgICAgICAgIERtVG9wQmFyKHRpdGxlOiAi6L2s5Y+R5bqU55SoIiwgb25CYWNrOiB7IGRpc21pc3MoKSB9KSB7CiAgICAgICAgICAgICAgICBCdXR0b24oIua4heepuiIpIHsgc2VsZWN0ZWQucmVtb3ZlQWxsKCkgfQogICAgICAgICAgICAgICAgICAgIC5mb250KC5zeXN0ZW0oc2l6ZTogMTMpKS5mb3JlZ3JvdW5kQ29sb3IodC5hY2NlbnRUZXh0KS5wYWRkaW5nKC5ob3Jpem9udGFsLCAxMCkKICAgICAgICAgICAgfQogICAgICAgICAgICBUZXh0RmllbGQoIuaQnOe0ouW6lOeUqOWQjeaIluWMheWQjSIsIHRleHQ6ICRzZWFyY2gpCiAgICAgICAgICAgICAgICAuZm9udChEbUZvbnQuY2FwdGlvbigpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0UHJpbWFyeSkKICAgICAgICAgICAgICAgIC5wYWRkaW5nKC5ob3Jpem9udGFsLCAxMikuZnJhbWUoaGVpZ2h0OiA0MikKICAgICAgICAgICAgICAgIC5iYWNrZ3JvdW5kKHQuc3VyZmFjZVN1bmtlbikuY2xpcFNoYXBlKFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiBEbVJhZGl1cy5zbSkpCiAgICAgICAgICAgICAgICAucGFkZGluZyguaG9yaXpvbnRhbCwgMTYpCiAgICAgICAgICAgIEhTdGFjayB7CiAgICAgICAgICAgICAgICBUZXh0KCLlt7LpgIkgXChzZWxlY3RlZC5jb3VudCkg5Liq5bqU55SoIikuZm9udCguc3lzdGVtKHNpemU6IDEyKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgU3BhY2VyKCkKICAgICAgICAgICAgICAgIEJ1dHRvbigi5YWo6YCJ5b2T5YmN57uT5p6cIikgeyBzZWxlY3RlZCA9IFNldChhcHBMaXN0KSB9CiAgICAgICAgICAgICAgICAgICAgLmRpc2FibGVkKHRydWUpLmZvbnQoLnN5c3RlbShzaXplOiAxMikpLmZvcmVncm91bmRDb2xvcih0LmFjY2VudFRleHQpCiAgICAgICAgICAgIH0ucGFkZGluZyguaG9yaXpvbnRhbCwgMTYpLnBhZGRpbmcoLnRvcCwgMTApCiAgICAgICAgICAgIFRleHQoIumAmuefpei9rOWPkeWwmuacquaOpeWFpeOAguS4i+aWueS4uuWuieWNk+WOn+eJiOW4g+WxgOeahOekuuS+i+W6lOeUqOWIl+ihqO+8jOW9k+WJjeS4jeivu+WPluWFtuS7luW6lOeUqOmAmuefpe+8jOS5n+S4jeWQkei9puacuui9rOWPkeOAgiIpCiAgICAgICAgICAgICAgICAuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgLnBhZGRpbmcoLmhvcml6b250YWwsIDE2KS5wYWRkaW5nKC50b3AsIDgpCiAgICAgICAgICAgIFNjcm9sbFZpZXcgewogICAgICAgICAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDgpIHsKICAgICAgICAgICAgICAgICAgICBGb3JFYWNoKGFwcExpc3QsIGlkOiBcLnNlbGYpIHsgbmFtZSBpbgogICAgICAgICAgICAgICAgICAgICAgICBIU3RhY2sgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgSW1hZ2Uoc3lzdGVtTmFtZTogImFwcC5maWxsIikuZm9yZWdyb3VuZENvbG9yKHQudGV4dFNlY29uZGFyeSkuZnJhbWUod2lkdGg6IDI0KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dChuYW1lKS5mb250KERtRm9udC5ib2R5KCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRQcmltYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgU3BhY2VyKCkKICAgICAgICAgICAgICAgICAgICAgICAgICAgIFRvZ2dsZSgiIiwgaXNPbjogYmluZGluZyhmb3I6IG5hbWUpKS5sYWJlbHNIaWRkZW4oKS50aW50KHQuYWNjZW50KQogICAgICAgICAgICAgICAgICAgICAgICB9LnBhZGRpbmcoMTIpLmRtQ2FyZChwYWRkaW5nOiAwKQogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIH0ucGFkZGluZyguaG9yaXpvbnRhbCwgMTYpLnBhZGRpbmcoLnRvcCwgOCkKICAgICAgICAgICAgfS5kaXNhYmxlZCh0cnVlKQogICAgICAgIH0KICAgICAgICAuYmFja2dyb3VuZCh0LmJnKS5uYXZpZ2F0aW9uQmFySGlkZGVuKHRydWUpCiAgICB9CgogICAgcHJpdmF0ZSBmdW5jIGJpbmRpbmcoZm9yIG5hbWU6IFN0cmluZykgLT4gQmluZGluZzxCb29sPiB7CiAgICAgICAgQmluZGluZyhnZXQ6IHsgc2VsZWN0ZWQuY29udGFpbnMobmFtZSkgfSwgc2V0OiB7IHZhbHVlIGluCiAgICAgICAgICAgIGlmIHZhbHVlIHsgc2VsZWN0ZWQuaW5zZXJ0KG5hbWUpIH0gZWxzZSB7IHNlbGVjdGVkLnJlbW92ZShuYW1lKSB9CiAgICAgICAgfSkKICAgIH0KfQoKLy8gTUFSSzogLSDok53niZnosIPlj4LvvIhCbGVUdW5lQWN0aXZpdHnvvIkKQE1haW5BY3RvcgpzdHJ1Y3QgRG1CbGVUdW5lVmlldzogVmlldyB7CiAgICBARW52aXJvbm1lbnQoXC5kbSkgcHJpdmF0ZSB2YXIgdAogICAgQEVudmlyb25tZW50KFwuZGlzbWlzcykgcHJpdmF0ZSB2YXIgZGlzbWlzcwogICAgQFN0YXRlIHByaXZhdGUgdmFyIG5lYXJUaHJlc2hvbGQgPSAtNzAuMAogICAgQFN0YXRlIHByaXZhdGUgdmFyIGZhclRocmVzaG9sZCA9IC04Mi4wCiAgICBAU3RhdGUgcHJpdmF0ZSB2YXIgc3RhYmxlU2VjID0gMS4wCiAgICBAU3RhdGUgcHJpdmF0ZSB2YXIgdW5zYXZlZCA9IGZhbHNlCgogICAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDApIHsKICAgICAgICAgICAgRG1Ub3BCYXIodGl0bGU6ICLok53niZnorr7nva4iLCB0aXRsZUZvbnQ6IERtRm9udC5oMiguYm9sZCksIG9uQmFjazogeyBkaXNtaXNzKCkgfSkgewogICAgICAgICAgICAgICAgaWYgdW5zYXZlZCB7IFRleHQoIuKAoiDmnKrkv53lrZgiKS5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC53YXJuaW5nKSB9CiAgICAgICAgICAgIH0KICAgICAgICAgICAgU2Nyb2xsVmlldyB7CiAgICAgICAgICAgICAgICBWU3RhY2soc3BhY2luZzogMTIpIHsKICAgICAgICAgICAgICAgICAgICBEbUNhcmRCb3gocGFkZGluZzogMTQpIHsKICAgICAgICAgICAgICAgICAgICAgICAgVlN0YWNrKGFsaWdubWVudDogLmxlYWRpbmcsIHNwYWNpbmc6IDE0KSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLms6LlvaLosIPmlbQgwrcg6LWw6L+R6Kej6ZSBIMK3IOemu+W8gOmUgei9piDCtyDmipHliLYiKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBzbGlkZXJSb3coIui1sOi/kemYiOWAvCIsIHZhbHVlOiAkbmVhclRocmVzaG9sZCwgcmFuZ2U6IC0xMTAgLi4uIC0yMCkKICAgICAgICAgICAgICAgICAgICAgICAgICAgIHNsaWRlclJvdygi56a75byA6ZiI5YC8IiwgdmFsdWU6ICRmYXJUaHJlc2hvbGQsIHJhbmdlOiAtMTEwIC4uLiAtMjApCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBzbGlkZXJSb3coIueos+WumuaXtumXtCIsIHZhbHVlOiAkc3RhYmxlU2VjLCByYW5nZTogMC41IC4uLiA1LCB1bml0OiAiIOenkiIsIGRlY2ltYWxzOiAxKQogICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIEJ1dHRvbigi5L+d5a2Y5Y+C5pWwIikgeyB1bnNhdmVkID0gZmFsc2UgfQogICAgICAgICAgICAgICAgICAgICAgICAuYnV0dG9uU3R5bGUoRG1QcmltYXJ5QnV0dG9uU3R5bGUoaGVpZ2h0OiA0OCkpCiAgICAgICAgICAgICAgICB9LnBhZGRpbmcoMTYpCiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgLmJhY2tncm91bmQodC5iZykubmF2aWdhdGlvbkJhckhpZGRlbih0cnVlKQogICAgICAgIC5vbkNoYW5nZShvZjogbmVhclRocmVzaG9sZCkgeyBfIGluIHVuc2F2ZWQgPSB0cnVlIH0KICAgICAgICAub25DaGFuZ2Uob2Y6IGZhclRocmVzaG9sZCkgeyBfIGluIHVuc2F2ZWQgPSB0cnVlIH0KICAgICAgICAub25DaGFuZ2Uob2Y6IHN0YWJsZVNlYykgeyBfIGluIHVuc2F2ZWQgPSB0cnVlIH0KICAgIH0KCiAgICBwcml2YXRlIGZ1bmMgc2xpZGVyUm93KF8gdGl0bGU6IFN0cmluZywgdmFsdWU6IEJpbmRpbmc8RG91YmxlPiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgcmFuZ2U6IENsb3NlZFJhbmdlPERvdWJsZT4sIHVuaXQ6IFN0cmluZyA9ICIgZEJtIiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgZGVjaW1hbHM6IEludCA9IDApIC0+IHNvbWUgVmlldyB7CiAgICAgICAgVlN0YWNrKGFsaWdubWVudDogLmxlYWRpbmcsIHNwYWNpbmc6IDYpIHsKICAgICAgICAgICAgSFN0YWNrIHsKICAgICAgICAgICAgICAgIFRleHQodGl0bGUpLmZvbnQoRG1Gb250LmNhcHRpb24oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFNlY29uZGFyeSkKICAgICAgICAgICAgICAgIFNwYWNlcigpCiAgICAgICAgICAgICAgICBUZXh0KGRlY2ltYWxzID09IDAgPyAiXChJbnQodmFsdWUud3JhcHBlZFZhbHVlKSlcKHVuaXQpIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDogU3RyaW5nKGZvcm1hdDogIiUuMWYiLCB2YWx1ZS53cmFwcGVkVmFsdWUpICsgdW5pdCkKICAgICAgICAgICAgICAgICAgICAuZm9udChEbUZvbnQuY2FwdGlvbiguYm9sZCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRQcmltYXJ5KQogICAgICAgICAgICB9CiAgICAgICAgICAgIFNsaWRlcih2YWx1ZTogdmFsdWUsIGluOiByYW5nZSkudGludCh0LmFjY2VudCkKICAgICAgICB9CiAgICB9Cn0KCi8vIE1BUks6IC0g5omr56CB77yITXF0dFFyU2NhbkFjdGl2aXR577yJCkBNYWluQWN0b3IKc3RydWN0IERtUXJTY2FuVmlldzogVmlldyB7CiAgICBARW52aXJvbm1lbnQoXC5kbSkgcHJpdmF0ZSB2YXIgdAogICAgQEVudmlyb25tZW50KFwuZGlzbWlzcykgcHJpdmF0ZSB2YXIgZGlzbWlzcwogICAgdmFyIG9uSW1wb3J0OiAoU3RyaW5nKSAtPiBWb2lkID0geyBfIGluIH0KCiAgICB2YXIgYm9keTogc29tZSBWaWV3IHsKICAgICAgICBaU3RhY2sgewogICAgICAgICAgICBDb2xvci5ibGFjay5pZ25vcmVzU2FmZUFyZWEoKQogICAgICAgICAgICBWU3RhY2sgewogICAgICAgICAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDQpIHsKICAgICAgICAgICAgICAgICAgICBUZXh0KCLmiavmj4/ovabmnLogTVFUVCDphY3nva7kuoznu7TnoIEiKQogICAgICAgICAgICAgICAgICAgICAgICAuZm9udCguc3lzdGVtKHNpemU6IDE3LCB3ZWlnaHQ6IC5ib2xkKSkuZm9yZWdyb3VuZENvbG9yKC53aGl0ZSkKICAgICAgICAgICAgICAgICAgICBUZXh0KCLlnKjovabmnLrnmoTjgIzmj5Lku7bmianlsZUg4oC6IE1RVFTorr7nva7jgI3ngrnlh7vjgIzmmL7npLrphY3nva7kuoznu7TnoIHjgI0iKQogICAgICAgICAgICAgICAgICAgICAgICAuZm9udCguc3lzdGVtKHNpemU6IDEyKSkuZm9yZWdyb3VuZENvbG9yKENvbG9yKGhleDogMHhiYmQzYzkpKQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgLmZyYW1lKG1heFdpZHRoOiAuaW5maW5pdHkpLnBhZGRpbmcoLnRvcCwgNDApCiAgICAgICAgICAgICAgICBTcGFjZXIoKQogICAgICAgICAgICAgICAgUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDgpCiAgICAgICAgICAgICAgICAgICAgLnN0cm9rZUJvcmRlcihDb2xvcihoZXg6IDB4YmJkM2M5KSwgbGluZVdpZHRoOiAyKQogICAgICAgICAgICAgICAgICAgIC5mcmFtZSh3aWR0aDogMjQwLCBoZWlnaHQ6IDI0MCkKICAgICAgICAgICAgICAgIFNwYWNlcigpCiAgICAgICAgICAgICAgICBWU3RhY2soc3BhY2luZzogMTIpIHsKICAgICAgICAgICAgICAgICAgICBUZXh0KCLmiavjgIzphY3nva7noIHjgI3ljbPlrozmiJDlr7zlhaXvvJtTU0wg6K+B5Lmm5Y+v5YaN5omr6K+B5Lmm56CB5oiW54K544CM5LuO55u45YaM6YCJ5Zu+44CNIikKICAgICAgICAgICAgICAgICAgICAgICAgLmZvbnQoLnN5c3RlbShzaXplOiAxMykpLmZvcmVncm91bmRDb2xvcigud2hpdGUpCiAgICAgICAgICAgICAgICAgICAgICAgIC5tdWx0aWxpbmVUZXh0QWxpZ25tZW50KC5jZW50ZXIpLmZyYW1lKG1pbkhlaWdodDogNDApCiAgICAgICAgICAgICAgICAgICAgQnV0dG9uKCLku47nm7jlhozpgInlm77or4bliKsiKSB7IGRpc21pc3MoKSB9CiAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KC5zeXN0ZW0oc2l6ZTogMTUpKS5mb3JlZ3JvdW5kQ29sb3IoQ29sb3IoaGV4OiAweGJiZDNjOSkpCiAgICAgICAgICAgICAgICAgICAgICAgIC5mcmFtZShoZWlnaHQ6IDQ0KS5wYWRkaW5nKC5ob3Jpem9udGFsLCAyOCkKICAgICAgICAgICAgICAgICAgICAgICAgLm92ZXJsYXkoUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IDIyKS5zdHJva2VCb3JkZXIoQ29sb3IoaGV4OiAweGJiZDNjOSksIGxpbmVXaWR0aDogMSkpCiAgICAgICAgICAgICAgICAgICAgQnV0dG9uKCLlj5bmtogiKSB7IGRpc21pc3MoKSB9CiAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KC5zeXN0ZW0oc2l6ZTogMTUpKS5mb3JlZ3JvdW5kQ29sb3IoLndoaXRlKQogICAgICAgICAgICAgICAgICAgICAgICAuZnJhbWUoaGVpZ2h0OiA0NCkucGFkZGluZyguaG9yaXpvbnRhbCwgMjgpCiAgICAgICAgICAgICAgICAgICAgICAgIC5vdmVybGF5KFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiAyMikuc3Ryb2tlQm9yZGVyKENvbG9yKGhleDogMHhiYmQzYzkpLCBsaW5lV2lkdGg6IDEpKQogICAgICAgICAgICAgICAgfS5wYWRkaW5nKC5ib3R0b20sIDQwKQogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgIC5uYXZpZ2F0aW9uQmFySGlkZGVuKHRydWUpCiAgICB9Cn0K
+import SwiftUI
+
+// MARK: - 转发应用（NoticeAppsActivity）
+@MainActor
+struct DmNoticeAppsView: View {
+    @Environment(\.dm) private var t
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+    @State private var selected: Set<String> = []
+    private let appList: [String] = ["微信", "QQ", "支付宝", "短信"]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DmTopBar(title: "转发应用", onBack: { dismiss() }) {
+                Button("清空") { selected.removeAll() }
+                    .font(.system(size: 13)).foregroundColor(t.accentText).padding(.horizontal, 10)
+            }
+            TextField("搜索应用名或包名", text: $search)
+                .font(DmFont.caption()).foregroundColor(t.textPrimary)
+                .padding(.horizontal, 12).frame(height: 42)
+                .background(t.surfaceSunken).clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                .padding(.horizontal, 16)
+            HStack {
+                Text("已选 \(selected.count) 个应用").font(.system(size: 12)).foregroundColor(t.textTertiary)
+                Spacer()
+                Button("全选当前结果") { selected = Set(appList) }
+                    .disabled(true).font(.system(size: 12)).foregroundColor(t.accentText)
+            }.padding(.horizontal, 16).padding(.top, 10)
+            Text("通知转发尚未接入。下方为安卓原版布局的示例应用列表，当前不读取其他应用通知，也不向车机转发。")
+                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                .padding(.horizontal, 16).padding(.top, 8)
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(appList, id: \.self) { name in
+                        HStack {
+                            Image(systemName: "app.fill").foregroundColor(t.textSecondary).frame(width: 24)
+                            Text(name).font(DmFont.body()).foregroundColor(t.textPrimary)
+                            Spacer()
+                            Toggle("", isOn: binding(for: name)).labelsHidden().tint(t.accent)
+                        }.padding(12).dmCard(padding: 0)
+                    }
+                }.padding(.horizontal, 16).padding(.top, 8)
+            }.disabled(true)
+        }
+        .background(t.bg).navigationBarHidden(true)
+    }
+
+    private func binding(for name: String) -> Binding<Bool> {
+        Binding(get: { selected.contains(name) }, set: { value in
+            if value { selected.insert(name) } else { selected.remove(name) }
+        })
+    }
+}
+
+// MARK: - 蓝牙调参（BleTuneActivity）
+@MainActor
+struct DmBleTuneView: View {
+    @Environment(\.dm) private var t
+    @Environment(\.dismiss) private var dismiss
+    @State private var nearThreshold = -70.0
+    @State private var farThreshold = -82.0
+    @State private var stableSec = 1.0
+    @State private var unsaved = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DmTopBar(title: "蓝牙设置", titleFont: DmFont.h2(.bold), onBack: { dismiss() }) {
+                if unsaved { Text("• 未保存").font(DmFont.micro()).foregroundColor(t.warning) }
+            }
+            ScrollView {
+                VStack(spacing: 12) {
+                    DmCardBox(padding: 14) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("波形调整 · 走近解锁 · 离开锁车 · 抑制")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            sliderRow("走近阈值", value: $nearThreshold, range: -110 ... -20)
+                            sliderRow("离开阈值", value: $farThreshold, range: -110 ... -20)
+                            sliderRow("稳定时间", value: $stableSec, range: 0.5 ... 5, unit: " 秒", decimals: 1)
+                        }
+                    }
+                    Button("保存参数") { unsaved = false }
+                        .buttonStyle(DmPrimaryButtonStyle(height: 48))
+                }.padding(16)
+            }
+        }
+        .background(t.bg).navigationBarHidden(true)
+        .onChange(of: nearThreshold) { _ in unsaved = true }
+        .onChange(of: farThreshold) { _ in unsaved = true }
+        .onChange(of: stableSec) { _ in unsaved = true }
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>,
+                           range: ClosedRange<Double>, unit: String = " dBm",
+                           decimals: Int = 0) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(DmFont.caption()).foregroundColor(t.textSecondary)
+                Spacer()
+                Text(decimals == 0 ? "\(Int(value.wrappedValue))\(unit)"
+                                   : String(format: "%.1f", value.wrappedValue) + unit)
+                    .font(DmFont.caption(.bold)).foregroundColor(t.textPrimary)
+            }
+            Slider(value: value, in: range).tint(t.accent)
+        }
+    }
+}
+
+// MARK: - 扫码（MqttQrScanActivity）
+@MainActor
+struct DmQrScanView: View {
+    @Environment(\.dm) private var t
+    @Environment(\.dismiss) private var dismiss
+    var onImport: (String) -> Void = { _ in }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack {
+                VStack(spacing: 4) {
+                    Text("扫描车机 MQTT 配置二维码")
+                        .font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+                    Text("在车机的「插件扩展 › MQTT设置」点击「显示配置二维码」")
+                        .font(.system(size: 12)).foregroundColor(Color(hex: 0xbbd3c9))
+                }
+                .frame(maxWidth: .infinity).padding(.top, 40)
+                Spacer()
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Color(hex: 0xbbd3c9), lineWidth: 2)
+                    .frame(width: 240, height: 240)
+                Spacer()
+                VStack(spacing: 12) {
+                    Text("扫「配置码」即完成导入；SSL 证书可再扫证书码或点「从相册选图」")
+                        .font(.system(size: 13)).foregroundColor(.white)
+                        .multilineTextAlignment(.center).frame(minHeight: 40)
+                    Button("从相册选图识别") { dismiss() }
+                        .font(.system(size: 15)).foregroundColor(Color(hex: 0xbbd3c9))
+                        .frame(height: 44).padding(.horizontal, 28)
+                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0xbbd3c9), lineWidth: 1))
+                    Button("取消") { dismiss() }
+                        .font(.system(size: 15)).foregroundColor(.white)
+                        .frame(height: 44).padding(.horizontal, 28)
+                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0xbbd3c9), lineWidth: 1))
+                }.padding(.bottom, 40)
+            }
+        }
+        .navigationBarHidden(true)
+    }
+}

@@ -1,1 +1,316 @@
-aW1wb3J0IFN3aWZ0VUkKCi8vIE1BUks6IC0g5Zy65pmv5a2Y5YKo77yIQW5kcm9pZCBkbXF0dF9zY2VuZXMvaXRlbXPvvIkKQE1haW5BY3RvcgpmaW5hbCBjbGFzcyBEbVNjZW5lU3RvcmU6IE9ic2VydmFibGVPYmplY3QgewogICAgQFB1Ymxpc2hlZCB2YXIgc2NlbmVzOiBbQW5kcm9pZFNjZW5lXSA9IFtdCiAgICBwcml2YXRlIGxldCBkZWZhdWx0cyA9IFVzZXJEZWZhdWx0cy5zdGFuZGFyZAogICAgcHJpdmF0ZSBsZXQga2V5ID0gImRtcXR0X3NjZW5lcy5pdGVtcyIKCiAgICBpbml0KCkgeyBsb2FkKCkgfQoKICAgIGZ1bmMgbG9hZCgpIHsKICAgICAgICBpZiBsZXQgZGF0YSA9IGRlZmF1bHRzLmRhdGEoZm9yS2V5OiBrZXkpLAogICAgICAgICAgIGxldCBzYXZlZCA9IHRyeT8gSlNPTkRlY29kZXIoKS5kZWNvZGUoW0FuZHJvaWRTY2VuZV0uc2VsZiwgZnJvbTogZGF0YSkgewogICAgICAgICAgICBzY2VuZXMgPSBzYXZlZAogICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgIHNjZW5lcyA9IFtdCiAgICAgICAgfQogICAgfQoKICAgIGZ1bmMgc2F2ZSgpIHsKICAgICAgICBpZiBsZXQgZGF0YSA9IHRyeT8gSlNPTkVuY29kZXIoKS5lbmNvZGUoc2NlbmVzKSB7CiAgICAgICAgICAgIGRlZmF1bHRzLnNldChkYXRhLCBmb3JLZXk6IGtleSkKICAgICAgICB9CiAgICB9CgogICAgZnVuYyBhZGQoKSB7CiAgICAgICAgc2NlbmVzLmFwcGVuZChBbmRyb2lkU2NlbmUobmFtZTogIuaWsOWcuuaZryBcKHNjZW5lcy5jb3VudCArIDEpIikpCiAgICAgICAgc2F2ZSgpCiAgICB9CgogICAgZnVuYyByZW1vdmUoXyBzY2VuZTogQW5kcm9pZFNjZW5lKSB7CiAgICAgICAgc2NlbmVzLnJlbW92ZUFsbCB7ICQwLmlkID09IHNjZW5lLmlkIH0KICAgICAgICBzYXZlKCkKICAgIH0KfQoKLy8gTUFSSzogLSDlnLrmma/liJfooajvvIhTY2VuZUxpc3RBY3Rpdml0ee+8iQpATWFpbkFjdG9yCnN0cnVjdCBEbVNjZW5lTGlzdFZpZXc6IFZpZXcgewogICAgQEVudmlyb25tZW50KFwuZG0pIHByaXZhdGUgdmFyIHQKICAgIEBFbnZpcm9ubWVudChcLmRpc21pc3MpIHByaXZhdGUgdmFyIGRpc21pc3MKICAgIEBPYnNlcnZlZE9iamVjdCB2YXIgbXF0dDogVmVoaWNsZVZpZXdNb2RlbAogICAgQE9ic2VydmVkT2JqZWN0IHZhciBsb2NhbDogTG9jYWxWZWhpY2xlTW9kZWwKICAgIEBTdGF0ZU9iamVjdCBwcml2YXRlIHZhciBzdG9yZSA9IERtU2NlbmVTdG9yZSgpCiAgICBAU3RhdGVPYmplY3QgcHJpdmF0ZSB2YXIgY2xvdWQgPSBEbUNsb3VkU2Vzc2lvbk1vZGVsKCkKICAgIEBTdGF0ZSBwcml2YXRlIHZhciBzeW5jVGV4dCA9ICIiCgogICAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDApIHsKICAgICAgICAgICAgRG1Ub3BCYXIodGl0bGU6ICLmmbrog73lnLrmma8iLCBvbkJhY2s6IHsgZGlzbWlzcygpIH0pIHsKICAgICAgICAgICAgICAgIEJ1dHRvbigi5paw5bu6IikgeyBzdG9yZS5hZGQoKSB9CiAgICAgICAgICAgICAgICAgICAgLmZvbnQoRG1Gb250LmNhcHRpb24oLmJvbGQpKS5mb3JlZ3JvdW5kQ29sb3IodC5hY2NlbnRUZXh0KQogICAgICAgICAgICAgICAgICAgIC5wYWRkaW5nKC5ob3Jpem9udGFsLCA4KQogICAgICAgICAgICB9CiAgICAgICAgICAgIFNjcm9sbFZpZXcgewogICAgICAgICAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDEwKSB7CiAgICAgICAgICAgICAgICAgICAgVGV4dCgi5Zy65pmv5Zyo6L2m5py656uv5omn6KGM77yM5omL5py65Y+q6LSf6LSj57yW6L6R44CC5pS55a6M5b+F6aG754K544CM5ZCM5q2l5YWo6YOo5Yiw6L2m5py644CN77yM6L2m5py65pS25Yiw5ZCO5oyJ6Ze06ZqU5Yik5pat5p2h5Lu244CC6Ze06ZqUIDwzMDAg56eS6KaB5p2h5Lu26YeN5paw5ruh6Laz5omN5YaN5omn6KGM77ybOTk5IOWPquaJp+ihjOS4gOasoeOAgiIpCiAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgIC5mcmFtZShtYXhXaWR0aDogLmluZmluaXR5LCBhbGlnbm1lbnQ6IC5sZWFkaW5nKQogICAgICAgICAgICAgICAgICAgIEJ1dHRvbiB7CiAgICAgICAgICAgICAgICAgICAgICAgIHN5bmNBbGwoKQogICAgICAgICAgICAgICAgICAgIH0gbGFiZWw6IHsKICAgICAgICAgICAgICAgICAgICAgICAgSFN0YWNrIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgIEltYWdlKHN5c3RlbU5hbWU6ICJhcnJvdy50cmlhbmdsZS4yLmNpcmNsZXBhdGgiKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi5ZCM5q2l5YWo6YOo5Yiw6L2m5py6IikuZm9udChEbUZvbnQuYm9keSguYm9sZCkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBTcGFjZXIoKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgiXChzdG9yZS5zY2VuZXMuY291bnQpIOS4qiIpLmZvbnQoRG1Gb250LmNhcHRpb24oKSkKICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICAuZm9yZWdyb3VuZENvbG9yKHQuYWNjZW50VGV4dCkKICAgICAgICAgICAgICAgICAgICAgICAgLnBhZGRpbmcoLmhvcml6b250YWwsIDE0KS5mcmFtZShoZWlnaHQ6IDQ4KQogICAgICAgICAgICAgICAgICAgICAgICAuYmFja2dyb3VuZCh0LmFjY2VudFNvZnQpLmNsaXBTaGFwZShSb3VuZGVkUmVjdGFuZ2xlKGNvcm5lclJhZGl1czogRG1SYWRpdXMubWQpKQogICAgICAgICAgICAgICAgICAgIH0uYnV0dG9uU3R5bGUoLnBsYWluKQogICAgICAgICAgICAgICAgICAgIGlmICFzeW5jVGV4dC5pc0VtcHR5IHsKICAgICAgICAgICAgICAgICAgICAgICAgVGV4dChzeW5jVGV4dCkuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFNlY29uZGFyeSkKICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mcmFtZShtYXhXaWR0aDogLmluZmluaXR5LCBhbGlnbm1lbnQ6IC5sZWFkaW5nKQogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICBpZiBzdG9yZS5zY2VuZXMuaXNFbXB0eSB7CiAgICAgICAgICAgICAgICAgICAgICAgIFRleHQoIui/mOayoeacieWcuuaZr+OAguaZuuiDveWcuuaZr+eUsei9puacuuerr+aJp+ihjO+8mui/memHjOe8lui+keinhOWImeW5tuOAjOWQjOatpeWIsOi9puacuuOAjeWQju+8jOi9puacuuaMieiuvuWumueahOmXtOmalOWIpOaWreadoeS7tu+8jOa7oei2s+WNs+aJp+ihjOWwj+i/quaMh+S7pOOAgiIpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAuZm9udChEbUZvbnQuY2FwdGlvbigpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAuZnJhbWUobWF4V2lkdGg6IC5pbmZpbml0eSkucGFkZGluZygudmVydGljYWwsIDQwKQogICAgICAgICAgICAgICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgICAgICAgICAgICAgIEZvckVhY2goJHN0b3JlLnNjZW5lcykgeyAkc2NlbmUgaW4KICAgICAgICAgICAgICAgICAgICAgICAgICAgIE5hdmlnYXRpb25MaW5rIHsgRG1TY2VuZUVkaXRWaWV3KHNjZW5lOiAkc2NlbmUsIHN0b3JlOiBzdG9yZSkgfSBsYWJlbDogewogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEhTdGFjayB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEltYWdlKHN5c3RlbU5hbWU6ICJzcGFya2xlcyIpLmZvcmVncm91bmRDb2xvcih0LmFjY2VudCkKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mcmFtZSh3aWR0aDogMjQpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFZTdGFjayhhbGlnbm1lbnQ6IC5sZWFkaW5nLCBzcGFjaW5nOiAyKSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KHNjZW5lLm5hbWUpLmZvbnQoRG1Gb250LmJvZHkoLmJvbGQpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0UHJpbWFyeSkKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFRleHQoc2NlbmUuc3RhdGUgPT0gMSA/ICLlt7LlkK/nlKgiIDogIuW3suWBnOeUqCIpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLmZvbnQoRG1Gb250Lm1pY3JvKCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRUZXJ0aWFyeSkKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFRleHQoc2NlbmUuY29uZGl0aW9ucy5pc0VtcHR5ID8gIuaXoOadoeS7tiIKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgOiBzY2VuZS5jb25kaXRpb25zLm1hcCB7ICJcKCQwLnR5cGVUaXRsZSkgXCgkMC5jb21wYXJlVGl0bGUpIiB9LmpvaW5lZChzZXBhcmF0b3I6ICIg5LiUICIpKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpLmxpbmVMaW1pdCgxKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFNwYWNlcigpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEltYWdlKHN5c3RlbU5hbWU6ICJjaGV2cm9uLnJpZ2h0IikKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KC5zeXN0ZW0oc2l6ZTogMTMsIHdlaWdodDogLnNlbWlib2xkKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAucGFkZGluZygxNCkuZnJhbWUobWF4V2lkdGg6IC5pbmZpbml0eSwgYWxpZ25tZW50OiAubGVhZGluZykKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAuYmFja2dyb3VuZChMaW5lYXJHcmFkaWVudChjb2xvcnM6IFt0LmNhcmRUb3AsIHQuY2FyZEJvdHRvbV0sIHN0YXJ0UG9pbnQ6IC50b3AsIGVuZFBvaW50OiAuYm90dG9tKSkKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAuY2xpcFNoYXBlKFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiBEbVJhZGl1cy5sZykpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLm92ZXJsYXkoUm91bmRlZFJlY3RhbmdsZShjb3JuZXJSYWRpdXM6IERtUmFkaXVzLmxnKS5zdHJva2VCb3JkZXIodC5ib3JkZXIsIGxpbmVXaWR0aDogMC43NSkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICB9LmJ1dHRvblN0eWxlKC5wbGFpbikKICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIC5wYWRkaW5nKC5ob3Jpem9udGFsLCAxNikucGFkZGluZyguYm90dG9tLCAyNCkKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICAuYmFja2dyb3VuZCh0LmJnKS5uYXZpZ2F0aW9uQmFySGlkZGVuKHRydWUpCiAgICAgICAgLm1vZGlmaWVyKERtQ2xvdWRTZXNzaW9uUmVmcmVzaChtb2RlbDogY2xvdWQpKQogICAgICAgIC5vbkFwcGVhciB7IHN0b3JlLmxvYWQoKSB9CiAgICB9CgogICAgcHJpdmF0ZSBmdW5jIHN5bmNBbGwoKSB7CiAgICAgICAgZ3VhcmQgIXN0b3JlLnNjZW5lcy5pc0VtcHR5IGVsc2UgeyBzeW5jVGV4dCA9ICLmsqHmnInlj6/lkIzmraXnmoTlnLrmma8iOyByZXR1cm4gfQogICAgICAgIGd1YXJkIGxldCB2ZWhpY2xlSWQgPSBjdXJyZW50Q2FySWRlbnRpdHkgZWxzZSB7IHN5bmNUZXh0ID0gIuivpeWcuuaZr+mcgOimgei9puacuueahOKAnOi9puWeiz1WSU7igJ3moIfor4bvvIzor7flhYjlnKjovabovobnrqHnkIblrozmiJDmiavnoIHmjojmnYMiOyByZXR1cm4gfQogICAgICAgIGRvIHsKICAgICAgICAgICAgbGV0IGNvbW1hbmQgPSB0cnkgQW5kcm9pZFNjZW5lU3luYy5jb21tYW5kKHZlaGljbGVJZDogdmVoaWNsZUlkLCBzY2VuZXM6IHN0b3JlLnNjZW5lcykKICAgICAgICAgICAgaWYgbG9jYWwuc2VuZENvbW1hbmQoY29tbWFuZCkgewogICAgICAgICAgICAgICAgc3luY1RleHQgPSAi5bey5o+Q5Lqk5ZCM5q2l5Zy65pmv77yIXChzdG9yZS5zY2VuZXMuY291bnQpIOS4qu+8iSIKICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgIHN5bmNUZXh0ID0gIuWQjOatpeWksei0pe+8mlwobG9jYWwuZXJyb3IpIgogICAgICAgICAgICB9CiAgICAgICAgfSBjYXRjaCB7CiAgICAgICAgICAgIHN5bmNUZXh0ID0gIuWcuuaZr+WKoOWvhuWksei0pSIKICAgICAgICB9CiAgICB9CgogICAgcHJpdmF0ZSB2YXIgY3VycmVudENhcklkZW50aXR5OiBTdHJpbmc/IHsKICAgICAgICBpZiBsZXQgc3VtbWFyeSA9IGNsb3VkLnN1bW1hcnksIHN1bW1hcnkuaGFzVG9rZW4sCiAgICAgICAgICAgbGV0IHZpbiA9IHN1bW1hcnkuYXNzb2NpYXRpb24/LnZpbiwgIXZpbi5pc0VtcHR5IHsKICAgICAgICAgICAgbGV0IG1vZGVsID0gc3VtbWFyeS5tb2RlbC5pc0VtcHR5ID8gc3VtbWFyeS5hbGlhcyA6IHN1bW1hcnkubW9kZWwKICAgICAgICAgICAgaWYgIW1vZGVsLmlzRW1wdHkgeyByZXR1cm4gbW9kZWwgKyAiPSIgKyB2aW4gfQogICAgICAgICAgICByZXR1cm4gdmluCiAgICAgICAgfQogICAgICAgIGlmIGxldCBwYWlyaW5nID0gbXF0dC5wYWlyaW5nIHsgcmV0dXJuIHBhaXJpbmcudmVoaWNsZUlkIH0KICAgICAgICByZXR1cm4gbG9jYWwudmVoaWNsZUlkLmlzRW1wdHkgPyBuaWwgOiBsb2NhbC52ZWhpY2xlSWQKICAgIH0KfQoKLy8gTUFSSzogLSDlnLrmma/nvJbovpHvvIhTY2VuZUVkaXRBY3Rpdml0ee+8iQpATWFpbkFjdG9yCnN0cnVjdCBEbVNjZW5lRWRpdFZpZXc6IFZpZXcgewogICAgQEVudmlyb25tZW50KFwuZG0pIHByaXZhdGUgdmFyIHQKICAgIEBFbnZpcm9ubWVudChcLmRpc21pc3MpIHByaXZhdGUgdmFyIGRpc21pc3MKICAgIEBCaW5kaW5nIHZhciBzY2VuZTogQW5kcm9pZFNjZW5lCiAgICBAT2JzZXJ2ZWRPYmplY3QgdmFyIHN0b3JlOiBEbVNjZW5lU3RvcmUKCiAgICB2YXIgYm9keTogc29tZSBWaWV3IHsKICAgICAgICBWU3RhY2soc3BhY2luZzogMCkgewogICAgICAgICAgICBEbVRvcEJhcih0aXRsZTogIue8lui+keWcuuaZryIsIG9uQmFjazogeyBkaXNtaXNzKCkgfSkgewogICAgICAgICAgICAgICAgQnV0dG9uKCLkv53lrZgiKSB7IHN0b3JlLnNhdmUoKTsgZGlzbWlzcygpIH0KICAgICAgICAgICAgICAgICAgICAuZm9udChEbUZvbnQuY2FwdGlvbiguYm9sZCkpLmZvcmVncm91bmRDb2xvcih0LmFjY2VudFRleHQpCiAgICAgICAgICAgICAgICAgICAgLnBhZGRpbmcoLmhvcml6b250YWwsIDgpCiAgICAgICAgICAgIH0KICAgICAgICAgICAgU2Nyb2xsVmlldyB7CiAgICAgICAgICAgICAgICBWU3RhY2soc3BhY2luZzogMTIpIHsKICAgICAgICAgICAgICAgICAgICBEbUNhcmRCb3gocGFkZGluZzogMTQpIHsKICAgICAgICAgICAgICAgICAgICAgICAgVlN0YWNrKGFsaWdubWVudDogLmxlYWRpbmcsIHNwYWNpbmc6IDEwKSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLlnLrmma/lkI3np7AiKS5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0RmllbGQoIuivt+i+k+WFpeWcuuaZr+WQjeensCIsIHRleHQ6ICRzY2VuZS5uYW1lKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5ib2R5KCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRQcmltYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5wYWRkaW5nKC5ob3Jpem9udGFsLCAxMikuZnJhbWUoaGVpZ2h0OiA0NCkKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAuYmFja2dyb3VuZCh0LnN1cmZhY2VTdW5rZW4pCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLmNsaXBTaGFwZShSb3VuZGVkUmVjdGFuZ2xlKGNvcm5lclJhZGl1czogRG1SYWRpdXMuc20pKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi5YiG57uEIikuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dEZpZWxkKCLmnKrliIbnu4QiLCB0ZXh0OiAkc2NlbmUuZ3JvdXApCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLmZvbnQoRG1Gb250LmJvZHkoKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFByaW1hcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLnBhZGRpbmcoLmhvcml6b250YWwsIDEyKS5mcmFtZShoZWlnaHQ6IDQ0KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5iYWNrZ3JvdW5kKHQuc3VyZmFjZVN1bmtlbikKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAuY2xpcFNoYXBlKFJvdW5kZWRSZWN0YW5nbGUoY29ybmVyUmFkaXVzOiBEbVJhZGl1cy5zbSkpCiAgICAgICAgICAgICAgICAgICAgICAgIH0uZnJhbWUobWF4V2lkdGg6IC5pbmZpbml0eSwgYWxpZ25tZW50OiAubGVhZGluZykKICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgRG1DYXJkQm94KHBhZGRpbmc6IDE0KSB7CiAgICAgICAgICAgICAgICAgICAgICAgIFZTdGFjayhhbGlnbm1lbnQ6IC5sZWFkaW5nLCBzcGFjaW5nOiAxMCkgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgSFN0YWNrIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLlkK/nlKjor6XlnLrmma8iKS5mb250KERtRm9udC5ib2R5KCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRQcmltYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFNwYWNlcigpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgVG9nZ2xlKCIiLCBpc09uOiBCaW5kaW5nKGdldDogeyBzY2VuZS5zdGF0ZSA9PSAxIH0sIHNldDogeyBzY2VuZS5zdGF0ZSA9ICQwID8gMSA6IDAgfSkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5sYWJlbHNIaWRkZW4oKS50aW50KHQuYWNjZW50KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi6L+Q6KGM6Ze06ZqU77yI56eS77yJIikuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dEZpZWxkKCLpu5jorqQgMTAiLCB2YWx1ZTogQmluZGluZyhnZXQ6IHsgSW50KHNjZW5lLmRlbGF5VGltZSkgfSwgc2V0OiB7IHNjZW5lLmRlbGF5VGltZSA9IEludDY0KCQwKSB9KSwgZm9ybWF0OiAubnVtYmVyKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5rZXlib2FyZFR5cGUoLm51bWJlclBhZCkudGV4dEZpZWxkU3R5bGUoLnJvdW5kZWRCb3JkZXIpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLpl7TpmpQgPDMwMCDnp5IgPSDmnaHku7bph43mlrDmu6HotrPmiY3lho3miafooYzvvJviiaUzMDAg56eSID0g5q+P5Yiw6Ze06ZqU6YeN5aSN77ybOTk5ID0g5Y+q5omn6KGM5LiA5qyh44CCIikKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIERtQ2FyZEJveChwYWRkaW5nOiAxNCkgewogICAgICAgICAgICAgICAgICAgICAgICBWU3RhY2soYWxpZ25tZW50OiAubGVhZGluZywgc3BhY2luZzogMTApIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgIEhTdGFjayB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi5p2h5Lu277yI5YWo6YOo5ruh6Laz5omN6Kem5Y+R77yJIikuZm9udChEbUZvbnQuYm9keSguYm9sZCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRQcmltYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFNwYWNlcigpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgQnV0dG9uKCLvvIsg5p2h5Lu2IikgewogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBzY2VuZS5jb25kaXRpb25zLmFwcGVuZChBbmRyb2lkU2NlbmVDb25kaXRpb24odGFza1R5cGU6IDExLCBjb21wYXJlVHlwZTogMCwgZXhwZWN0OiAwKSkKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgc3RvcmUuc2F2ZSgpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgfS5mb250KERtRm9udC5jYXB0aW9uKC5ib2xkKSkuZm9yZWdyb3VuZENvbG9yKHQuYWNjZW50VGV4dCkKICAgICAgICAgICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICAgICAgICAgIGlmIHNjZW5lLmNvbmRpdGlvbnMuaXNFbXB0eSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi5peg5p2h5Lu2IikuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFRlcnRpYXJ5KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBGb3JFYWNoKEFycmF5KHNjZW5lLmNvbmRpdGlvbnMuZW51bWVyYXRlZCgpKSwgaWQ6IFwuZWxlbWVudC5pZCkgeyBpZHgsIGNvbmRpdGlvbiBpbgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBjb25kaXRpb25FZGl0b3IoY29uZGl0aW9uLCBhdDogaWR4KQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBEaXZpZGVyKCkub3ZlcmxheSh0LmRpdmlkZXIpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi5p2h5Lu25YC85oyJ6L2m5py65Y6f5aeL5pWw5YC85aGr5YaZ77ybXCI9XCIgLyBcIuKJoFwiIOmAgueUqOS6juaemuS4vueKtuaAge+8jOeql+WPo+OAgei9pumXqOOAgeWkqeawlOetieS7heaUr+aMgeetieS6juOAgiIpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLmZvbnQoRG1Gb250Lm1pY3JvKCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRUZXJ0aWFyeSkKICAgICAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICBEbUNhcmRCb3gocGFkZGluZzogMTQpIHsKICAgICAgICAgICAgICAgICAgICAgICAgVlN0YWNrKGFsaWdubWVudDogLmxlYWRpbmcsIHNwYWNpbmc6IDEwKSB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLmiafooYzliqjkvZwiKS5mb250KERtRm9udC5ib2R5KC5ib2xkKSkuZm9yZWdyb3VuZENvbG9yKHQudGV4dFByaW1hcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLmnaHku7bmu6HotrPml7YiKS5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0RmllbGQoIueVmeepuiA9IOS4jeaJp+ihjO+8m+Wmgu+8muepuuiwgyAyNCAvIOaJk+W8gOWkqeeqlyIsIHRleHQ6ICRzY2VuZS5ydW5UYXNrLCBheGlzOiAudmVydGljYWwpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLnRleHRGaWVsZFN0eWxlKC5yb3VuZGVkQm9yZGVyKS5saW5lTGltaXQoMi4uLjQpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLmnaHku7bkuI3mu6HotrPml7YiKS5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0RmllbGQoIuWPr+mAie+8m+eVmeepuiA9IOS4jeaJp+ihjCIsIHRleHQ6ICRzY2VuZS5ydW5Ob3RUYXNrLCBheGlzOiAudmVydGljYWwpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLnRleHRGaWVsZFN0eWxlKC5yb3VuZGVkQm9yZGVyKS5saW5lTGltaXQoMi4uLjQpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KCLmjIfku6TnlLHovabmnLrnq6/miafooYzvvIzpnIDkuI7ovabmnLrlt7LlkIzmraXnmoTmjIfku6Tpm4bkuIDoh7TjgIIiKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5taWNybygpKS5mb3JlZ3JvdW5kQ29sb3IodC50ZXh0VGVydGlhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgQnV0dG9uKCLkv53lrZjlnLrmma8iKSB7IHN0b3JlLnNhdmUoKTsgZGlzbWlzcygpIH0KICAgICAgICAgICAgICAgICAgICAgICAgLmJ1dHRvblN0eWxlKERtUHJpbWFyeUJ1dHRvblN0eWxlKGhlaWdodDogNDYpKQogICAgICAgICAgICAgICAgICAgIEJ1dHRvbigi5Yig6Zmk5Zy65pmvIiwgcm9sZTogLmRlc3RydWN0aXZlKSB7IHN0b3JlLnJlbW92ZShzY2VuZSk7IGRpc21pc3MoKSB9CiAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5jYXB0aW9uKCkpLmZvcmVncm91bmRDb2xvcih0LmRhbmdlcikKICAgICAgICAgICAgICAgICAgICAgICAgLmZyYW1lKG1heFdpZHRoOiAuaW5maW5pdHkpLmZyYW1lKGhlaWdodDogNDQpCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAucGFkZGluZyguaG9yaXpvbnRhbCwgMTYpLnBhZGRpbmcoLmJvdHRvbSwgMjQpCiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgLmJhY2tncm91bmQodC5iZykubmF2aWdhdGlvbkJhckhpZGRlbih0cnVlKQogICAgfQogICAgcHJpdmF0ZSBmdW5jIGNvbmRpdGlvbkVkaXRvcihfIGNvbmRpdGlvbjogQW5kcm9pZFNjZW5lQ29uZGl0aW9uLCBhdCBpbmRleDogSW50KSAtPiBzb21lIFZpZXcgewogICAgICAgIFZTdGFjayhhbGlnbm1lbnQ6IC5sZWFkaW5nLCBzcGFjaW5nOiA2KSB7CiAgICAgICAgICAgIFBpY2tlcigi5p2h5Lu257G75Z6LIiwgc2VsZWN0aW9uOiBCaW5kaW5nKAogICAgICAgICAgICAgICAgZ2V0OiB7IGNvbmRpdGlvbi50YXNrVHlwZSB9LAogICAgICAgICAgICAgICAgc2V0OiB7IHZhbHVlIGluCiAgICAgICAgICAgICAgICAgICAgZ3VhcmQgc2NlbmUuY29uZGl0aW9ucy5pbmRpY2VzLmNvbnRhaW5zKGluZGV4KSBlbHNlIHsgcmV0dXJuIH0KICAgICAgICAgICAgICAgICAgICBzY2VuZS5jb25kaXRpb25zW2luZGV4XS50YXNrVHlwZSA9IHZhbHVlCiAgICAgICAgICAgICAgICAgICAgaWYgQW5kcm9pZFNjZW5lVGFza1R5cGUocmF3VmFsdWU6IHZhbHVlKT8uZXF1YWxpdHlPbmx5ID09IHRydWUgewogICAgICAgICAgICAgICAgICAgICAgICBzY2VuZS5jb25kaXRpb25zW2luZGV4XS5jb21wYXJlVHlwZSA9IEFuZHJvaWRTY2VuZUNvbXBhcmUuZXF1YWwucmF3VmFsdWUKICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgc3RvcmUuc2F2ZSgpCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICkpIHsKICAgICAgICAgICAgICAgIEZvckVhY2goQW5kcm9pZFNjZW5lVGFza1R5cGUuYWxsQ2FzZXMpIHsgdHlwZSBpbgogICAgICAgICAgICAgICAgICAgIFRleHQodHlwZS50aXRsZSkudGFnKHR5cGUucmF3VmFsdWUpCiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgIH0KICAgICAgICAgICAgUGlja2VyKCLmr5TovoMiLCBzZWxlY3Rpb246IEJpbmRpbmcoCiAgICAgICAgICAgICAgICBnZXQ6IHsgY29uZGl0aW9uLmNvbXBhcmVUeXBlIH0sCiAgICAgICAgICAgICAgICBzZXQ6IHsgdmFsdWUgaW4KICAgICAgICAgICAgICAgICAgICBndWFyZCBzY2VuZS5jb25kaXRpb25zLmluZGljZXMuY29udGFpbnMoaW5kZXgpIGVsc2UgeyByZXR1cm4gfQogICAgICAgICAgICAgICAgICAgIHNjZW5lLmNvbmRpdGlvbnNbaW5kZXhdLmNvbXBhcmVUeXBlID0gdmFsdWUKICAgICAgICAgICAgICAgICAgICBzdG9yZS5zYXZlKCkKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgKSkgewogICAgICAgICAgICAgICAgRm9yRWFjaChBbmRyb2lkU2NlbmVDb21wYXJlLmFsbENhc2VzKSB7IGNvbXBhcmUgaW4KICAgICAgICAgICAgICAgICAgICBUZXh0KGNvbXBhcmUudGl0bGUpLnRhZyhjb21wYXJlLnJhd1ZhbHVlKQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICB9CiAgICAgICAgICAgIC5kaXNhYmxlZChBbmRyb2lkU2NlbmVUYXNrVHlwZShyYXdWYWx1ZTogY29uZGl0aW9uLnRhc2tUeXBlKT8uZXF1YWxpdHlPbmx5ID09IHRydWUpCiAgICAgICAgICAgIFRleHRGaWVsZCgi5pyf5pyb5YC8IiwgdmFsdWU6IEJpbmRpbmcoCiAgICAgICAgICAgICAgICBnZXQ6IHsgY29uZGl0aW9uLmV4cGVjdCB9LAogICAgICAgICAgICAgICAgc2V0OiB7IHZhbHVlIGluCiAgICAgICAgICAgICAgICAgICAgZ3VhcmQgc2NlbmUuY29uZGl0aW9ucy5pbmRpY2VzLmNvbnRhaW5zKGluZGV4KSBlbHNlIHsgcmV0dXJuIH0KICAgICAgICAgICAgICAgICAgICBzY2VuZS5jb25kaXRpb25zW2luZGV4XS5leHBlY3QgPSB2YWx1ZQogICAgICAgICAgICAgICAgICAgIHN0b3JlLnNhdmUoKQogICAgICAgICAgICAgICAgfQogICAgICAgICAgICApLCBmb3JtYXQ6IC5udW1iZXIpCiAgICAgICAgICAgIC5rZXlib2FyZFR5cGUoLmRlY2ltYWxQYWQpLnRleHRGaWVsZFN0eWxlKC5yb3VuZGVkQm9yZGVyKQogICAgICAgICAgICBCdXR0b24oIuWIoOmZpOadoeS7tiIpIHsKICAgICAgICAgICAgICAgIGd1YXJkIHNjZW5lLmNvbmRpdGlvbnMuaW5kaWNlcy5jb250YWlucyhpbmRleCkgZWxzZSB7IHJldHVybiB9CiAgICAgICAgICAgICAgICBzY2VuZS5jb25kaXRpb25zLnJlbW92ZShhdDogaW5kZXgpCiAgICAgICAgICAgICAgICBzdG9yZS5zYXZlKCkKICAgICAgICAgICAgfQogICAgICAgICAgICAuZm9udChEbUZvbnQubWljcm8oKSkuZm9yZWdyb3VuZENvbG9yKHQuZGFuZ2VyKQogICAgICAgIH0KICAgIH0KfQoKLy8gTUFSSzogLSDmtojmga/liIbnsbvor6bmg4XvvIhNc2dDYXRlZ29yeUFjdGl2aXR577yJCkBNYWluQWN0b3IKc3RydWN0IERtTXNnQ2F0ZWdvcnlWaWV3OiBWaWV3IHsKICAgIEBFbnZpcm9ubWVudChcLmRtKSBwcml2YXRlIHZhciB0CiAgICBARW52aXJvbm1lbnQoXC5kaXNtaXNzKSBwcml2YXRlIHZhciBkaXNtaXNzCiAgICBsZXQgdGl0bGU6IFN0cmluZwogICAgdmFyIGl0ZW1zOiBbU3RyaW5nXSA9IFtdCgogICAgdmFyIGJvZHk6IHNvbWUgVmlldyB7CiAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDApIHsKICAgICAgICAgICAgRG1Ub3BCYXIodGl0bGU6IHRpdGxlLCBvbkJhY2s6IHsgZGlzbWlzcygpIH0pCiAgICAgICAgICAgIFNjcm9sbFZpZXcgewogICAgICAgICAgICAgICAgVlN0YWNrKHNwYWNpbmc6IDgpIHsKICAgICAgICAgICAgICAgICAgICBpZiBpdGVtcy5pc0VtcHR5IHsKICAgICAgICAgICAgICAgICAgICAgICAgVGV4dCgi5pqC5peg6K6w5b2VIikKICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mb250KERtRm9udC5jYXB0aW9uKCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRUZXJ0aWFyeSkKICAgICAgICAgICAgICAgICAgICAgICAgICAgIC5mcmFtZShtYXhXaWR0aDogLmluZmluaXR5KS5wYWRkaW5nKC52ZXJ0aWNhbCwgNjApCiAgICAgICAgICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgICAgICAgICAgRm9yRWFjaChpdGVtcywgaWQ6IFwuc2VsZikgeyBpdGVtIGluCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBUZXh0KGl0ZW0pLmZvbnQoRG1Gb250Lm1pY3JvKCkpLmZvcmVncm91bmRDb2xvcih0LnRleHRTZWNvbmRhcnkpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLmZyYW1lKG1heFdpZHRoOiAuaW5maW5pdHksIGFsaWdubWVudDogLmxlYWRpbmcpCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLnBhZGRpbmcoMTIpLmRtQ2FyZChwYWRkaW5nOiAwKQogICAgICAgICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgfS5wYWRkaW5nKDE2KQogICAgICAgICAgICB9CiAgICAgICAgfS5iYWNrZ3JvdW5kKHQuYmcpLm5hdmlnYXRpb25CYXJIaWRkZW4odHJ1ZSkKICAgIH0KfQoKLy8g6YCa55+l5omY566h44CB6JOd54mZ6LCD5Y+C5ZKM5omr56CB6aG16Z2i5L+d55WZ5ZyoIERtU2NlbmVBbmRUb29scy5zd2lmdOOAggo=
+import SwiftUI
+
+// MARK: - 场景存储（Android dmqtt_scenes/items）
+@MainActor
+final class DmSceneStore: ObservableObject {
+    @Published var scenes: [AndroidScene] = []
+    private let defaults = UserDefaults.standard
+    private let key = "dmqtt_scenes.items"
+
+    init() { load() }
+
+    func load() {
+        if let data = defaults.data(forKey: key),
+           let saved = try? JSONDecoder().decode([AndroidScene].self, from: data) {
+            scenes = saved
+        } else {
+            scenes = []
+        }
+    }
+
+    func save() {
+        if let data = try? JSONEncoder().encode(scenes) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    func add() {
+        scenes.append(AndroidScene(name: "新场景 \(scenes.count + 1)"))
+        save()
+    }
+
+    func remove(_ scene: AndroidScene) {
+        scenes.removeAll { $0.id == scene.id }
+        save()
+    }
+}
+
+// MARK: - 场景列表（SceneListActivity）
+@MainActor
+struct DmSceneListView: View {
+    @Environment(\.dm) private var t
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var mqtt: VehicleViewModel
+    @ObservedObject var local: LocalVehicleModel
+    @StateObject private var store = DmSceneStore()
+    @StateObject private var cloud = DmCloudSessionModel()
+    @State private var syncText = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DmTopBar(title: "智能场景", onBack: { dismiss() }) {
+                Button("新建") { store.add() }
+                    .font(DmFont.caption(.bold)).foregroundColor(t.accentText)
+                    .padding(.horizontal, 8)
+            }
+            ScrollView {
+                VStack(spacing: 10) {
+                    Text("场景在车机端执行，手机只负责编辑。改完必须点「同步全部到车机」，车机收到后按间隔判断条件。间隔 <300 秒要条件重新满足才再执行；999 只执行一次。")
+                        .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        syncAll()
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                            Text("同步全部到车机").font(DmFont.body(.bold))
+                            Spacer()
+                            Text("\(store.scenes.count) 个").font(DmFont.caption())
+                        }
+                        .foregroundColor(t.accentText)
+                        .padding(.horizontal, 14).frame(height: 48)
+                        .background(t.accentSoft).clipShape(RoundedRectangle(cornerRadius: DmRadius.md))
+                    }.buttonStyle(.plain)
+                    if !syncText.isEmpty {
+                        Text(syncText).font(DmFont.micro()).foregroundColor(t.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if store.scenes.isEmpty {
+                        Text("还没有场景。智能场景由车机端执行：这里编辑规则并「同步到车机」后，车机按设定的间隔判断条件，满足即执行小迪指令。")
+                            .font(DmFont.caption()).foregroundColor(t.textTertiary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 40)
+                    } else {
+                        ForEach($store.scenes) { $scene in
+                            NavigationLink { DmSceneEditView(scene: $scene, store: store) } label: {
+                                HStack {
+                                    Image(systemName: "sparkles").foregroundColor(t.accent)
+                                        .frame(width: 24)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(scene.name).font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                                        Text(scene.state == 1 ? "已启用" : "已停用")
+                                            .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                                        Text(scene.conditions.isEmpty ? "无条件"
+                                             : scene.conditions.map { "\($0.typeTitle) \($0.compareTitle)" }.joined(separator: " 且 "))
+                                            .font(DmFont.micro()).foregroundColor(t.textTertiary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold)).foregroundColor(t.textTertiary)
+                                }
+                                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                                .background(LinearGradient(colors: [t.cardTop, t.cardBottom], startPoint: .top, endPoint: .bottom))
+                                .clipShape(RoundedRectangle(cornerRadius: DmRadius.lg))
+                                .overlay(RoundedRectangle(cornerRadius: DmRadius.lg).strokeBorder(t.border, lineWidth: 0.75))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .background(t.bg).navigationBarHidden(true)
+        .modifier(DmCloudSessionRefresh(model: cloud))
+        .onAppear { store.load() }
+    }
+
+    private func syncAll() {
+        guard !store.scenes.isEmpty else { syncText = "没有可同步的场景"; return }
+        guard let vehicleId = currentCarIdentity else { syncText = "该场景需要车机的“车型=VIN”标识，请先在车辆管理完成扫码授权"; return }
+        do {
+            let command = try AndroidSceneSync.command(vehicleId: vehicleId, scenes: store.scenes)
+            if local.sendCommand(command) {
+                syncText = "已提交同步场景（\(store.scenes.count) 个）"
+            } else {
+                syncText = "同步失败：\(local.error)"
+            }
+        } catch {
+            syncText = "场景加密失败"
+        }
+    }
+
+    private var currentCarIdentity: String? {
+        if let summary = cloud.summary, summary.hasToken,
+           let vin = summary.association?.vin, !vin.isEmpty {
+            let model = summary.model.isEmpty ? summary.alias : summary.model
+            if !model.isEmpty { return model + "=" + vin }
+            return vin
+        }
+        if let pairing = mqtt.pairing { return pairing.vehicleId }
+        return local.vehicleId.isEmpty ? nil : local.vehicleId
+    }
+}
+
+// MARK: - 场景编辑（SceneEditActivity）
+@MainActor
+struct DmSceneEditView: View {
+    @Environment(\.dm) private var t
+    @Environment(\.dismiss) private var dismiss
+    @Binding var scene: AndroidScene
+    @ObservedObject var store: DmSceneStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DmTopBar(title: "编辑场景", onBack: { dismiss() }) {
+                Button("保存") { store.save(); dismiss() }
+                    .font(DmFont.caption(.bold)).foregroundColor(t.accentText)
+                    .padding(.horizontal, 8)
+            }
+            ScrollView {
+                VStack(spacing: 12) {
+                    DmCardBox(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("场景名称").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            TextField("请输入场景名称", text: $scene.name)
+                                .font(DmFont.body()).foregroundColor(t.textPrimary)
+                                .padding(.horizontal, 12).frame(height: 44)
+                                .background(t.surfaceSunken)
+                                .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                            Text("分组").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            TextField("未分组", text: $scene.group)
+                                .font(DmFont.body()).foregroundColor(t.textPrimary)
+                                .padding(.horizontal, 12).frame(height: 44)
+                                .background(t.surfaceSunken)
+                                .clipShape(RoundedRectangle(cornerRadius: DmRadius.sm))
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    DmCardBox(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("启用该场景").font(DmFont.body()).foregroundColor(t.textPrimary)
+                                Spacer()
+                                Toggle("", isOn: Binding(get: { scene.state == 1 }, set: { scene.state = $0 ? 1 : 0 }))
+                                    .labelsHidden().tint(t.accent)
+                            }
+                            Text("运行间隔（秒）").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            TextField("默认 10", value: Binding(get: { Int(scene.delayTime) }, set: { scene.delayTime = Int64($0) }), format: .number)
+                                .keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                            Text("间隔 <300 秒 = 条件重新满足才再执行；≥300 秒 = 每到间隔重复；999 = 只执行一次。")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        }
+                    }
+                    DmCardBox(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("条件（全部满足才触发）").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                                Spacer()
+                                Button("＋ 条件") {
+                                    scene.conditions.append(AndroidSceneCondition(taskType: 11, compareType: 0, expect: 0))
+                                    store.save()
+                                }.font(DmFont.caption(.bold)).foregroundColor(t.accentText)
+                            }
+                            if scene.conditions.isEmpty {
+                                Text("无条件").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            } else {
+                                ForEach(Array(scene.conditions.enumerated()), id: \.element.id) { idx, condition in
+                                    conditionEditor(condition, at: idx)
+                                    Divider().overlay(t.divider)
+                                }
+                            }
+                            Text("条件值按车机原始数值填写；\"=\" / \"≠\" 适用于枚举状态，窗口、车门、天气等仅支持等于。")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        }
+                    }
+                    DmCardBox(padding: 14) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("执行动作").font(DmFont.body(.bold)).foregroundColor(t.textPrimary)
+                            Text("条件满足时").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            TextField("留空 = 不执行；如：空调 24 / 打开天窗", text: $scene.runTask, axis: .vertical)
+                                .textFieldStyle(.roundedBorder).lineLimit(2...4)
+                            Text("条件不满足时").font(DmFont.micro()).foregroundColor(t.textTertiary)
+                            TextField("可选；留空 = 不执行", text: $scene.runNotTask, axis: .vertical)
+                                .textFieldStyle(.roundedBorder).lineLimit(2...4)
+                            Text("指令由车机端执行，需与车机已同步的指令集一致。")
+                                .font(DmFont.micro()).foregroundColor(t.textTertiary)
+                        }
+                    }
+                    Button("保存场景") { store.save(); dismiss() }
+                        .buttonStyle(DmPrimaryButtonStyle(height: 46))
+                    Button("删除场景", role: .destructive) { store.remove(scene); dismiss() }
+                        .font(DmFont.caption()).foregroundColor(t.danger)
+                        .frame(maxWidth: .infinity).frame(height: 44)
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .background(t.bg).navigationBarHidden(true)
+    }
+    private func conditionEditor(_ condition: AndroidSceneCondition, at index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("条件类型", selection: Binding(
+                get: { condition.taskType },
+                set: { value in
+                    guard scene.conditions.indices.contains(index) else { return }
+                    scene.conditions[index].taskType = value
+                    if AndroidSceneTaskType(rawValue: value)?.equalityOnly == true {
+                        scene.conditions[index].compareType = AndroidSceneCompare.equal.rawValue
+                    }
+                    store.save()
+                }
+            )) {
+                ForEach(AndroidSceneTaskType.allCases) { type in
+                    Text(type.title).tag(type.rawValue)
+                }
+            }
+            Picker("比较", selection: Binding(
+                get: { condition.compareType },
+                set: { value in
+                    guard scene.conditions.indices.contains(index) else { return }
+                    scene.conditions[index].compareType = value
+                    store.save()
+                }
+            )) {
+                ForEach(AndroidSceneCompare.allCases) { compare in
+                    Text(compare.title).tag(compare.rawValue)
+                }
+            }
+            .disabled(AndroidSceneTaskType(rawValue: condition.taskType)?.equalityOnly == true)
+            TextField("期望值", value: Binding(
+                get: { condition.expect },
+                set: { value in
+                    guard scene.conditions.indices.contains(index) else { return }
+                    scene.conditions[index].expect = value
+                    store.save()
+                }
+            ), format: .number)
+            .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+            Button("删除条件") {
+                guard scene.conditions.indices.contains(index) else { return }
+                scene.conditions.remove(at: index)
+                store.save()
+            }
+            .font(DmFont.micro()).foregroundColor(t.danger)
+        }
+    }
+}
+
+// MARK: - 消息分类详情（MsgCategoryActivity）
+@MainActor
+struct DmMsgCategoryView: View {
+    @Environment(\.dm) private var t
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    var items: [String] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            DmTopBar(title: title, onBack: { dismiss() })
+            ScrollView {
+                VStack(spacing: 8) {
+                    if items.isEmpty {
+                        Text("暂无记录")
+                            .font(DmFont.caption()).foregroundColor(t.textTertiary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 60)
+                    } else {
+                        ForEach(items, id: \.self) { item in
+                            Text(item).font(DmFont.micro()).foregroundColor(t.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12).dmCard(padding: 0)
+                        }
+                    }
+                }.padding(16)
+            }
+        }.background(t.bg).navigationBarHidden(true)
+    }
+}
+
+// 通知托管、蓝牙调参和扫码页面保留在 DmSceneAndTools.swift。
