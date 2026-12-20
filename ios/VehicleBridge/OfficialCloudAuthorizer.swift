@@ -689,10 +689,24 @@ public actor OfficialCloudAuthorizer {
             for alias in aliases {
                 for raw in deepStrings(in: object, aliases: [alias]) {
                     if let value = Double(raw), value.isFinite, value >= 0,
-                   !alias.hasSuffix("Percent") || value <= 100 { return value }
+                       !alias.hasSuffix("Percent") || value <= 100 { return value }
                 }
             }
             return nil
+        }
+        /// 电量/续航/油量/里程的回包常同时带归一化字段 0 占位和旧字段真实值。
+        /// 同一指标优先取有效非零读数；只有全部同名值都为 0 时才保留 0。
+        func quantity(_ aliases: [String]) -> Double? {
+            var firstZero: Double?
+            for alias in aliases {
+                for raw in deepStrings(in: object, aliases: [alias]) {
+                    guard let value = Double(raw), value.isFinite, value >= 0,
+                          !alias.hasSuffix("Percent") || value <= 100 else { continue }
+                    if value > 0 { return value }
+                    if firstZero == nil { firstZero = value }
+                }
+            }
+            return firstZero
         }
         func boolean(_ aliases: [String]) -> Bool? {
             for alias in aliases {
@@ -749,12 +763,12 @@ public actor OfficialCloudAuthorizer {
             }
             : warningValues
         let telemetry = OfficialCloudTelemetry(snapshotTimeSeconds: time,
-            elecPercent: number(["battery", "socPct", "bP", "elecPercent"]),
-            evEnduranceKm: number(["evRange", "ev_range", "batteryRangeKm", "bR", "evEndurance", "enduranceMileage"]),
-            oilPercent: number(["fuel", "fuelPct", "fP", "oilPercent"]),
-            oilEnduranceKm: number(["fuelRange", "fuel_range", "oilEnduranceKm", "fR", "oilEndurance"]),
-            totalMileageKm: number(["mileage", "totalMileageKm", "tM", "totalMileage"]),
-            hybridMileageKm: number(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"]),
+            elecPercent: quantity(["battery", "socPct", "bP", "elecPercent"]),
+            evEnduranceKm: quantity(["evRange", "ev_range", "batteryRangeKm", "bR", "evEndurance", "enduranceMileage"]),
+            oilPercent: quantity(["fuel", "fuelPct", "fP", "oilPercent"]),
+            oilEnduranceKm: quantity(["fuelRange", "fuel_range", "oilEnduranceKm", "fR", "oilEndurance"]),
+            totalMileageKm: quantity(["mileage", "totalMileageKm", "tM", "totalMileage"]),
+            hybridMileageKm: quantity(["hevMileage", "hev_mileage", "hybridMileageKm", "hevM"]),
             receivedAtMilliseconds: clock.nowMilliseconds(),
             engineOn: boolean(["engineOn", "engineStatus", "engine_on"]),
             locked: boolean(["locked"]),

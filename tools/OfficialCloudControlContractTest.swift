@@ -573,6 +573,36 @@ private actor ControlGateTransport: OfficialCloudHTTPTransport {
             pass("Android normalized fields take precedence over legacy zero aliases")
         }
         do {
+            var realSession = session
+            realSession.cloudPassWord = nil
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"real-report-serial\"}"),
+                .encrypted("{\"time\":1700000006,\"battery\":0,\"socPct\":0,\"elecPercent\":26,\"evRange\":0,\"batteryRangeKm\":0,\"enduranceMileage\":22,\"fuel\":0,\"fuelPct\":0,\"oilPercent\":42,\"fuelRange\":0,\"oilEnduranceKm\":0,\"oilEndurance\":474,\"mileage\":0,\"totalMileageKm\":0,\"totalMileage\":55194,\"hevMileage\":24937}")
+            ], session: realSession)
+            let telemetry = try await authorizer(transport, SessionBox(realSession))
+                .fetchVehicleStatus(authorizationID: realSession.id, maximumPolls: 1)
+            try expect(telemetry.elecPercent == 26 && telemetry.evEnduranceKm == 22
+                       && telemetry.oilPercent == 42 && telemetry.oilEnduranceKm == 474
+                       && telemetry.totalMileageKm == 55_194 && telemetry.hybridMileageKm == 24_937,
+                       "real report: iOS must not let zero placeholders hide valid Android values")
+            pass("real vehicle report keeps 26/22/42/474/55194/24937")
+        }
+        do {
+            var realSession = session
+            realSession.cloudPassWord = nil
+            let transport = MockTransport([
+                .json("{\"code\":\"0\",\"requestSerial\":\"nested-zero-serial\"}"),
+                .encrypted("{\"time\":1700000007,\"data\":{\"battery\":0,\"evRange\":0,\"fuel\":0,\"fuelRange\":0,\"mileage\":0,\"hevMileage\":24937},\"vehicle\":{\"elecPercent\":26,\"enduranceMileage\":22,\"oilPercent\":42,\"oilEndurance\":474,\"totalMileage\":55194}}")
+            ], session: realSession)
+            let telemetry = try await authorizer(transport, SessionBox(realSession))
+                .fetchVehicleStatus(authorizationID: realSession.id, maximumPolls: 1)
+            try expect(telemetry.elecPercent == 26 && telemetry.evEnduranceKm == 22
+                       && telemetry.oilPercent == 42 && telemetry.oilEnduranceKm == 474
+                       && telemetry.totalMileageKm == 55_194 && telemetry.hybridMileageKm == 24_937,
+                       "nested zero placeholders must not mask real values")
+            pass("nested zero placeholders fall through to real values")
+        }
+        do {
             var detailSession = session
             detailSession.cloudPassWord = nil
             let transport = MockTransport([

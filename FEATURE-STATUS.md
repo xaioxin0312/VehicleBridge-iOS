@@ -34,8 +34,10 @@
 - 2026-12-20 iOS 按 Android 原版 `车辆ID联动=命令` 局域网 UDP 协议新增命令通道：`LocalHeadUnitTextCommand` 负责格式和 60000 字节/换行边界，`LocalHeadUnitLink.sendCommand()` 和 `LocalVehicleModel.sendCommand()` 负责发送与状态记录。更多控制新增空调（温度/风量/模式/循环/前后除霜/主驾副驾座椅）、四窗俯视图与单窗开半开合、天窗、遮阳帘、一键全开/半开/全关与通风组合、媒体播放/音量、屏控上一页/截图/下一页和自定义指令新建/保存/删除/执行。
 - 2026-12-20 新增 `tools/LocalHeadUnitCommandContractTest.swift`，验证 Android 文本命令字节、CRLF 拒绝、长度限制、车辆 ID、空调摘要、车窗/音量/媒体/座椅命令和组合 wire 命令，共 18 项通过。
 - 2026-12-20 修复 UI 重排导致车辆身份信息退化为能量卡副标题、无实时车况时仅显示“云端车辆 / 云端已授权”的问题：首页新增独立车辆身份卡，无论是否有车况都明确显示车型、车牌、VIN、关联身份、能源类型、品牌和授权状态；数据仍来自 `getVehicleInfo` 缺项时 `getWatchBlueInfo` 补查及 CAS 会话保存。
+- 2026-12-20 修复截图车况数值回归：Android 模拟器真实快照为电量 26%、纯电续航 22 km、油量 42%、燃油续航 474 km、总里程 55194 km、HEV 里程 24937 km；iOS 因优先读取归一化字段的 0 占位，导致电量/油量/续航/总里程显示 0，仅 HEV 正常。现对电量、续航、油量、总里程、HEV 使用“优先有效非零、全零才保留 0”的解析，并在 `getStatusNow` 合并时避免 0 占位压住补充详情真实值；原有通用数值解析保留合法 0（空调、胎压、门窗）。新增两组真实回包/嵌套 0 占位回归，云端契约 48 组通过。
 - 2026-12-20 Android 场景功能已接入 iOS：新增 `DmSceneModel.swift` 与 `DmSceneView.swift`，按 Android `dmqtt_scenes/items` 保存 `name/group/state/delayTime/runDelayTime/runTask/runNotTask/conditions`，支持新增/编辑/删除、79 种条件类型与 6 种比较符、条件满足/不满足动作、运行间隔规则；同步使用 Android 原版 `车辆ID同步=<Base64(AES-ECB(场景JSON))>`、密钥 `MDizc0l1p5wyumv=`，并通过局域网 UDP 命令通道提交。`BydAES` 新增 ECB 加密解密。
 - 2026-12-20 新增 `tools/SceneSyncContractTest.swift`，验证 Android 场景 JSON 结构、AES-ECB 往返、同步命令前缀和任务/比较枚举序号，共 4 项通过。
+- 2026-12-20 车辆信息卡修复后最终远程构建 run `50563986397`：场景契约 4 项、本地命令契约 18 项、官方云端契约 46 组、快照契约 125 项、模拟器构建、设备归档和 IPA 结构全部通过；IPA SHA-256 `a2cdd4478e659c68cc962a0d7b4c9cfb892d8e3235c08857e46b9fff4fb51872`。
 - 2026-12-20 最终远程构建 run `50562570812`：场景契约 4 项、本地命令契约 18 项、官方云端契约 46 组、快照契约 125 项、模拟器构建、设备归档和 IPA 结构全部通过；IPA SHA-256 `845e31c27e3a8234a33601a3f33cc597b8f172eb4191366c008bad77fc058295`。
 - 2026-12-20 最终远程构建 run `50516441392`：本地命令契约 18 项、官方云端契约 46 组、快照契约 125 项、模拟器构建、设备归档和 IPA 结构全部通过；IPA SHA-256 `35ecfaf8dd804e84ca52793f66a0bbc8c71cb65131017cae5cda855e5ecd0a62`。
 - 2026-12-19 UI 对齐后远程构建 run `50507249876`：macOS 15 / Xcode 编译、模拟器构建、设备归档、未签名 IPA 结构校验全部通过；官方云端契约 46 组、快照契约 125 项、车辆字段回归 22 项全部通过；IPA SHA-256 `d71b3be047f7cc87333023ebebff33e035df8e402dea4ee1cbc2aa91d7e1f7e3`。
@@ -61,8 +63,8 @@
 | 后台 BLE | `bluetooth-central`、恢复标识、`willRestoreState`、已认证空闲连接通知后台保留 | Swift 语法与 plist 结构检查 | Xcode 真机后台切换、被系统回收/重新拉起验证 |
 | 靠近/离开设置 | 双阈值、稳定窗口、冷却、暂停/恢复和预览已实现；车辆状态帧可显示门盖/门锁/原始档位值 | C 自动化 44 测试 236564 检查、策略 97 检查、预览 33 检查 | 真实锁态/门盖/停车条件、命令事务关联与自动执行接入；iOS 自动发送仍关闭 |
 | 事件与执行记录 | 协议 ACK、未知结果、计数记录与现场核对分别表示 | 既有状态机和源码审查 | 与云/车机/BLE 的新车况关联、真实操作验收 |
-| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50562570812`；build 18 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
-| 云打包 | 0.3.2 / build 18 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；run `50562570812`；SHA-256 `845e31c27e3a8234a33601a3f33cc597b8f172eb4191366c008bad77fc058295` | 配置签名材料后签名、iPhone 安装与车辆验证 |
+| iOS 编译与安装 | Xcode 模拟器构建与 iOS 设备归档已通过 | GitHub Actions run `50563986397`；build 18 unsigned IPA 结构校验通过 | 签名、iPhone 安装与实车验证 |
+| 云打包 | 0.3.2 / build 18 未签名 IPA 已远程生成 | macOS 15 / Xcode 16.4；模拟器构建、设备归档、IPA 结构校验均通过；run `50563986397`；SHA-256 `a2cdd4478e659c68cc962a0d7b4c9cfb892d8e3235c08857e46b9fff4fb51872` | 配置签名材料后签名、iPhone 安装与车辆验证 |
 
 ## 完成标准
 

@@ -507,13 +507,18 @@ public struct OfficialCloudTelemetry: Sendable, Equatable, Codable {
     }
 
     public func merged(with supplemental: OfficialCloudTelemetry) -> OfficialCloudTelemetry {
-        OfficialCloudTelemetry(snapshotTimeSeconds: snapshotTimeSeconds > 0 ? snapshotTimeSeconds : supplemental.snapshotTimeSeconds,
-            elecPercent: elecPercent ?? supplemental.elecPercent,
-            evEnduranceKm: evEnduranceKm ?? supplemental.evEnduranceKm,
-            oilPercent: oilPercent ?? supplemental.oilPercent,
-            oilEnduranceKm: oilEnduranceKm ?? supplemental.oilEnduranceKm,
-            totalMileageKm: totalMileageKm ?? supplemental.totalMileageKm,
-            hybridMileageKm: hybridMileageKm ?? supplemental.hybridMileageKm,
+        func quantity(_ primary: Double?, _ detail: Double?) -> Double? {
+            if let primary, primary > 0 { return primary }
+            if let detail, detail > 0 { return detail }
+            return primary ?? detail
+        }
+        return OfficialCloudTelemetry(snapshotTimeSeconds: snapshotTimeSeconds > 0 ? snapshotTimeSeconds : supplemental.snapshotTimeSeconds,
+            elecPercent: quantity(elecPercent, supplemental.elecPercent),
+            evEnduranceKm: quantity(evEnduranceKm, supplemental.evEnduranceKm),
+            oilPercent: quantity(oilPercent, supplemental.oilPercent),
+            oilEnduranceKm: quantity(oilEnduranceKm, supplemental.oilEnduranceKm),
+            totalMileageKm: quantity(totalMileageKm, supplemental.totalMileageKm),
+            hybridMileageKm: quantity(hybridMileageKm, supplemental.hybridMileageKm),
             receivedAtMilliseconds: max(receivedAtMilliseconds, supplemental.receivedAtMilliseconds),
             engineOn: engineOn ?? supplemental.engineOn, locked: locked ?? supplemental.locked,
             windowsOpen: windowsOpen ?? supplemental.windowsOpen, doorOpen: doorOpen ?? supplemental.doorOpen,
