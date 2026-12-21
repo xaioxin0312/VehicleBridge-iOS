@@ -1,0 +1,31 @@
+name: BYDRebuild unsigned IPA
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec byd-rebuild/project.yml
+      - name: Archive and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project byd-rebuild/BYDRebuild.xcodeproj -scheme BYDRebuild \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/BYDRebuild.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/BYDRebuild.xcarchive/Products/Applications/BYDRebuild.app" "$RUNNER_TEMP/ipa/Payload/"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/BYDRebuild-unsigned.ipa"
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BYDRebuild-unsigned-IPA
+          path: |
+            ${{ runner.temp }}/BYDRebuild-unsigned.ipa
+            ${{ runner.temp }}/BYDRebuild.xcarchive
+          if-no-files-found: error
