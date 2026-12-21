@@ -25,6 +25,7 @@ jobs:
         run: bash tools/build_ios_review.sh
 
       - name: Build BYDRebuild unsigned IPA
+        working-directory: byd-rebuild
         shell: bash
         run: |
           set -euo pipefail
