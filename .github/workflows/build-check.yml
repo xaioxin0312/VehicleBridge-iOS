@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'byd-rebuild/**'
       - 'ios/**'
       - 'tools/build_ios_review.sh'
       - 'tools/verify_unsigned_ipa.py'
@@ -39,6 +40,7 @@ jobs:
           ditto "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild.xcarchive/Products/Applications/BYDRebuild.app" \
             "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload/Payload/BYDRebuild.app"
           (cd "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload" && /usr/bin/zip -qry ../BYDRebuild-unsigned.ipa Payload)
+          unzip -Z1 "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-unsigned.ipa" | grep -qx 'Payload/BYDRebuild.app/Info.plist'
 
       - name: Upload unsigned IPA and build evidence
         if: always()
