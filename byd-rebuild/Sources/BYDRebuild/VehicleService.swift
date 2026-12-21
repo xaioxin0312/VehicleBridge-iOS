@@ -42,7 +42,9 @@ enum VehicleAction: String, Codable {
     case windowsClose
     case seatVentilation
     case seatHeating
+    case seatClose
     case steeringWheelHeating
+    case steeringWheelHeatOff
     case refreshVehicleStatus
     case refreshTirePressure
 }

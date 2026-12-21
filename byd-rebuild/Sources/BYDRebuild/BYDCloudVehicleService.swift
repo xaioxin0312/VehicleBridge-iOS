@@ -42,16 +42,29 @@ final class BYDCloudVehicleService: VehicleService, @unchecked Sendable {
     }
 
     func submit(_ command: VehicleCommand) async throws {
-        if command.action == .seatVentilation || command.action == .seatHeating {
-            let isVent = command.action == .seatVentilation
+        if command.action == .seatVentilation || command.action == .seatHeating || command.action == .seatClose || command.action == .steeringWheelHeating || command.action == .steeringWheelHeatOff {
             let local: String
-            switch (command.seat ?? .driver, isVent) {
-            case (.driver, true): local = AndroidHeadUnitCommand.driverVent
-            case (.driver, false): local = AndroidHeadUnitCommand.driverHeat
-            case (.passenger, true): local = AndroidHeadUnitCommand.passengerVent
-            case (.passenger, false): local = AndroidHeadUnitCommand.passengerHeat
-            case (.rear, true): local = "后排通风"
-            case (.rear, false): local = "后排加热"
+            switch command.action {
+            case .seatVentilation:
+                switch command.seat ?? .driver {
+                case .driver: local = AndroidHeadUnitCommand.driverVent
+                case .passenger: local = AndroidHeadUnitCommand.passengerVent
+                case .rear: throw ServiceUnavailable.unsupported("rearSeatVentilation")
+                }
+            case .seatHeating:
+                switch command.seat ?? .driver {
+                case .driver: local = AndroidHeadUnitCommand.driverHeat
+                case .passenger: local = AndroidHeadUnitCommand.passengerHeat
+                case .rear: throw ServiceUnavailable.unsupported("rearSeatHeating")
+                }
+            case .seatClose:
+                local = AndroidHeadUnitCommand.seatClose
+            case .steeringWheelHeating:
+                local = AndroidHeadUnitCommand.steeringWheelHeatOn
+            case .steeringWheelHeatOff:
+                local = AndroidHeadUnitCommand.steeringWheelHeatOff
+            default:
+                throw ServiceUnavailable.unsupported(command.action.rawValue)
             }
             try await BYDHeadUnitRelay.send(command: local)
             return
@@ -92,7 +105,7 @@ final class BYDCloudVehicleService: VehicleService, @unchecked Sendable {
         case .windowsOpen: return .airVent
         case .windowsClose: return .windows
         case .refreshVehicleStatus, .refreshTirePressure: return nil
-        case .seatVentilation, .seatHeating, .steeringWheelHeating: return nil
+        case .seatVentilation, .seatHeating, .seatClose, .steeringWheelHeating, .steeringWheelHeatOff: return nil
         }
     }
 

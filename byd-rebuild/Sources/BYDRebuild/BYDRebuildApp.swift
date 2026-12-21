@@ -717,7 +717,9 @@ struct ControlView: View {
                         ControlCard(title: "主驾座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .driver) }
                         ControlCard(title: "副驾座椅通风", icon: "wind") { model.perform(.seatVentilation, seat: .passenger) }
                         ControlCard(title: "副驾座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .passenger) }
-                        ControlCard(title: "方向盘加热（协议待接）", icon: "steeringwheel") { model.perform(.steeringWheelHeating) }
+                        ControlCard(title: "关闭前排座椅功能", icon: "xmark.circle") { model.perform(.seatClose) }
+                        ControlCard(title: "方向盘加热开", icon: "steeringwheel") { model.perform(.steeringWheelHeating) }
+                        ControlCard(title: "方向盘加热关", icon: "steeringwheel") { model.perform(.steeringWheelHeatOff) }
                         ControlCard(title: "车窗开启", icon: "rectangle.split.2x2") { model.perform(.windowsOpen) }
                         ControlCard(title: "车窗关闭", icon: "rectangle.portrait") { model.perform(.windowsClose) }
                     }

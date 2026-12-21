@@ -60,6 +60,9 @@ public enum AndroidHeadUnitCommand {
     public static let driverHeat = "主驾加热"
     public static let passengerVent = "副驾通风"
     public static let passengerHeat = "副驾加热"
+    public static let seatClose = "关闭座椅"
+    public static let steeringWheelHeatOn = "方向盘加热开"
+    public static let steeringWheelHeatOff = "方向盘加热关"
 
     public static let mediaPrevious = "上一曲"
     public static let mediaToggle = "暂停播放"
