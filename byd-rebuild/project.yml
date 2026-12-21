@@ -15,6 +15,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources/BYDRebuild
+      - path: Sources/BYDRebuild/BYDCloud
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.bydrebuild
