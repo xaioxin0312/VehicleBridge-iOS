@@ -39,3 +39,5 @@ xcodebuild -project BYDRebuild.xcodeproj -scheme BYDRebuild \
 ```
 
 当前 Actions 产物是 unsigned IPA；真机侧载还需要 Apple Distribution 证书和匹配 provisioning profile。
+
+- Official BYD cloud sources are included in the XcodeGen target.
