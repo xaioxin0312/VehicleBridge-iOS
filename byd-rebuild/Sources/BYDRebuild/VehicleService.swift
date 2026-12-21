@@ -79,12 +79,21 @@ struct DemoVehicleService: VehicleService {
 enum ServiceUnavailable: LocalizedError {
     case demoMode
     case missingSession
+    case unsupported(String)
+    case commandFailed(String)
+    case commandUncertain(String)
     var errorDescription: String? {
         switch self {
         case .demoMode:
             return "演示模式未连接车辆服务；未发送任何车辆指令。"
         case .missingSession:
-            return "尚未配置 BYD 账号会话、车辆 VIN 或控车服务。"
+            return "尚未配置 BYD 云端会话或车辆关联。"
+        case .unsupported(let action):
+            return "当前 BYD 云端协议未提供该功能：\(action)。"
+        case .commandFailed(let action):
+            return "BYD 云端回执报告指令失败：\(action)。"
+        case .commandUncertain(let action):
+            return "BYD 指令已发送但回执不确定，请先刷新车辆状态：\(action)。"
         }
     }
 }
