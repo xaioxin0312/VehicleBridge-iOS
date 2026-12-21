@@ -3,7 +3,7 @@ import UIKit
 
 @main
 struct BYDRebuildApp: App {
-    @StateObject private var model = VehicleViewModel(service: DemoVehicleService())
+    @StateObject private var model = VehicleViewModel(service: BYDCloudVehicleService())
 
     var body: some Scene {
         WindowGroup {
