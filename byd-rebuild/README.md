@@ -11,6 +11,10 @@
 - 签到：积分、每日签到、自动签到、推送状态
 - 账户配置：账号模式、VIN、品牌网别、PIN 和本地配置入口
 
+- BYD 云扫码授权页：调用 `OfficialCloudAuthorizer` 生成二维码、轮询扫码状态并保存本机 Keychain 会话
+- 真实云控 adapter：门锁、后备箱、闪灯/寻车、车窗、远程空调及车况/胎压
+- 官方云端动作表尚无座椅通风、座椅加热、方向盘加热命令；这些需要车辆 BLE/其他车端协议
+
 ## 控车命令模型
 
 `VehicleService.swift` 已将 UI 动作拆分为独立的 `VehicleAction`，包括门锁、后备箱、闪灯、空调、车窗、座椅和方向盘加热等命令。当前默认仍使用 `DemoVehicleService`，它不会发送 HTTP、BLE 或车辆指令。
@@ -39,5 +43,3 @@ xcodebuild -project BYDRebuild.xcodeproj -scheme BYDRebuild \
 ```
 
 当前 Actions 产物是 unsigned IPA；真机侧载还需要 Apple Distribution 证书和匹配 provisioning profile。
-
-- Official BYD cloud sources are included in the XcodeGen target.

@@ -15,10 +15,12 @@ targets:
     platform: iOS
     sources:
       - path: Sources/BYDRebuild
-      - path: Sources/BYDRebuild/BYDCloud
+        excludes:
+          - BYDCloud/**
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.bydrebuild
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/BYDRebuild/WatchCloudCodec.h
         PRODUCT_NAME: BYDRebuild
         INFOPLIST_KEY_CFBundleDisplayName: BYD Rebuild
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

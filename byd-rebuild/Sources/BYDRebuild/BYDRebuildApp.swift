@@ -572,6 +572,7 @@ struct AccountConfigView: View {
     @State private var pin = ""
     @State private var note = ""
     @State private var brand = "比亚迪王朝网"
+    @State private var showCloudLogin = false
     private let modes = ["账号密码", "手表会话", "演示模式", "自定义"]
     var body: some View {
         ZStack {
@@ -590,23 +591,16 @@ struct AccountConfigView: View {
                     }
                     .padding(16).background(Color(hex: 0x202126), in: RoundedRectangle(cornerRadius: 18))
 
-                    sectionLabel("比亚迪官方账号直连（KEYCHAIN 加密保存）")
-                    VStack(spacing: 0) {
-                        ConfigField(placeholder: "比亚迪登录手机号", text: $phone, keyboard: .phonePad)
-                        Divider().overlay(AppPalette.stroke)
-                        SecureField("比亚迪 App 登录密码", text: $password).font(.system(size: 16)).padding(.horizontal, 16).frame(height: 52)
-                        Divider().overlay(AppPalette.stroke)
-                        TextField("6 位远程控车密码 PIN（选填，留空则跳过）", text: $pin).keyboardType(.numberPad).font(.system(size: 16)).padding(.horizontal, 16).frame(height: 52)
-                        Divider().overlay(AppPalette.stroke)
-                        HStack { Text("默认品牌网别").foregroundStyle(AppPalette.text); Spacer(); Menu { Button("比亚迪王朝网") { brand = "比亚迪王朝网" }; Button("比亚迪海洋网") { brand = "比亚迪海洋网" } } label: { HStack(spacing: 6) { Text(brand).foregroundStyle(AppPalette.muted); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11)) } } }
-                            .font(.system(size: 15)).padding(.horizontal, 16).frame(height: 54)
-                        Divider().overlay(AppPalette.stroke)
-                        ConfigField(placeholder: "车辆 VIN（选填，留空登录时自动获取）", text: $note, keyboard: .default)
-                        Button {} label: { Label("登录并同步车辆与积分", systemImage: "person.2.fill").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 14) }
+                    Button { showCloudLogin = true } label: {
+                        Label("连接 BYD 云账号并同步车辆", systemImage: "qrcode.viewfinder")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(AppPalette.blue, in: RoundedRectangle(cornerRadius: 15))
                     }
+                    .padding(12)
                     .background(Color(hex: 0x202126), in: RoundedRectangle(cornerRadius: 18))
-                    Text("注意：比亚迪账号密码登录属于单端互踢，登录此处会使官方比亚迪 App 暂时下线。如需与官方 App 同时在线，请切到「手表会话」模式。")
-                        .font(.system(size: 13)).foregroundStyle(AppPalette.muted).padding(.horizontal, 4)
 
                     sectionLabel("显示与校准")
                     VStack(spacing: 0) {
@@ -630,6 +624,10 @@ struct AccountConfigView: View {
                 .font(.system(size: 17, weight: .medium)).padding(.horizontal, 18).padding(.vertical, 12).background(AppPalette.background)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showCloudLogin) {
+            BYDCloudLoginView()
+                .preferredColorScheme(.dark)
+        }
     }
     @ViewBuilder
     private var modeButtons: some View {
