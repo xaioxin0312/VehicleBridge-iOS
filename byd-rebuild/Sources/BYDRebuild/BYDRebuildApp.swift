@@ -80,7 +80,7 @@ struct HomeDashboard: View {
                     climateAndMap(stacked: width < 365)
                     statusTiles(columns: width < 365 ? 1 : 2)
                     energyRow
-                    Color.clear.frame(height: 4)
+                    Color.clear.frame(height: 96)
                 }
                 .padding(.horizontal, sideInset)
                 .padding(.top, 8)
@@ -94,31 +94,17 @@ struct HomeDashboard: View {
     }
 
     private func header(compact: Bool) -> some View {
-        VStack(spacing: compact ? 15 : 21) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("周一  20:46:19").font(.system(size: 14, weight: .semibold, design: .rounded))
-                    Text("12/21  ·  冬月十三").font(.system(size: 11, weight: .medium)).foregroundStyle(AppPalette.muted)
-                }
-                Spacer(minLength: 10)
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text("0.0K/s").font(.system(size: 13, weight: .semibold, design: .rounded))
-                    Label("76%", systemImage: "wifi").font(.system(size: 12, weight: .bold)).foregroundStyle(AppPalette.green)
-                    Text("-2.61A  33.8°").font(.system(size: 9, weight: .medium)).foregroundStyle(AppPalette.muted)
-                }
-            }
-            HStack(spacing: compact ? 7 : 10) {
-                Text("汉 DM-i")
-                    .font(.system(size: compact ? 26 : 29, weight: .semibold))
-                    .foregroundStyle(AppPalette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 2)
-                RoundIconButton(symbol: "paintpalette", size: compact ? 38 : 42, action: { path.append(.themes) })
-                RoundIconButton(symbol: "arrow.clockwise", size: compact ? 38 : 42, action: { model.refresh() })
-                RoundIconButton(symbol: "gauge.with.dots.needle.67percent", size: compact ? 38 : 42, action: { path.append(.tire) })
-                RoundIconButton(symbol: "person.crop.circle", size: compact ? 38 : 42, action: { path.append(.account) })
-            }
+        HStack(spacing: compact ? 7 : 10) {
+            Text("汉 DM-i")
+                .font(.system(size: compact ? 26 : 29, weight: .semibold))
+                .foregroundStyle(AppPalette.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 2)
+            RoundIconButton(symbol: "paintpalette", size: compact ? 38 : 42, action: { path.append(.themes) })
+            RoundIconButton(symbol: "arrow.clockwise", size: compact ? 38 : 42, action: { model.refresh() })
+            RoundIconButton(symbol: "speedometer", size: compact ? 38 : 42, action: { path.append(.tire) })
+            RoundIconButton(symbol: "person.crop.circle", size: compact ? 38 : 42, action: { path.append(.account) })
         }
     }
 
@@ -179,7 +165,7 @@ struct HomeDashboard: View {
             QuickTile(title: "解锁车门", icon: "lock.open.fill") { model.perform(.unlock) }
             QuickTile(title: "车窗控制", icon: "rectangle.split.2x2") { path.append(.control) }
             QuickTile(title: "闪灯寻车", icon: "headlight.high.beam.fill") { model.perform(.findVehicle) }
-            QuickTile(title: "开启后备箱", icon: "car.rear.and.tire.marks.open") { model.perform(.unlock) }
+            QuickTile(title: "开启后备箱", icon: "car.fill") { model.perform(.unlock) }
         }
     }
 
@@ -232,7 +218,7 @@ struct HomeDashboard: View {
     private func statusTiles(columns: Int) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
             StatusTile(icon: "flame.fill", iconColor: AppPalette.orange, title: "座椅通风 / 加热", detail: "前排主副驾 · 方向盘") { path.append(.control) }
-            StatusTile(icon: "gauge.with.dots.needle.67percent", iconColor: AppPalette.green, title: "胎压与车门", detail: "四门已关 · 胎压正常") { path.append(.tire) }
+            StatusTile(icon: "speedometer", iconColor: AppPalette.green, title: "胎压与车门", detail: "四门已关 · 胎压正常") { path.append(.tire) }
         }
     }
 
@@ -468,7 +454,7 @@ struct TireDoorView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 10)], spacing: 10) {
                             DoorInfo(icon: "car.side.fill", title: "四门状态", value: "全部已关")
                             DoorInfo(icon: "rectangle.split.2x2", title: "车窗与天窗", value: "全部已关")
-                            DoorInfo(icon: "car.rear.and.tire.marks.open", title: "后备箱 / 前舱盖", value: "均已关闭")
+                            DoorInfo(icon: "car.fill", title: "后备箱 / 前舱盖", value: "均已关闭")
                             DoorInfo(icon: "battery.100percent", title: "12V 蓄电池", value: "13.8 V · 正常")
                         }
                         ViewThatFits(in: .horizontal) {
@@ -679,7 +665,7 @@ struct SignInView: View {
                         Text("最近签到：暂无签到记录").font(.system(size: 15)).foregroundStyle(AppPalette.muted)
                         Toggle("每日自动签到", isOn: .constant(true)).font(.system(size: 17, weight: .semibold)).tint(AppPalette.green)
                         Text("登录账户后，每天第一次打开 App（或快捷指令锁屏静默触发）自动签到一次；也可以手动点「立即签到」。").font(.system(size: 14)).foregroundStyle(AppPalette.muted)
-                        Button {} label: { Text("立即签到").font(.system(size: 18, weight: .bold)).frame(maxWidth: .infinity).padding(.vertical, 17).background(AppPalette.blue, in: RoundedRectangle(cornerRadius: 22)) }
+                        Button {} label: { Text("立即签到").font(.system(size: 18, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 17).background(AppPalette.blue, in: RoundedRectangle(cornerRadius: 22)) }
                     }
                     .padding(20).background(AppPalette.card, in: RoundedRectangle(cornerRadius: 25)).overlay(RoundedRectangle(cornerRadius: 25).stroke(AppPalette.stroke, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 16) { HStack { Text("自动触发与微信推送").font(.system(size: 19, weight: .bold)); Spacer(); Text("已设置").foregroundStyle(AppPalette.green) }; DataLine(title: "微信推送", value: "未开启"); DataLine(title: "后台心跳", value: "等待系统调度"); Label("配置微信推送通知与快捷指令定时签到", systemImage: "bolt.fill").font(.system(size: 14)).foregroundStyle(AppPalette.muted) }
