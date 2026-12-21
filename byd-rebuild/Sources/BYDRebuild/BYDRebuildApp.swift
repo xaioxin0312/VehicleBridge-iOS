@@ -380,7 +380,7 @@ struct ThemePickerView: View {
             AppPalette.background.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 22) {
-                    VehiclePreview(height: 270)
+                    VehiclePreview()
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 7) { Text("已熄火").foregroundStyle(AppPalette.muted); StatusPill(text: "已落锁", dot: AppPalette.green); StatusPill(text: "车内 22°C"); StatusPill(text: "刚刚更新") }
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 7) {
@@ -426,9 +426,11 @@ struct ThemePickerView: View {
 }
 
 struct VehiclePreview: View {
-    var height: CGFloat = 190
     var body: some View {
-        Image("VehicleHero").resizable().scaledToFill().frame(height: height).clipped()
+        Image("VehicleHero")
+            .resizable()
+            .aspectRatio(920.0 / 450.0, contentMode: .fit)
+            .frame(maxWidth: .infinity)
             .overlay(LinearGradient(colors: [AppPalette.background.opacity(0.15), .clear, AppPalette.background.opacity(0.45)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: 22))
     }
@@ -692,7 +694,7 @@ struct ControlView: View {
             AppPalette.background.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
-                    VehiclePreview(height: 230)
+                    VehiclePreview()
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         ControlCard(title: "车门解锁", icon: "lock.open.fill") { model.perform(.unlockDoors) }
                         ControlCard(title: "车门上锁", icon: "lock.fill") { model.perform(.lockDoors) }
