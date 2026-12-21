@@ -90,6 +90,7 @@ struct HomeDashboard: View {
             }
             .background(AppPalette.background)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomDock }
+            .task { model.refresh() }
         }
     }
 
