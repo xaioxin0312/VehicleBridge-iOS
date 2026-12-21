@@ -24,6 +24,21 @@ jobs:
           BUILD_OUTPUT_DIR: ${{ runner.temp }}/vehiclebridge-review
         run: bash tools/build_ios_review.sh
 
+      - name: Build BYDRebuild unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec byd-rebuild/project.yml
+          xcodebuild -project BYDRebuild.xcodeproj -scheme BYDRebuild \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+          mkdir -p "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload"
+          ditto "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild.xcarchive/Products/Applications/BYDRebuild.app" \
+            "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload/BYDRebuild.app"
+          (cd "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload" && /usr/bin/zip -qry ../BYDRebuild-unsigned.ipa BYDRebuild.app)
+
       - name: Upload unsigned IPA and build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -31,6 +46,7 @@ jobs:
           name: VehicleBridge-ios-build-review
           path: |
             ${{ runner.temp }}/vehiclebridge-review/VehicleBridge-unsigned.ipa
+            ${{ runner.temp }}/vehiclebridge-review/BYDRebuild-unsigned.ipa
             ${{ runner.temp }}/vehiclebridge-review/source-manifest.json
             ${{ runner.temp }}/vehiclebridge-review/build-result.json
             ${{ runner.temp }}/vehiclebridge-review/build-failure.json
