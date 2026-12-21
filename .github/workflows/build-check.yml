@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           brew install xcodegen
-          xcodegen generate --spec byd-rebuild/project.yml
+          xcodegen generate --spec project.yml
           xcodebuild -project BYDRebuild.xcodeproj -scheme BYDRebuild \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild.xcarchive" \
