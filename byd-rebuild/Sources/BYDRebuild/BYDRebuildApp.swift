@@ -70,11 +70,12 @@ struct HomeDashboard: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let sideInset: CGFloat = width < 360 ? 16 : (width < 430 ? 20 : 28)
+            let compact = width < 375
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: width < 360 ? 14 : 18) {
-                    header(compact: width < 390)
-                    rangePanel(compact: width < 390)
-                    vehicleHero(compact: width < 390)
+                VStack(alignment: .leading, spacing: compact ? 13 : 16) {
+                    header(compact: compact)
+                    rangePanel(compact: compact)
+                    vehicleHero(compact: compact)
                     quickActions(columns: width < 350 ? 2 : 4)
                     climateAndMap(stacked: width < 365)
                     statusTiles(columns: width < 365 ? 1 : 2)
@@ -276,7 +277,7 @@ struct HomeDashboard: View {
         .frame(maxWidth: 310)
         .background(AppPalette.card.opacity(0.96), in: Capsule())
         .overlay(Capsule().stroke(AppPalette.stroke, lineWidth: 1))
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.top, 9)
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity)
