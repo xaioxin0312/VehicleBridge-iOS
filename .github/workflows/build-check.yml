@@ -35,10 +35,10 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
-          mkdir -p "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload"
+          mkdir -p "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload/Payload"
           ditto "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild.xcarchive/Products/Applications/BYDRebuild.app" \
-            "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload/BYDRebuild.app"
-          (cd "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload" && /usr/bin/zip -qry ../BYDRebuild-unsigned.ipa BYDRebuild.app)
+            "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload/Payload/BYDRebuild.app"
+          (cd "$RUNNER_TEMP/vehiclebridge-review/BYDRebuild-Payload" && /usr/bin/zip -qry ../BYDRebuild-unsigned.ipa Payload)
 
       - name: Upload unsigned IPA and build evidence
         if: always()
