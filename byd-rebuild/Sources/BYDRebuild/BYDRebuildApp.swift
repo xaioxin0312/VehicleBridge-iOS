@@ -713,9 +713,11 @@ struct ControlView: View {
                         ControlCard(title: "开启后备箱", icon: "car.fill") { model.perform(.openTrunk) }
                         ControlCard(title: "关闭后备箱", icon: "car.fill") { model.perform(.closeTrunk) }
                         ControlCard(title: "闪灯寻车", icon: "headlight.high.beam.fill") { model.perform(.flashLights) }
-                        ControlCard(title: "座椅通风", icon: "wind") { model.perform(.seatVentilation, seat: .driver) }
-                        ControlCard(title: "座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .driver) }
-                        ControlCard(title: "方向盘加热", icon: "steeringwheel") { model.perform(.steeringWheelHeating) }
+                        ControlCard(title: "主驾座椅通风", icon: "wind") { model.perform(.seatVentilation, seat: .driver) }
+                        ControlCard(title: "主驾座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .driver) }
+                        ControlCard(title: "副驾座椅通风", icon: "wind") { model.perform(.seatVentilation, seat: .passenger) }
+                        ControlCard(title: "副驾座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .passenger) }
+                        ControlCard(title: "方向盘加热（协议待接）", icon: "steeringwheel") { model.perform(.steeringWheelHeating) }
                         ControlCard(title: "车窗开启", icon: "rectangle.split.2x2") { model.perform(.windowsOpen) }
                         ControlCard(title: "车窗关闭", icon: "rectangle.portrait") { model.perform(.windowsClose) }
                     }
