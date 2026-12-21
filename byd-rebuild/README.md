@@ -1,14 +1,29 @@
 # BYD Rebuild
 
-独立的 SwiftUI 参考重建工程，目标为 iOS 16+。页面按静态分析中观察到的首页、控车、车况、我的等入口组织；界面细节属于近似重建，不包含 BYDUI 原二进制，也不会修改原始 IPA。
+独立 SwiftUI 参考重建工程，目标 iOS 16+。主页、主题、胎压/车门、签到、账户和控车页面按参考截图组织；原始 BYDUI IPA 不在本工程中，也不会被修改。
 
-## 当前功能
+## 当前页面
 
-- 首页车辆卡片、快捷控车入口、签到与能耗占位卡片
-- 控车页：门锁、座椅通风、车窗、空调等操作入口
-- 车辆状态与账号页面
-- `VehicleService` 协议及演示服务，后续可接入独立实现的认证服务或车端服务
-- 演示服务不发送 HTTP、BLE 或车辆指令；默认状态明确显示尚未接入
+- 首页：续航、电量/油量、车辆主视觉、解锁/寻车/后备箱、空调、地图、胎压与车门入口
+- 控车：车门解锁/上锁、后备箱、闪灯寻车、座椅通风/加热、方向盘加热、车窗、远程空调
+- 胎压与车门：四轮压力、四门/车窗/前后舱盖、12V 蓄电池和里程信息
+- 车控皮肤主题：主题卡片和车辆视觉预览
+- 签到：积分、每日签到、自动签到、推送状态
+- 账户配置：账号模式、VIN、品牌网别、PIN 和本地配置入口
+
+## 控车命令模型
+
+`VehicleService.swift` 已将 UI 动作拆分为独立的 `VehicleAction`，包括门锁、后备箱、闪灯、空调、车窗、座椅和方向盘加热等命令。当前默认仍使用 `DemoVehicleService`，它不会发送 HTTP、BLE 或车辆指令。
+
+要启用真实车辆控制，需要实现 `VehicleService` adapter，并提供：
+
+- BYD 登录/会话获取方式
+- 车辆列表及 VIN 获取方式
+- 车辆状态与胎压接口
+- 各远程命令的请求格式、参数和回执格式
+- 会话刷新、错误码和超时处理
+
+拿到这些接口后，把 `BYDRebuildApp` 中的 `DemoVehicleService()` 替换为实际 adapter 即可，UI 命令模型已预留。
 
 ## 本地构建
 
@@ -23,21 +38,4 @@ xcodebuild -project BYDRebuild.xcodeproj -scheme BYDRebuild \
   -archivePath build/BYDRebuild.xcarchive
 ```
 
-未签名 archive 用于构建检查，不能直接安装。生成可安装 IPA 需要 Apple Distribution 证书以及匹配 `com.example.bydrebuild` 的 Ad Hoc profile。
-
-## GitHub Actions 签名
-
-工作流：`.github/workflows/ios-build.yml`
-
-仓库需要设置以下 Actions secrets 才会导出 Ad Hoc IPA：
-
-- `APPLE_P12_BASE64`：Distribution `.p12` 文件的 base64 内容
-- `APPLE_P12_PASSWORD`：该 `.p12` 的密码
-- `APPLE_PROFILE_BASE64`：匹配 `com.example.bydrebuild` 的 Ad Hoc provisioning profile 的 base64 内容
-- `APPLE_TEAM_ID`：Apple Developer Team ID
-
-未设置这些 secrets 时，工作流仍会生成未签名 `.xcarchive`。签名时使用的 profile 必须包含对应 bundle ID 与分发证书。
-
-## 车辆服务接口
-
-实现 `VehicleService` 的 `refreshSnapshot()` 和 `submit(_:)`，再将 `BYDRebuildApp` 中的 `DemoVehicleService()` 替换为真实 adapter。当前无 BYDUI 源码、协议定义、凭证或车端联调证据，因而服务仍保持演示状态。
+当前 Actions 产物是 unsigned IPA；真机侧载还需要 Apple Distribution 证书和匹配 provisioning profile。
