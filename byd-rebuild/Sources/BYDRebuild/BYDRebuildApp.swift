@@ -573,6 +573,8 @@ struct AccountConfigView: View {
     @State private var note = ""
     @State private var brand = "比亚迪王朝网"
     @State private var showCloudLogin = false
+    @AppStorage("bydrebuild.headunit.vehicleId") private var headUnitVehicleID = ""
+    @AppStorage("bydrebuild.headunit.host") private var headUnitHost = ""
     private let modes = ["账号密码", "手表会话", "演示模式", "自定义"]
     var body: some View {
         ZStack {
@@ -600,6 +602,17 @@ struct AccountConfigView: View {
                             .background(AppPalette.blue, in: RoundedRectangle(cornerRadius: 15))
                     }
                     .padding(12)
+                    .background(Color(hex: 0x202126), in: RoundedRectangle(cornerRadius: 18))
+
+                    sectionLabel("车机局域网控制")
+                    VStack(spacing: 0) {
+                        ConfigField(placeholder: "车机 vehicleId（车型=VIN）", text: $headUnitVehicleID, keyboard: .default)
+                        Divider().overlay(AppPalette.stroke)
+                        ConfigField(placeholder: "车机 IP 地址或主机名", text: $headUnitHost, keyboard: .URL)
+                        Text("座椅通风/加热通过现有 BYD 车机局域网命令发送；需手机与车机处于可互通网络。发送确认仅表示局域网提交，不等同于车辆执行回执。")
+                            .font(.system(size: 12)).foregroundStyle(AppPalette.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    }
                     .background(Color(hex: 0x202126), in: RoundedRectangle(cornerRadius: 18))
 
                     sectionLabel("显示与校准")
@@ -697,11 +710,13 @@ struct ControlView: View {
                         ControlCard(title: "车门解锁", icon: "lock.open.fill") { model.perform(.unlockDoors) }
                         ControlCard(title: "车门上锁", icon: "lock.fill") { model.perform(.lockDoors) }
                         ControlCard(title: "开启后备箱", icon: "car.fill") { model.perform(.openTrunk) }
+                        ControlCard(title: "关闭后备箱", icon: "car.fill") { model.perform(.closeTrunk) }
                         ControlCard(title: "闪灯寻车", icon: "headlight.high.beam.fill") { model.perform(.flashLights) }
                         ControlCard(title: "座椅通风", icon: "wind") { model.perform(.seatVentilation, seat: .driver) }
                         ControlCard(title: "座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .driver) }
                         ControlCard(title: "方向盘加热", icon: "steeringwheel") { model.perform(.steeringWheelHeating) }
                         ControlCard(title: "车窗开启", icon: "rectangle.split.2x2") { model.perform(.windowsOpen) }
+                        ControlCard(title: "车窗关闭", icon: "rectangle.portrait") { model.perform(.windowsClose) }
                     }
                     VStack(alignment: .leading, spacing: 14) {
                         HStack { Text("远程空调").font(.system(size: 18, weight: .semibold)); Spacer(); Text("\(temperature)°C").font(.system(size: 22, weight: .bold)) }

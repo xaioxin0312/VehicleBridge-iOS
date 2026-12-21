@@ -42,6 +42,20 @@ final class BYDCloudVehicleService: VehicleService, @unchecked Sendable {
     }
 
     func submit(_ command: VehicleCommand) async throws {
+        if command.action == .seatVentilation || command.action == .seatHeating {
+            let isVent = command.action == .seatVentilation
+            let local: String
+            switch (command.seat ?? .driver, isVent) {
+            case (.driver, true): local = AndroidHeadUnitCommand.driverVent
+            case (.driver, false): local = AndroidHeadUnitCommand.driverHeat
+            case (.passenger, true): local = AndroidHeadUnitCommand.passengerVent
+            case (.passenger, false): local = AndroidHeadUnitCommand.passengerHeat
+            case (.rear, true): local = "后排通风"
+            case (.rear, false): local = "后排加热"
+            }
+            try await BYDHeadUnitRelay.send(command: local)
+            return
+        }
         guard let summary = try await authorizer.storedSessionSummary(),
               let association = summary.association else {
             throw ServiceUnavailable.missingSession
