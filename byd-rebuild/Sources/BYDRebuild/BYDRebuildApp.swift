@@ -162,10 +162,10 @@ struct HomeDashboard: View {
 
     private func quickActions(columns: Int) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: columns), spacing: 9) {
-            QuickTile(title: "解锁车门", icon: "lock.open.fill") { model.perform(.unlock) }
+            QuickTile(title: "解锁车门", icon: "lock.open.fill") { model.perform(.unlockDoors) }
             QuickTile(title: "车窗控制", icon: "rectangle.split.2x2") { path.append(.control) }
-            QuickTile(title: "闪灯寻车", icon: "headlight.high.beam.fill") { model.perform(.findVehicle) }
-            QuickTile(title: "开启后备箱", icon: "car.fill") { model.perform(.unlock) }
+            QuickTile(title: "闪灯寻车", icon: "headlight.high.beam.fill") { model.perform(.flashLights) }
+            QuickTile(title: "开启后备箱", icon: "car.fill") { model.perform(.openTrunk) }
         }
     }
 
@@ -190,7 +190,7 @@ struct HomeDashboard: View {
             Text("25 分钟").font(.system(size: 12)).foregroundStyle(AppPalette.muted)
         }
         .overlay(alignment: .bottomTrailing) {
-            Button { climateOn.toggle(); model.perform(.climate, temperature: temperature) } label: {
+            Button { climateOn.toggle(); model.perform(climateOn ? .startClimate : .stopClimate, temperature: temperature) } label: {
                 Image(systemName: "fanblades.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(Color(hex: 0x53C7EE))
                     .frame(width: 42, height: 42).background(AppPalette.blue.opacity(0.35), in: Circle())
             }
@@ -694,15 +694,19 @@ struct ControlView: View {
                 VStack(spacing: 16) {
                     VehiclePreview(height: 230)
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ControlCard(title: "车门解锁", icon: "lock.open.fill") { model.perform(.unlock) }
-                        ControlCard(title: "车门上锁", icon: "lock.fill") { model.perform(.lock) }
-                        ControlCard(title: "座椅通风", icon: "wind") { model.perform(.ventilate) }
-                        ControlCard(title: "车窗控制", icon: "rectangle.split.2x2") { model.perform(.windows) }
+                        ControlCard(title: "车门解锁", icon: "lock.open.fill") { model.perform(.unlockDoors) }
+                        ControlCard(title: "车门上锁", icon: "lock.fill") { model.perform(.lockDoors) }
+                        ControlCard(title: "开启后备箱", icon: "car.fill") { model.perform(.openTrunk) }
+                        ControlCard(title: "闪灯寻车", icon: "headlight.high.beam.fill") { model.perform(.flashLights) }
+                        ControlCard(title: "座椅通风", icon: "wind") { model.perform(.seatVentilation, seat: .driver) }
+                        ControlCard(title: "座椅加热", icon: "flame.fill") { model.perform(.seatHeating, seat: .driver) }
+                        ControlCard(title: "方向盘加热", icon: "steeringwheel") { model.perform(.steeringWheelHeating) }
+                        ControlCard(title: "车窗开启", icon: "rectangle.split.2x2") { model.perform(.windowsOpen) }
                     }
                     VStack(alignment: .leading, spacing: 14) {
                         HStack { Text("远程空调").font(.system(size: 18, weight: .semibold)); Spacer(); Text("\(temperature)°C").font(.system(size: 22, weight: .bold)) }
                         HStack { Button { temperature = max(16, temperature - 1) } label: { Image(systemName: "minus.circle.fill") }; Slider(value: Binding(get: { Double(temperature) }, set: { temperature = Int($0) }), in: 16...30, step: 1); Button { temperature = min(30, temperature + 1) } label: { Image(systemName: "plus.circle.fill") } }.font(.title2)
-                        Button("启动空调") { model.perform(.climate, temperature: temperature) }.buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
+                        Button("启动空调") { model.perform(.startClimate, temperature: temperature) }.buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
                     }.padding(18).background(AppPalette.card, in: RoundedRectangle(cornerRadius: 22))
                     Text("演示页面：控车操作不会连接车辆服务。") .font(.system(size: 13)).foregroundStyle(AppPalette.muted)
                 }.padding(18)
