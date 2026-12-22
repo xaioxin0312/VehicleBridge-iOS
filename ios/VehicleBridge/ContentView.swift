@@ -268,6 +268,8 @@ struct ContentView: View {
                 .tabItem { Label("消息", systemImage: "message.fill") }.tag(2)
             DmUserView(key: key, mqtt: mqtt, local: local)
                 .tabItem { Label("用户", systemImage: "person.crop.circle") }.tag(3)
+            BYDFusionView(mqtt: mqtt, ble: ble, key: key, local: local)
+                .tabItem { Label("BYD 控车", systemImage: "car.side.and.exclamationmark") }.tag(4)
         }
         .tint(resolvedTheme.accent)
         .environment(\.dm, resolvedTheme)
